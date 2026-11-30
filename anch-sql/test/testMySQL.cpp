@@ -496,6 +496,11 @@ testTimePoints() {
 }
 
 void
+testResultTypes() {
+  testStmtResultTypes(*dbCon, "DOUBLE", "CAST(:b AS SIGNED) <> 0");
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -553,5 +558,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("20-stmt-dates", testDates)
     .add("21-stmt-uuids", testUuids)
     .add("22-stmt-time-points", testTimePoints)
+    .add("23-stmt-result-types", testResultTypes)
     ;
 }

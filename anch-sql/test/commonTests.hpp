@@ -288,6 +288,37 @@ testStmtTimePoints(anch::sql::Connection& conn, const std::string& timeExpr = ":
 }
 
 /*!
+ * Columns names, floating point numbers and booleans: bound and read back
+ *
+ * \param conn the connection
+ * \param doubleType the SQL type of double precision numbers
+ * \param boolExpr SQL expression of the parameter ':b' as a boolean
+ */
+inline void
+testStmtResultTypes(anch::sql::Connection& conn, const std::string& doubleType, const std::string& boolExpr) {
+  conn.queryMapRow("SELECT 1 AS one, 2 AS two", [](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.columns() == std::vector<std::string>{"one", "two"} && res.columnIndex("two") == 1, "Unexpected columns");
+  });
+  std::optional<double> number;
+  std::optional<float> single;
+  conn.queryMapRow("SELECT CAST(:d AS " + doubleType + ") AS d", [&number, &single](anch::sql::ResultSet& res) {
+    number = res.get<double>(0);
+    single = res.get<float>("d");
+  }, {{"d", -1.5}});
+  anch::ut::assertThat(number == -1.5 && single == -1.5f, "Unexpected number {}", number.value_or(0.));
+  conn.queryMapRow("SELECT CAST(:d AS " + doubleType + ")", [&number](anch::sql::ResultSet& res) { number = res.get<double>(0); },
+		   {{"d", std::optional<double>()}});
+  anch::ut::assertFalse(number.has_value(), "NULL number expected");
+  std::optional<bool> flag;
+  for(bool value : {true, false}) {
+    conn.queryMapRow("SELECT " + boolExpr, [&flag](anch::sql::ResultSet& res) { flag = res.get<bool>(0); }, {{"b", value}});
+    anch::ut::assertThat(flag == value, "Boolean {} expected", value);
+  }
+  conn.queryMapRow("SELECT " + boolExpr, [&flag](anch::sql::ResultSet& res) { flag = res.get<bool>(0); }, {{"b", std::optional<bool>()}});
+  anch::ut::assertFalse(flag.has_value(), "NULL boolean expected");
+}
+
+/*!
  * SQL error (not fatal) keeps the connection valid
  */
 inline void

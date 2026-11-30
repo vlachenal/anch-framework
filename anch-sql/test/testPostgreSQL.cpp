@@ -501,6 +501,11 @@ testTimePoints() {
 }
 
 void
+testResultTypes() {
+  testStmtResultTypes(*dbCon, "DOUBLE PRECISION", "CAST(:b AS boolean)");
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -699,5 +704,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("23-stmt-dates", testDates)
     .add("24-stmt-uuids", testUuids)
     .add("25-stmt-time-points", testTimePoints)
+    .add("26-stmt-result-types", testResultTypes)
     ;
 }

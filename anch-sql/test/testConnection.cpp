@@ -23,12 +23,14 @@
 #include "sql/placeholders.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <list>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "resourcePool.hpp"
@@ -108,24 +110,34 @@ raise(Failure failure) {
   }
 }
 
+/*! Columns (names and values) of the rows given by mock result sets */
+std::vector<std::pair<std::string, std::optional<std::string>>> mockRow{{"a", "1"}};
+
 class MockResultSet: public ResultSet {
 public:
   Failure _failure;
   int _rows;
-  explicit MockResultSet(Failure failure): _failure(failure), _rows(2) {
-    _fields["a"] = 0;
+  std::vector<std::optional<std::string>> _values;
+  explicit MockResultSet(Failure failure): _failure(failure), _rows(2), _values() {
+    for(std::size_t i = 0 ; i < mockRow.size() ; ++i) {
+      _fields[mockRow[i].first] = i;
+      _values.push_back(mockRow[i].second);
+    }
   }
 protected:
   virtual bool fetchNext() override {
     raise(_failure);
     return _rows-- > 0;
   }
-  virtual bool getValue(std::size_t, std::string& out) override {
-    out = "1";
+  virtual bool getValue(std::size_t idx, std::string& out) override {
+    if(!_values[idx]) {
+      return true;
+    }
+    out = *_values[idx];
     return false;
   }
-  virtual std::optional<std::string> getValue(std::size_t) override {
-    return "1";
+  virtual std::optional<std::string> getValue(std::size_t idx) override {
+    return _values[idx];
   }
   virtual const anch::date::DateFormatter& getTimestampFormatter() override {
     return getDefaultTimestampFormatter();
@@ -455,6 +467,36 @@ testTimePoints() {
 }
 
 void
+testResultTypes() {
+  // Booleans: '1' / '0', only bool values (pointers are not booleans)
+  static_assert(anch::sql::BindableScalar<bool> && anch::sql::BindableScalar<std::optional<bool>> && anch::sql::BindableList<std::vector<bool>>
+		&& !anch::sql::BindableScalar<int*>);
+  anch::ut::assertTrue(anch::sql::toParameter(true) == "1" && anch::sql::toParameter(false) == "0", "Booleans should be '1' and '0'");
+  // Columns, floating point numbers and booleans
+  mockRow = {{"id", "3"}, {"weight", "1.5"}, {"ratio", "-Infinity"}, {"pg", "t"}, {"my", "0"}, {"txt", "TRUE"}, {"empty", std::nullopt},
+	     {"bad", "1.5x"}};
+  MockConnection conn;
+  conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
+    anch::ut::assertTrue(res.columns() == std::vector<std::string>{"id", "weight", "ratio", "pg", "my", "txt", "empty", "bad"}, "Unexpected columns");
+    anch::ut::assertTrue(res.columnIndex("weight") == 1 && !res.columnIndex("Weight").has_value() && !res.columnIndex("other").has_value(),
+			 "Unexpected column index");
+    anch::ut::assertTrue(res.get<double>(1) == 1.5 && res.get<float>("weight") == 1.5f, "Unexpected number");
+    std::optional<double> ratio = res.get<double>(2);
+    anch::ut::assertTrue(ratio && std::isinf(*ratio) && *ratio < 0, "-Infinity expected");
+    anch::ut::assertTrue(res.get<bool>(3) == true && res.get<bool>(4) == false && res.get<bool>(5) == true, "Unexpected booleans");
+    anch::ut::assertFalse(res.get<double>(6).has_value() || res.get<bool>(6).has_value(), "NULL expected");
+    double number = 0.;
+    bool flag = false;
+    anch::ut::assertTrue(res.get<double>(6, number) && res.get<bool>(6, flag) && !res.get<bool>(3, flag) && flag, "Unexpected output values");
+    expectMessage([&res]() { res.get<double>(7); }, "Can not convert '1.5x' into double");
+    expectMessage([&res, &number]() { res.get<double>(7, number); }, "Can not convert '1.5x' into double");
+    expectMessage([&res]() { res.get<bool>(7); }, "Can not convert '1.5x' into bool");
+    expectMessage([&res]() { res.get<uint16_t>(7); }, "Can not convert '1.5x' into uint16_t");
+  });
+  mockRow = {{"a", "1"}};
+}
+
+void
 testResultSetErrors() {
   MockConnection conn;
   int rows = 0;
@@ -639,6 +681,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("lists", testLists)
     .add("uuids", testUuids)
     .add("time-points", testTimePoints)
+    .add("result-types", testResultTypes)
     .add("result-set-errors", testResultSetErrors)
     .add("pool-discards-invalid", testPoolDiscardsInvalid)
     .add("pool-releases-transaction", testPoolReleasesTransaction)

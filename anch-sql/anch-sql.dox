@@ -41,10 +41,12 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * Every parameter has to be bound before execution (missing parameters are reported with their names, unknown names
  * are refused) ; \c NULL is bound with \c setNull , \c std::nullopt , a \c NULL pointer or an empty
  * \c std::optional .\n
- * Values are sent as text: integers, floating point numbers, strings, \c anch::date::Date , \c anch::date::Time ,
+ * Values are sent as text: integers, floating point numbers, booleans ( \c 1 / \c 0 ), strings,
+ * \c anch::date::Date , \c anch::date::Time ,
  * \c anch::date::DateTime and, with \c ANCH_UUID , \c anch::UUID (canonical form: PostgreSQL \c uuid , MariaDB
  * \c UUID , \c CHAR(36) , ... columns ; \c BINARY(16) columns need \c UUID_TO_BIN(:id) in the query). Result
- * fields are read with \c ResultSet::get<T> as the same types (except floating point numbers):
+ * fields are read with \c ResultSet::get<T> as the same types (booleans: \c 1 / \c 0 , PostgreSQL \c t / \c f ,
+ * \c true / \c false ; \c ResultSet::columns and \c columnIndex give the columns names):
  * \snippet{trimleft} anch-sql/examples/connection.cpp uuid
  * Points in time of \c std::chrono::system_clock ( \c std::chrono::sys_time<Duration> : \c sys_seconds ,
  * \c sys_days , ...) are bound and read as \c anch::date::DateTime (milliseconds, local time), rounded down to

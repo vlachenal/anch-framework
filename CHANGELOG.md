@@ -111,6 +111,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-sql: booleans and floating point numbers in result sets: `ResultSet::get<double>`, `get<float>` (PostgreSQL
+  `NaN` and `Infinity` included) and `get<bool>` (`1` / `0`, `t` / `f`, `true` / `false`); `bool` parameters
+  (`1` / `0`, only `bool` values: pointers are not booleans). `ResultSet::columns()` and `columnIndex(name)` give
+  the columns names (design in `anch-sql/described-results.todo`).
 - anch-sql: `std::chrono::system_clock` points in time parameters and fields (`std::chrono::sys_time<Duration>`:
   `sys_seconds`, `sys_days`, ...): `toParameter` binds them as `anch::date::DateTime` (milliseconds, local time),
   `ResultSet::get<std::chrono::sys_time<Duration>>` reads them as `DateTime` rounded down to their precision
@@ -214,6 +218,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Fixed
 
+- anch-sql: conversion errors of `ResultSet::get<T>(idx)` for integers named `int64_t` whatever the requested type.
 - anch-sql: MySQL prepared statements without parameter (and result sets without column) called `memset` on a null
   pointer (undefined behavior: crash of optimized Clang builds).
 - anch-sql: a prepared statement used by an alive result set is no longer executed again by a nested query with the

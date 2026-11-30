@@ -1,0 +1,95 @@
+Lecture des résultats en objets décrits (anch-sql)
+=================================================
+
+Demande (2026-11-30, sujet 2 du point de reprise) : lire les lignes d'un résultat dans des objets décrits par
+anch::Mapping<T>, pendant de fieldsOf (liaison des paramètres depuis les champs).
+
+État actuel
+-----------
+- Lecture : ResultSet::get<T>(idx | nom) pour std::string, entiers 16 / 32 / 64 bits (signés ou non), Date, Time,
+  DateTime, UUID (ANCH_UUID), std::chrono::sys_time ; pas de double / float ni de bool. Les noms des colonnes sont
+  dans ResultSet::_fields (std::map, protégé), remplis par chaque pilote (MySQL field->name, PQfname, nom SQLite :
+  l'alias AS s'il existe ; PostgreSQL met en minuscules les identifiants non quotés).
+- Connection : query (ResultSet* à libérer), queryMapRow (fonction appelée pour chaque ligne), queryExtract (fonction
+  appelée une fois avec le résultat) ; chacune sans paramètre, avec Parameters ou avec FieldsOf<U>.
+- fieldsOf / FieldsMapper<T> (sql/fields.hpp) : description enregistrée une fois (instance()), champs lus par membre
+  ou getter ; un champ non liable est refusé à la compilation ; les setters seuls sont ignorés.
+- Autres formats : anch-csv lit des objets plats (objets imbriqués et collections refusés à la compilation), colonnes
+  associées par nom une fois pour tout le fichier.
+
+Proposition
+-----------
+R1 - API
+  - anch::sql::RowMapper<T> (sql/rows.hpp ou dans sql/fields.hpp) : description enregistrée une fois, champs
+    écrits par membre ou setter ; les getters seuls (champs calculés) sont ignorés.
+  - Lecture de la ligne courante : anch::sql::readRow(ResultSet&, T&) et T anch::sql::rowAs<T>(ResultSet&).
+  - Connection (avec les trois formes de paramètres : aucun, Parameters, FieldsOf<U>) :
+    * std::vector<T> queryList<T>(query, ...) : toutes les lignes ;
+    * std::optional<T> queryOne<T>(query, ...) : aucune ligne -> std::nullopt, plusieurs lignes -> SqlException non
+      fatale ("query returned N rows instead of at most 1") ;
+    * void queryEach<T>(query, std::function<void(T&&)>, ...) : une ligne à la fois, sans tout garder en mémoire.
+  Question : noms (queryList / queryOne / queryEach, à la Spring queryForList / queryForObject) ?
+
+R2 - Association colonnes / champs
+  - Par nom, résolue une fois par résultat (vecteur indice de colonne -> champ), pas à chaque ligne.
+  - Proposition : comparaison sans tenir compte de la casse (ASCII) : PostgreSQL renvoie birth_date / firstname en
+    minuscules quand l'alias n'est pas quoté. Pas de conversion snake_case <-> camelCase : on écrit
+    birth_date AS "birthDate" (ou AS birthDate hors PostgreSQL) ; une conversion pourrait venir plus tard en option.
+  - Question : exact, sans casse (proposé), ou avec conversion snake_case ?
+
+R3 - Colonnes et champs sans correspondance
+  - Colonne sans champ : ignorée (jointures, colonnes techniques).
+  - Champ sans colonne : laissé à sa valeur par défaut (SELECT partiel), comme un champ absent en JSON.
+  - Question : faut-il un mode strict (erreur quand un champ n'a pas de colonne) ? Proposition : non pour
+    l'instant ; la validation de l'objet (anch::val::validate) reste possible après lecture.
+
+R4 - NULL
+  - Champ std::optional : std::nullopt.
+  - Champ non optionnel : SqlException non fatale ("column 'email' is NULL: field 'email' is not optional").
+
+R5 - Types de champs lisibles
+  - Ceux de ResultSet::get<T> et leurs std::optional, plus :
+    * double / float : ResultSet::get<double> et get<float> ajoutés (std::from_chars) ;
+    * bool : ResultSet::get<bool> ajouté ("t" / "f" de PostgreSQL, 0 / 1 de MySQL et SQLite, "true" / "false") et
+      toParameter(bool) : "1" / "0", portable (le boolean de PostgreSQL accepte '1' / '0' en texte, le BOOLEAN de
+      MySQL est un TINYINT, SQLite n'a que des entiers) ; aujourd'hui un bool n'est pas liable.
+  - Objets imbriqués, collections, pointeurs : refusés à la compilation (lignes plates, comme anch-csv).
+    Tableaux PostgreSQL (lecture de {1,2,3}) : hors périmètre.
+  - Contraintes anch-val ignorées à la lecture (pas de validation implicite).
+
+R6 - Accès aux colonnes
+  - ResultSet gagne une méthode publique columns() (noms dans l'ordre des indices) et columnIndex(name)
+    (std::optional<std::size_t>) ; le message d'erreur actuel des get par nom reste.
+
+R7 - Valeurs scalaires (option)
+  - queryList<int64_t>("SELECT id FROM ...") : pour un T non décrit mais lisible par get<T>, la première colonne.
+  - Question : à inclure ? Proposition : oui, c'est le cas le plus courant (identifiants, COUNT(*)) et il ne coûte
+    qu'un if constexpr.
+
+Hors périmètre
+  - Relations (jointures en objets imbriqués / collections), clés générées après INSERT, cache des requêtes par
+    taille de liste.
+
+Documentation et changements visibles
+- Doxygen (RowMapper, readRow, rowAs, queryList / queryOne / queryEach, get<double> / get<bool>), anch-sql.dox,
+  exemple connection.cpp (snippet rows), CHANGELOG [Unreleased] (Added).
+
+Tests
+- testConnection (pilote simulé) : association sans casse, colonnes en trop, champ sans colonne, NULL dans un champ
+  optionnel ou non, setter, getter seul ignoré, queryOne (0, 1, 2 lignes), queryEach, scalaires ; refus à la
+  compilation vérifiés par static_assert sur un concept (RowReadable<T>).
+- commonTests.hpp (SQLite, MySQL, PostgreSQL) : T_Test lu en objets décrits (dates, NULL, alias), double et bool
+  aller-retour.
+
+Étapes
+------
+1. ResultSet : get<double>, get<float>, get<bool>, toParameter(bool), columns() / columnIndex() (R5, R6).
+2. RowMapper, readRow / rowAs, queryList / queryOne / queryEach, scalaires (R1 à R4, R7).
+Une branche et une PR par étape.
+
+Compte rendu
+------------
+- Étape 1 (branche sql-result-types) : R5 (get<double>, get<float>, get<bool>, toParameter(bool) limité aux bool
+  par un modèle contraint) et R6 (columns(), columnIndex()) faits ; messages d'erreur des get<entier> optionnels
+  corrigés (ils annonçaient tous int64_t) ; tests : SqlConnection-result-types (pilote simulé rendu configurable),
+  {SQLite3,MySQL,PostgreSQL}-stmt-result-types. Questions de R1, R2, R3 et R7 à trancher avant l'étape 2.
