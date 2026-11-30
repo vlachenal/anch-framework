@@ -165,6 +165,18 @@ DateTime::time(anch::date::Zone zone) const {
   return anch::date::Time(local.hour, local.minute, local.second % 60u,
 			  static_cast<uint32_t>(local.millisecond) * 1'000'000 + static_cast<uint32_t>(local.microsecond) * 1'000 + local.nanosecond);
 }
+anch::date::OffsetTime
+DateTime::offsetTime(anch::date::Zone zone) const {
+  if(zone == anch::date::Zone::UTC) {
+    return anch::date::OffsetTime(time(zone), std::chrono::minutes(0));
+  }
+  std::time_t secs = system_clock::to_time_t(std::chrono::floor<seconds>(_time));
+  std::tm local{};
+  ::localtime_r(&secs, &local);
+  const std::chrono::minutes offset(static_cast<int64_t>(local.tm_gmtoff) / 60); // RFC 3339 offsets have no seconds
+  const auto shifted = _time + offset;
+  return anch::date::OffsetTime(anch::date::Time(shifted - std::chrono::floor<std::chrono::days>(shifted)), offset);
+}
 // Methods -
 
 // Operators +

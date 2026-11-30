@@ -84,8 +84,23 @@ timeExample() {
 }
 //! [time]
 
+//! [offset-time]
+#include "date/offsetTime.hpp"
+
+bool
+offsetTimeExample() {
+  using namespace std::chrono_literals;
+  anch::date::OffsetTime call = anch::date::OffsetTime::parse("14:00:00+02:00"); // RFC 3339 full-time
+  anch::date::OffsetTime utc = call.withOffset(0min);                             // 12:00:00Z
+  bool same = call.isSameInstant(utc) && call != utc;                             // same instant, other offset
+  anch::date::DateTime point = anch::date::Date(2025, 7, 1).at(call);             // no time zone needed
+  std::cout << utc << " " << same << std::endl;                                   // 12:00:00Z 1
+  return utc.format() == "12:00:00Z" && same && point.offsetTime(anch::date::Zone::UTC) == utc;
+}
+//! [offset-time]
+
 int
 main() {
   formatterExample();
-  return (rfc3339Example() && dateExample() && timeExample()) ? 0 : 1;
+  return (rfc3339Example() && dateExample() && timeExample() && offsetTimeExample()) ? 0 : 1;
 }

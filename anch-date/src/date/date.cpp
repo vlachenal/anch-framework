@@ -25,6 +25,7 @@
 #include <stdexcept>
 
 #include "date/dateTime.hpp"
+#include "date/offsetTime.hpp"
 #include "date/rfc3339.hpp"
 #include "date/time.hpp"
 
@@ -184,6 +185,16 @@ Date::at(const anch::date::Time& time, Zone zone) const {
   fields.microsecond = static_cast<uint16_t>(time.nanosecond() / 1'000 % 1'000);
   fields.nanosecond = static_cast<uint16_t>(time.nanosecond() % 1'000);
   return DateTime(fields);
+}
+anch::date::DateTime
+Date::at(const anch::date::OffsetTime& time) const {
+  const std::chrono::nanoseconds sinceMidnight(time.time());
+  const int64_t secs = std::chrono::duration_cast<std::chrono::seconds>(sinceMidnight).count()
+    - std::chrono::duration_cast<std::chrono::seconds>(time.offset()).count();
+  std::timespec spec{}; // std::timespec constructor checks the range of points in time
+  spec.tv_sec = static_cast<std::time_t>(sys_days(_date).time_since_epoch().count()) * 86'400 + static_cast<std::time_t>(secs);
+  spec.tv_nsec = static_cast<long>(time.time().nanosecond());
+  return DateTime(spec);
 }
 // Methods -
 

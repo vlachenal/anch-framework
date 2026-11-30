@@ -111,6 +111,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-date: `anch::date::OffsetTime` (`date/offsetTime.hpp`): a time of day with a fixed offset from UTC (-23:59 to
+  +23:59), RFC 3339 `full-time` (`rfc3339::parseFullTime`, `formatFullTime`, `OffsetTime::parse`, `format`,
+  `operator<<`), the `time` format of JSON schema and OpenAPI. `==` compares the time and the offset,
+  `isSameInstant` the UTC times, order compares the UTC times on the same day then the local times; `utc()`,
+  `withOffset(offset)`, `now(zone)`. Conversions with points in time need no time zone: `Date::at(OffsetTime)`,
+  `DateTime::offsetTime(zone)` (design in `anch-date/offset-time.todo`).
 - anch-sql: result rows read as described objects (`anch::Mapping<T>`) or values: `Connection::queryList<T>` (all
   the rows), `queryOne<T>` (the only row: `std::nullopt` without row, non fatal error with several rows) and
   `queryEach<T>` (one row at a time), without parameter, with `Parameters` or with `fieldsOf`; `readRow` and

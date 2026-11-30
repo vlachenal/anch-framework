@@ -28,6 +28,7 @@
 
 #include "date/date.hpp"
 #include "date/time.hpp"
+#include "date/offsetTime.hpp"
 
 
 namespace anch::date {
@@ -220,6 +221,18 @@ namespace anch::date {
      * \since 0.3
      */
     anch::date::Time time(anch::date::Zone zone = anch::date::Zone::LOCAL) const;
+
+    /*!
+     * Time of day of this point in time with the offset of a time zone
+     *
+     * \param zone the time zone (default local time ; historic offsets with seconds are truncated to the minute, the
+     *        written time is shifted, as \c rfc3339::formatDateTime does)
+     *
+     * \return the time of day and its offset from UTC
+     *
+     * \since 0.3
+     */
+    anch::date::OffsetTime offsetTime(anch::date::Zone zone = anch::date::Zone::LOCAL) const;
     // Methods -
 
     // Operators +

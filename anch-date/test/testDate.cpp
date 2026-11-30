@@ -29,6 +29,7 @@
 #include <string>
 
 #include "date/dateTime.hpp"
+#include "date/offsetTime.hpp"
 #include "date/time.hpp"
 
 #include "ut/assert.hpp"
@@ -183,6 +184,58 @@ testTime() {
 }
 
 void
+testOffsetTime() {
+  using namespace std::chrono_literals;
+  using anch::date::OffsetTime;
+  using anch::date::Time;
+  // Construction, format and parse
+  const OffsetTime paris(Time(12, 0), 60min);
+  anch::ut::assertThat(paris.time() == Time(12, 0) && paris.offset() == 60min && paris.format() == "12:00:00+01:00"
+		       && OffsetTime().format() == "00:00:00Z" && OffsetTime(Time(1, 2, 3, 4'000'000), -330min).format() == "01:02:03.004-05:30",
+		       "Format: {}", paris.format());
+  anch::ut::assertTrue(OffsetTime::parse("12:00:00+01:00") == paris && OffsetTime::parse("11:00:00z") == OffsetTime(Time(11, 0), 0min)
+		       && OffsetTime::parse("11:00:00-00:00") == OffsetTime(Time(11, 0), 0min)
+		       && OffsetTime::parse("23:59:59.9999999999+23:59") == OffsetTime(Time(23, 59, 59, 999'999'999), 1439min), "Parse");
+  for(const char* text : {"12:00:00", "12:00:00+01", "12:00:00+0100", "12:00:00+24:00", "12:00:00+01:60", "12:00:60Z", "24:00:00Z",
+			  "12:00:00Z ", "12:00:00.Z", "12:00Z"}) {
+    checkRefused([text]() { OffsetTime::parse(text); }, std::string("Invalid time ") + text + " has to be refused");
+  }
+  checkRefused([]() { OffsetTime(Time(), 24h); }, "Offset +24:00 has to be refused");
+  checkRefused([]() { OffsetTime(Time(), -1440min); }, "Offset -24:00 has to be refused");
+  checkRefused([&paris]() { paris.withOffset(-24h); }, "Offset -24:00 has to be refused");
+  std::ostringstream out;
+  out << paris;
+  anch::ut::assertThat(out.str() == "12:00:00+01:00", "Stream: {}", out.str());
+  // Same instant, UTC time, other offset (modulo midnight)
+  const OffsetTime utc(Time(11, 0), 0min);
+  anch::ut::assertTrue(paris != utc && paris.isSameInstant(utc) && paris.utc() == Time(11, 0) && paris.withOffset(0min) == utc
+		       && utc.withOffset(60min) == paris, "Same instant");
+  const OffsetTime early(Time(0, 30), 60min);
+  anch::ut::assertTrue(early.utc() == Time(23, 30) && early.withOffset(-120min) == OffsetTime(Time(21, 30), -120min), "Modulo midnight");
+  // Order: UTC times on the same day, then local times
+  anch::ut::assertTrue(OffsetTime(Time(23, 0), -120min) > OffsetTime(Time(0, 30), 0min) && utc < paris && paris > utc
+		       && OffsetTime(Time(10, 0), 0min) < paris && (paris <=> OffsetTime(Time(12, 0), 60min)) == 0, "Order");
+  // Conversions with points in time: the offset is enough
+  ::setenv("TZ", "Europe/Paris", 1);
+  ::tzset();
+  DateTime point(std::chrono::system_clock::time_point(std::chrono::nanoseconds(1735732800123456789))); // 2025-01-01T12:00:00.123456789Z
+  anch::ut::assertThat(point.offsetTime(Zone::UTC) == OffsetTime(Time(12, 0, 0, 123456789), 0min)
+		       && point.offsetTime() == OffsetTime(Time(13, 0, 0, 123456789), 60min),
+		       "Offset time of a point in time: {} / {}", point.offsetTime(Zone::UTC).format(), point.offsetTime().format());
+  DateTime summer(std::chrono::system_clock::time_point(std::chrono::seconds(1751371200))); // 2025-07-01T12:00:00Z
+  anch::ut::assertThat(summer.offsetTime() == OffsetTime(Time(14, 0), 120min), "Summer time: {}", summer.offsetTime().format());
+  Date day(2025, 1, 1);
+  anch::ut::assertTrue(day.at(OffsetTime(Time(13, 0, 0, 123456789), 60min)) == point && day.at(OffsetTime(Time(12, 0, 0, 123456789), 0min)) == point
+		       && Date(2024, 12, 31).at(OffsetTime(Time(23, 0, 0, 123456789), -780min)) == point, "Point in time of an offset time");
+  checkRefused([]() { Date(9999, 12, 31).at(OffsetTime()); }, "Point in time out of range has to be refused");
+  const OffsetTime now = OffsetTime::now();
+  anch::ut::assertTrue(now.offset() == 60min || now.offset() == 120min, "Paris offset expected");
+  anch::ut::assertTrue(OffsetTime::now(Zone::UTC).offset() == 0min, "UTC offset expected");
+  ::unsetenv("TZ");
+  ::tzset();
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH date unit tests")
@@ -194,5 +247,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("date-datetime", testDateTime)
     .add("datetime-fields", testDateTimeFields)
     .add("time", testTime)
+    .add("offset-time", testOffsetTime)
     ;
 }

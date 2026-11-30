@@ -36,9 +36,10 @@ target_link_libraries(my-app PRIVATE anch::date)
  *\n
  * For simple formatting, \c std::format with \c std::chrono specifiers can also be used on the converted time point.\n
  *\n
- * \ref anch::date::rfc3339 formats and parses RFC 3339 dates (JSON schema and OpenAPI \c date-time and \c date
- * formats): \c date-time is a \ref anch::date::DateTime (written in UTC or with the local offset), \c full-date is a
- * \ref anch::date::Date . anch-json uses them for these types when \c ANCH_DATE is \c ON .
+ * \ref anch::date::rfc3339 formats and parses RFC 3339 dates (JSON schema and OpenAPI \c date-time , \c date and
+ * \c time formats): \c date-time is a \ref anch::date::DateTime (written in UTC or with the local offset),
+ * \c full-date is a \ref anch::date::Date , \c partial-time a \ref anch::date::Time and \c full-time an
+ * \ref anch::date::OffsetTime . anch-json uses them for these types when \c ANCH_DATE is \c ON .
  *\n
  * \ref anch::date::Date is a calendar day (0000-01-01 to 9999-12-31, always valid): it is not a point in time, its
  * conversions to and from \ref anch::date::DateTime give the time zone ( \ref anch::date::Zone ). Dates are ordered,
@@ -48,6 +49,11 @@ target_link_libraries(my-app PRIVATE anch::date)
  * \ref anch::date::Time is a time of day (00:00:00 to 23:59:59.999999999, RFC 3339 \c partial-time , SQL \c TIME ),
  * without time zone either:
  * \snippet{trimleft} anch-date/examples/date.cpp time
+ *\n
+ * \ref anch::date::OffsetTime is a time of day with a fixed offset from UTC (-23:59 to +23:59, RFC 3339
+ * \c full-time , JSON schema and OpenAPI \c time format): equality compares the time and the offset,
+ * \c isSameInstant the UTC times ; a day and an offset time give a point in time without time zone:
+ * \snippet{trimleft} anch-date/examples/date.cpp offset-time
  *
  * \section date_example_sec Example
  *

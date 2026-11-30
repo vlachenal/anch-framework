@@ -1,0 +1,81 @@
+Heure du jour avec décalage (RFC 3339 full-time)
+================================================
+
+Demande (2026-11-30, sujet 6 du point de reprise) : heure avec décalage pour le format time de JSON Schema /
+OpenAPI (RFC 3339 full-time = partial-time time-offset, décalage obligatoire) et xs:time avec fuseau.
+
+État actuel
+-----------
+- anch::date::Time (date/time.hpp) : heure du jour sans fuseau (nanosecondes depuis minuit, 00:00:00 à
+  23:59:59.999999999), RFC 3339 partial-time (rfc3339::parseTime / formatTime), now(Zone), plus (modulo minuit) ;
+  conversions avec les instants en donnant le fuseau : DateTime::time(Zone), Date::at(Time, Zone).
+- rfc3339 : date-time (parse : Z / z, -00:00 lu comme UTC, seconde intercalaire à 23:59 UTC ; format : Offset UTC
+  ou LOCAL, décalages historiques avec secondes tronqués à la minute), full-date, partial-time.
+- Formats : anch-json, anch-csv, anch-val (scalaire) et anch-sql (TIME) lisent et écrivent Time en partial-time.
+  anch-val enregistre les formats date-time et date (pas time). anch-oas : format date-time -> DateTime, date ->
+  Date, time -> std::string (le format time de JSON Schema est un full-time : il n'a pas été associé à Time).
+
+Proposition
+-----------
+O1 - Type : anch::date::OffsetTime (date/offsetTime.hpp), comme java.time.OffsetTime : une heure du jour
+  (anch::date::Time) et un décalage par rapport à UTC (std::chrono::minutes, de -23:59 à +23:59 : RFC 3339
+  time-numoffset ; pas de secondes). Pas d'héritage de Time (même principe que Date / Time / DateTime). 16 octets.
+  Nom validé le 2026-11-30 : OffsetTime (conception validée sans modification).
+- Construction : OffsetTime(Time, std::chrono::minutes offset) (décalage hors bornes : std::invalid_argument),
+  OffsetTime::now(Zone) (décalage du fuseau à cet instant), parse / format (full-time), operator<<.
+- Accès : time(), offset(), utc() (heure UTC : time - offset, modulo minuit), withOffset(offset) (même instant,
+  autre décalage : l'heure change, modulo minuit).
+- Comparaisons :
+  * == : même heure et même décalage (12:00+01:00 != 11:00Z, comme Java equals) ;
+  * isSameInstant(other) : même heure UTC (12:00+01:00 et 11:00Z) ;
+  * <=> : comme Java compareTo : heure UTC « sur le même jour » (time - offset, sans modulo : 23:00-02:00 vient
+    après 00:30Z), puis heure locale ; ordre total compatible avec ==.
+- Conversions avec les instants (le décalage suffit, pas de fuseau à donner) :
+  * Date::at(const OffsetTime&) -> DateTime (exacte) ;
+  * DateTime::offsetTime(Zone) -> OffsetTime (heure et décalage du fuseau à cet instant ; décalages historiques avec
+    secondes tronqués à la minute, comme formatDateTime).
+
+O2 - RFC 3339 : rfc3339::formatFullTime / parseFullTime, FULL_TIME_MAX_SIZE = 24
+  (HH:MM:SS.nnnnnnnnn+HH:MM). Écriture : Z pour un décalage nul, +HH:MM sinon ; fraction de 0, 3, 6 ou 9 chiffres
+  (comme formatTime). Lecture : Z / z, -00:00 lu comme +00:00 (comme date-time), seconde intercalaire refusée
+  (comme partial-time : une heure sans jour ne peut pas la porter).
+
+O3 - Formats (deuxième étape)
+  - anch-json, anch-csv : OffsetTime lu et écrit en full-time (avec ANCH_DATE) ; anch-val : scalaire, et format
+    time enregistré (registerFormat("time") : full-time) ;
+  - anch-oas : format time -> anch::date::OffsetTime (option date, comme date-time et date) ;
+  - anch-sql : toParameter(OffsetTime) en full-time (le TIME WITH TIME ZONE / timetz de PostgreSQL l'accepte) ;
+    ResultSet::get<OffsetTime> et lecture en objets décrits (Readable) ; PostgreSQL écrit les décalages sans
+    minutes ( 13:45:30+01 ) : la lecture SQL accepte aussi +HH (et +HH:MM:SS de PostgreSQL pour les décalages
+    historiques, tronqué à la minute). MySQL et SQLite n'ont pas de type heure avec fuseau : texte full-time.
+  - xs:time (XML Schema) : fuseau facultatif ; le futur codec XML choisira Time ou OffsetTime selon le schéma : rien à
+    faire maintenant.
+
+Hors périmètre
+  - Fuseaux nommés (Europe/Paris) : une heure sans jour n'a pas de décalage défini pour un fuseau nommé (heure
+    d'été) ; seul le décalage fixe est gardé.
+
+Documentation et changements visibles
+- Doxygen (OffsetTime, rfc3339), anch-date.dox (types et conversions), exemple anch-date (snippet), CHANGELOG
+  [Unreleased] (Added) ; étape 2 : pages des formats (anch-json, anch-csv, anch-val, anch-oas, anch-sql).
+
+Tests
+- Étape 1 (anch-date) : construction et bornes du décalage, parse / format (Z, -00:00, fractions, +HH:MM, erreurs :
+  décalage manquant, 24:00, seconde 60, décalage +24:00), ==, isSameInstant, ordre, utc et withOffset (passage de
+  minuit), Date::at et DateTime::offsetTime (UTC et fuseau fixé par TZ), now.
+- Étape 2 : aller-retour JSON / CSV, format time d'anch-val, génération anch-oas (format time), anch-sql (timetz en
+  PostgreSQL, texte en MySQL / SQLite ; lecture de +01 et +05:30).
+
+Étapes
+------
+1. anch-date : OffsetTime, rfc3339 full-time, conversions (O1, O2).
+2. Formats : anch-json, anch-csv, anch-val, anch-oas, anch-sql (O3).
+Une branche et une PR par étape.
+
+Compte rendu
+------------
+- Étape 1 (branche date-offset-time) : O1 et O2 faits (date/offsetTime.hpp, impl/offsetTime.hpp, offsetTime.cpp ;
+  rfc3339::formatFullTime / parseFullTime, FULL_TIME_MAX_SIZE ; lecture de partial-time factorisée (readTime) ;
+  Date::at(OffsetTime), DateTime::offsetTime(Zone)). Tests : date-offset-time (format / parse et refus, bornes du
+  décalage, même instant, modulo minuit, ordre, conversions UTC et Europe/Paris hiver / été, now) ; exemple
+  date.cpp (snippet offset-time, exécuté).
