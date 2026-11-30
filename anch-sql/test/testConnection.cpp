@@ -514,7 +514,7 @@ testRows() {
   MockConnection conn;
   std::vector<Pet> pets = conn.queryList<Pet>("SELECT * FROM pet");
   anch::ut::assertThat(pets.size() == 2, "{} pets instead of 2", pets.size());
-  const Pet& pet = pets[0];
+  const Pet pet = pets[0]; // copy: pets is assigned again below
   anch::ut::assertTrue(pet.id == 3 && pet.name == "rex" && !pet.nickname.has_value() && pet.weight == 1.5 && pet.code == "L"
 		       && pet.born == std::chrono::sys_seconds(), "Unexpected pet");
   pets = conn.queryList<Pet>("SELECT * FROM pet WHERE id = :id", {{"id", 3}});
