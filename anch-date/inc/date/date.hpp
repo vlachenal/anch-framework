@@ -32,6 +32,7 @@ namespace anch::date {
 
   class DateTime;
   class Time;
+  class OffsetTime;
 
   /*!
    * \brief Time zone of conversions between days and points in time
@@ -244,6 +245,19 @@ namespace anch::date {
      * \since 0.3
      */
     anch::date::DateTime at(const anch::date::Time& time, anch::date::Zone zone = anch::date::Zone::LOCAL) const;
+
+    /*!
+     * Point in time of a time of this day with its offset (no time zone is needed)
+     *
+     * \param time the time of day and its offset from UTC
+     *
+     * \return the point in time ( \c 2026-11-30 at \c 12:00+01:00 is \c 2026-11-30T11:00:00Z )
+     *
+     * \throw std::invalid_argument point in time out of \ref DateTime range (years 1678 to 2261)
+     *
+     * \since 0.3
+     */
+    anch::date::DateTime at(const anch::date::OffsetTime& time) const;
     // Methods -
 
     // Operators +

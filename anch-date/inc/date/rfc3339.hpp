@@ -28,6 +28,7 @@
 
 #include "date/date.hpp"
 #include "date/dateTime.hpp"
+#include "date/offsetTime.hpp"
 #include "date/time.hpp"
 
 
@@ -40,9 +41,12 @@
  * - \c full-date : <tt>YYYY-MM-DD</tt> (a calendar day without time zone), mapped to
  *   \ref anch::date::Date ;
  * - \c partial-time : <tt>HH:MM:SS[.fraction]</tt> (a time of day without time zone), mapped to
- *   \ref anch::date::Time (leap seconds are refused: a time of day without day can not hold them).
+ *   \ref anch::date::Time (leap seconds are refused: a time of day without day can not hold them) ;
+ * - \c full-time : <tt>HH:MM:SS[.fraction](Z|+HH:MM|-HH:MM)</tt> (a time of day with an offset from UTC), mapped to
+ *   \ref anch::date::OffsetTime (leap seconds are refused).
  *
- * These are the \c date-time and \c date formats of JSON schema and OpenAPI.\n
+ * \c date-time , \c full-date and \c full-time are the \c date-time , \c date and \c time formats of JSON schema
+ * and OpenAPI.\n
  * Parsing follows the RFC grammar: \c T and \c Z can be lower case ; the space separator allowed by the RFC note is
  * refused ; fraction can have any number of digits (digits after the nanosecond are truncated) ; offset \c -00:00
  * (unknown local offset) is read as UTC ; leap second ( \c 60 ) is accepted at 23:59 UTC only, and is read as the
@@ -77,6 +81,9 @@ namespace anch::date::rfc3339 {
 
   /*! Maximum \c partial-time string size: <tt>HH:MM:SS.nnnnnnnnn</tt> */
   constexpr std::size_t TIME_MAX_SIZE = 18;
+
+  /*! Maximum \c full-time string size: <tt>HH:MM:SS.nnnnnnnnn+HH:MM</tt> */
+  constexpr std::size_t FULL_TIME_MAX_SIZE = 24;
 
   /*!
    * Format \c date-time .\n
@@ -178,5 +185,33 @@ namespace anch::date::rfc3339 {
    * \since 0.3
    */
   ANCH_DATE_EXPORT anch::date::Time parseTime(std::string_view text);
+
+  /*!
+   * Format \c full-time .\n
+   * Fraction is written with the number of digits needed by the time: none, 3, 6 or 9 ; offset is \c Z for UTC.
+   * \param time the time to format
+   * \param output the output buffer (at least \ref FULL_TIME_MAX_SIZE characters ; not \c '\0' terminated)
+   * \return the number of characters written
+   * \since 0.3
+   */
+  ANCH_DATE_EXPORT std::size_t formatFullTime(const anch::date::OffsetTime& time, char* output) noexcept;
+
+  /*!
+   * Format \c full-time
+   * \param time the time to format
+   * \return the formatted time
+   * \since 0.3
+   */
+  ANCH_DATE_EXPORT std::string formatFullTime(const anch::date::OffsetTime& time);
+
+  /*!
+   * Parse \c full-time (fraction can have any number of digits: digits after the nanosecond are truncated ; \c Z can
+   * be lower case ; offset \c -00:00 is read as UTC)
+   * \param text the text to parse
+   * \return the time
+   * \throw std::invalid_argument invalid format (offset is required), impossible time or leap second
+   * \since 0.3
+   */
+  ANCH_DATE_EXPORT anch::date::OffsetTime parseFullTime(std::string_view text);
 
 }  // anch::date::rfc3339

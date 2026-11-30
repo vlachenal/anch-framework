@@ -124,6 +124,49 @@ namespace {
     return date.ok();
   }
 
+  /*!
+   * Read \c partial-time at the beginning of the text
+   *
+   * \param text the text
+   * \param kind the RFC 3339 production (error messages)
+   * \param time the read time
+   *
+   * \return the position after the time
+   *
+   * \throw std::invalid_argument invalid time or leap second
+   */
+  std::size_t
+  readTime(std::string_view text, std::string_view kind, anch::date::Time& time) {
+    int hours = 0;
+    int minutes = 0;
+    int secs = 0;
+    if(!readNumber(text, 0, 2, hours) || !isChar(text, 2, ':') || !readNumber(text, 3, 2, minutes) || !isChar(text, 5, ':')
+       || !readNumber(text, 6, 2, secs) || hours > 23 || minutes > 59 || secs > 60) {
+      invalid(kind, text);
+    }
+    if(secs == 60) {
+      invalid(kind, text, ": leap second can not be a time of day without day");
+    }
+    std::size_t pos = 8;
+    uint32_t subsec = 0;
+    if(isChar(text, pos, '.')) {
+      std::size_t start = ++pos;
+      uint32_t scale = static_cast<uint32_t>(NANOS);
+      while(pos < text.size() && text[pos] >= '0' && text[pos] <= '9') {
+	if(scale > 1) {
+	  scale /= 10;
+	  subsec += static_cast<uint32_t>(text[pos] - '0') * scale;
+	}
+	++pos;
+      }
+      if(pos == start) {
+	invalid(kind, text);
+      }
+    }
+    time = anch::date::Time(static_cast<unsigned>(hours), static_cast<unsigned>(minutes), static_cast<unsigned>(secs), subsec);
+    return pos;
+  }
+
 }
 
 // date-time +
@@ -285,35 +328,57 @@ anch::date::rfc3339::formatTime(const anch::date::Time& time) {
 anch::date::Time
 anch::date::rfc3339::parseTime(std::string_view text) {
   constexpr std::string_view KIND = "partial-time";
-  int hours = 0;
-  int minutes = 0;
-  int secs = 0;
-  if(!readNumber(text, 0, 2, hours) || !isChar(text, 2, ':') || !readNumber(text, 3, 2, minutes) || !isChar(text, 5, ':')
-     || !readNumber(text, 6, 2, secs) || hours > 23 || minutes > 59 || secs > 60) {
+  anch::date::Time time;
+  if(readTime(text, KIND, time) != text.size()) {
     invalid(KIND, text);
   }
-  if(secs == 60) {
-    invalid(KIND, text, ": leap second can not be a time of day without day");
+  return time;
+}
+// partial-time -
+
+// full-time +
+std::size_t
+anch::date::rfc3339::formatFullTime(const anch::date::OffsetTime& time, char* output) noexcept {
+  char* out = output + formatTime(time.time(), output);
+  const int64_t offset = time.offset().count();
+  if(offset == 0) {
+    *out++ = 'Z';
+  } else {
+    const int64_t mins = offset < 0 ? -offset : offset;
+    out = std::format_to(out, "{}{:02}:{:02}", (offset < 0 ? '-' : '+'), mins / 60, mins % 60);
   }
-  std::size_t pos = 8;
-  uint32_t subsec = 0;
-  if(isChar(text, pos, '.')) {
-    std::size_t start = ++pos;
-    uint32_t scale = static_cast<uint32_t>(NANOS);
-    while(pos < text.size() && text[pos] >= '0' && text[pos] <= '9') {
-      if(scale > 1) {
-	scale /= 10;
-	subsec += static_cast<uint32_t>(text[pos] - '0') * scale;
-      }
-      ++pos;
-    }
-    if(pos == start) {
+  return static_cast<std::size_t>(out - output);
+}
+
+std::string
+anch::date::rfc3339::formatFullTime(const anch::date::OffsetTime& time) {
+  char buffer[FULL_TIME_MAX_SIZE];
+  return std::string(buffer, formatFullTime(time, buffer));
+}
+
+anch::date::OffsetTime
+anch::date::rfc3339::parseFullTime(std::string_view text) {
+  constexpr std::string_view KIND = "full-time";
+  anch::date::Time time;
+  std::size_t pos = readTime(text, KIND, time);
+  int offset = 0; // minutes
+  if(isChar(text, pos, 'Z') || isChar(text, pos, 'z')) {
+    ++pos;
+  } else if(isChar(text, pos, '+') || isChar(text, pos, '-')) {
+    int offHours = 0;
+    int offMinutes = 0;
+    if(!readNumber(text, pos + 1, 2, offHours) || !isChar(text, pos + 3, ':')
+       || !readNumber(text, pos + 4, 2, offMinutes) || offHours > 23 || offMinutes > 59) {
       invalid(KIND, text);
     }
+    offset = (offHours * 60 + offMinutes) * (text[pos] == '-' ? -1 : 1);
+    pos += 6;
+  } else {
+    invalid(KIND, text, ": offset is required");
   }
   if(pos != text.size()) {
     invalid(KIND, text);
   }
-  return anch::date::Time(static_cast<unsigned>(hours), static_cast<unsigned>(minutes), static_cast<unsigned>(secs), subsec);
+  return anch::date::OffsetTime(time, std::chrono::minutes(offset));
 }
-// partial-time -
+// full-time -
