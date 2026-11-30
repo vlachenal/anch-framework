@@ -111,6 +111,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-sql: UUID parameters and fields with `ANCH_UUID` (option shared with anch-json and anch-csv: anch-sql
+  depends on anch-uuid): `toParameter(const anch::UUID&)` binds the canonical form (PostgreSQL `uuid`, MariaDB
+  `UUID`, `CHAR(36)` columns ; lists are PostgreSQL `uuid[]` arrays), `ResultSet::get<anch::UUID>` reads it (an
+  invalid UUID is a non fatal `SqlException`). The specializations of `ResultSet::get` are declared in
+  `sql/resultSet.hpp` (design in `anch-sql/uuid-time-points.todo`).
 - anch-sql: named parameters (`:name`) analysis, `anch::sql::NamedQuery`: a query is parsed once (string literals,
   quoted identifiers, comments, PostgreSQL casts `::`, array slices and `jsonb` `?` operators, MySQL `:=` are not
   parameters) and rendered in the parameters style of a driver (`ParameterStyle`: PostgreSQL `$1`, SQLite `?1`,

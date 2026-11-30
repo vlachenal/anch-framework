@@ -29,6 +29,9 @@
 
 #include "date/date.hpp"
 #include "date/time.hpp"
+#ifdef ANCH_UUID
+#include "uuid.hpp"
+#endif
 #include "mapping.hpp"
 #include "sql/connection.hpp"
 #include "sql/builder/clauses.hpp"
@@ -224,6 +227,34 @@ testStmtDates(anch::sql::Connection& conn, int32_t christ = 1, const std::string
   std::optional<anch::date::Time> time;
   conn.queryMapRow(timeQuery, [&time](anch::sql::ResultSet& res) { time = res.get<anch::date::Time>(0); }, {{"t", anch::date::Time(13, 45, 30)}});
   anch::ut::assertThat(time == anch::date::Time(13, 45, 30), "Unexpected time {}", time ? time->format() : std::string("NULL"));
+}
+
+/*!
+ * UUIDs: bound as parameters (canonical form) and lists, read as anch::UUID
+ *
+ * \param conn the connection
+ * \param uuidExpr SQL expression of the parameter ':u' (PostgreSQL: CAST(:u AS uuid))
+ */
+inline void
+testStmtUuids([[maybe_unused]] anch::sql::Connection& conn, [[maybe_unused]] const std::string& uuidExpr = ":u") {
+#ifdef ANCH_UUID
+  const anch::UUID uuid("1B4E28BA-2FA1-11D2-883F-0016D3CCA427");
+  std::optional<anch::UUID> read;
+  const std::string select = "SELECT " + uuidExpr;
+  conn.queryMapRow(select, [&read](anch::sql::ResultSet& res) { read = res.get<anch::UUID>(0); }, {{"u", uuid}});
+  anch::ut::assertThat(read == uuid, "Unexpected UUID {}", read ? read->toString() : std::string("NULL"));
+  conn.queryMapRow(select, [&read](anch::sql::ResultSet& res) {
+    anch::UUID out;
+    anch::ut::assertTrue(res.get<anch::UUID>(0, out), "NULL UUID expected");
+    read = res.get<anch::UUID>(0);
+  }, {{"u", std::optional<anch::UUID>()}});
+  anch::ut::assertFalse(read.has_value(), "NULL UUID expected");
+  const std::string in = "SELECT COUNT(*) FROM T_Test WHERE id = 1 AND " + uuidExpr + " IN (:ids)";
+  int64_t count = countRows(conn, in, {{"u", uuid}, {"ids", std::vector<anch::UUID>{anch::UUID(), uuid}}});
+  anch::ut::assertThat(count == 1, "IN (UUIDs): found {} rows instead of 1", count);
+  count = countRows(conn, in, {{"u", uuid}, {"ids", std::vector<anch::UUID>{anch::UUID()}}});
+  anch::ut::assertThat(count == 0, "IN (other UUIDs): found {} rows instead of 0", count);
+#endif
 }
 
 /*!

@@ -41,6 +41,11 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * Every parameter has to be bound before execution (missing parameters are reported with their names, unknown names
  * are refused) ; \c NULL is bound with \c setNull , \c std::nullopt , a \c NULL pointer or an empty
  * \c std::optional .\n
+ * Values are sent as text: integers, floating point numbers, strings, \c anch::date::Date , \c anch::date::Time ,
+ * \c anch::date::DateTime and, with \c ANCH_UUID , \c anch::UUID (canonical form: PostgreSQL \c uuid , MariaDB
+ * \c UUID , \c CHAR(36) , ... columns ; \c BINARY(16) columns need \c UUID_TO_BIN(:id) in the query). Result
+ * fields are read with \c ResultSet::get<T> as the same types (except floating point numbers):
+ * \snippet{trimleft} anch-sql/examples/connection.cpp uuid
  * A list of values ( \c std::vector , \c std::list , \c std::set , ... ; strings are not lists) bound to the only
  * item of an \c IN list ( \c IN (:ids) , \c NOT IN (:ids) ) is a PostgreSQL array: the query is rewritten in
  * \c = ANY($1) ( \c <> ALL($1) ), one prepared statement whatever the list size ; other databases expand the list

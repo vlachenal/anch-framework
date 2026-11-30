@@ -121,6 +121,16 @@ main(void) {
 		 anch::sql::fieldsOf(joe));
     //! [fields]
 
+#ifdef ANCH_UUID
+    // UUID (with ANCH_UUID): canonical form, read back as anch::UUID
+    //! [uuid]
+    anch::UUID id = anch::UUID::random();
+    dbCon.queryMapRow("SELECT CAST(:id AS uuid)", [](ResultSet& res) {
+      std::cout << "UUID: " << res.get<anch::UUID>(0).value_or(anch::UUID()) << std::endl;
+    }, {{"id", id}});
+    //! [uuid]
+#endif
+
     std::cout << std::endl;
 
     std::cout << "Execute 'SELECT id,first_name,last_name,birth_date,email FROM T_Test' with manual result handling" << std::endl;

@@ -491,6 +491,11 @@ testDates() {
 }
 
 void
+testUuids() {
+  testStmtUuids(*dbCon, "CAST(:u AS uuid)");
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -687,5 +692,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("21-stmt-fields", testFields)
     .add("22-stmt-lists", testLists)
     .add("23-stmt-dates", testDates)
+    .add("24-stmt-uuids", testUuids)
     ;
 }

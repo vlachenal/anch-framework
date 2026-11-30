@@ -96,6 +96,14 @@ anch::sql::toParameter(const anch::date::DateTime& value) {
   formatter.format(value, str);
   return str;
 }
+
+#ifdef ANCH_UUID
+ParameterValue
+anch::sql::toParameter(const anch::UUID& value) {
+  return value.toString();
+}
+#endif
+
 std::string
 anch::sql::arrayLiteral(const anch::sql::ParameterList& elements) {
   std::string literal("{");

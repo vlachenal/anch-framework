@@ -486,6 +486,11 @@ testDates() {
 }
 
 void
+testUuids() {
+  testStmtUuids(*dbCon);
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -541,5 +546,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("18-stmt-fields", testFields)
     .add("19-stmt-lists", testLists)
     .add("20-stmt-dates", testDates)
+    .add("21-stmt-uuids", testUuids)
     ;
 }

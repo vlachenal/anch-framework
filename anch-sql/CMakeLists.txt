@@ -1,6 +1,14 @@
 # AnCH SQL: SQL connections, connection pools and query builder
+set(sql_public_deps anch::conf anch::date anch::utils)
+set(sql_public_definitions)
+if(ANCH_UUID)
+  list(APPEND sql_public_deps anch::uuid)
+  list(APPEND sql_public_definitions ANCH_UUID)
+endif()
+
 anch_add_library(anch-sql
-  PUBLIC_DEPS anch::conf anch::date anch::utils
+  PUBLIC_DEPS ${sql_public_deps}
+  PUBLIC_DEFINITIONS ${sql_public_definitions}
   PRIVATE_DEPS ${CMAKE_DL_LIBS})
 
 # Database drivers +
