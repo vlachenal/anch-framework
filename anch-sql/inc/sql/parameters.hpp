@@ -21,6 +21,7 @@
 
 #include "anch-sql-export.hpp"
 
+#include <chrono>
 #include <concepts>
 #include <cstdint>
 #include <initializer_list>
@@ -197,6 +198,23 @@ namespace anch::sql {
 #endif
 
   /*!
+   * Convert \c std::chrono::system_clock point in time ( \c std::chrono::sys_seconds , \c std::chrono::sys_days , ...)
+   * to parameter value: same format and time zone as \c anch::date::DateTime ( \c YYYY-MM-DD HH:MM:SS.mmm , local
+   * time ; \c sys_days is a point in time at midnight UTC, \c anch::date::Date is a calendar day). Points in time of
+   * other clocks are not bound ( \c std::chrono::clock_cast them).
+   *
+   * \tparam Duration the duration type of the point in time
+   *
+   * \param value the value (between years 1678 and 2262: \c anch::date::DateTime range)
+   *
+   * \return the parameter value
+   *
+   * \since 0.3
+   */
+  template<typename Duration>
+  anch::sql::ParameterValue toParameter(const std::chrono::sys_time<Duration>& value);
+
+  /*!
    * SQL \c NULL parameter value
    *
    * \return \c std::nullopt
@@ -224,8 +242,8 @@ namespace anch::sql {
 
   /*!
    * Value which can be bound to a prepared statement parameter ( \c anch::sql::toParameter : integers, floating point
-   * numbers, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ), \c anch::UUID
-   * (with \c ANCH_UUID ), \c std::optional of them)
+   * numbers, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ,
+   * \c std::chrono::sys_time ), \c anch::UUID (with \c ANCH_UUID ), \c std::optional of them)
    *
    * \tparam T the value type
    *
@@ -414,6 +432,12 @@ namespace anch::sql {
 }
 
 namespace anch::sql {
+
+  template<typename Duration>
+  anch::sql::ParameterValue
+  toParameter(const std::chrono::sys_time<Duration>& value) {
+    return anch::sql::toParameter(anch::date::DateTime(std::chrono::time_point_cast<std::chrono::system_clock::duration>(value)));
+  }
 
   template<typename T>
   anch::sql::ParameterValue

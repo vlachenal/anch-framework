@@ -21,6 +21,8 @@
 
 #include "anch-sql-export.hpp"
 
+#include <chrono>
+#include <concepts>
 #include <string>
 #include <vector>
 #include <sstream>
@@ -40,6 +42,17 @@
 
 
 namespace anch::sql {
+
+  /*!
+   * \c std::chrono::system_clock point in time ( \c std::chrono::sys_time<Duration> )
+   *
+   * \tparam T the type
+   *
+   * \since 0.3
+   */
+  template<typename T>
+  concept SystemTimePoint = requires { typename T::duration; }
+    && std::same_as<T, std::chrono::sys_time<typename T::duration>>;
 
   class Connection;
   class PreparedStatement;
@@ -97,7 +110,7 @@ namespace anch::sql {
      * The output parameter will be set only if SQL result is not \c NULL.
      *
      * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
-     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID )
+     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time
      *
      * \param idx the index
      * \param out the result
@@ -107,6 +120,25 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     template<typename T>
+    bool get(std::size_t idx, T& out);
+
+    /*!
+     * Get field value by index as \c std::chrono::system_clock point in time: read as \c anch::date::DateTime ,
+     * rounded down to \c T precision.\n
+     * The output parameter will be set only if SQL result is not \c NULL.
+     *
+     * \tparam T expected type ( \c std::chrono::sys_seconds , \c std::chrono::sys_time<std::chrono::milliseconds> , ...)
+     *
+     * \param idx the index
+     * \param out the result
+     *
+     * \return \c true if result is \c NULL , \c false otherwise
+     *
+     * \throw SqlException index out of range or invalid timestamp (non fatal), database error
+     *
+     * \since 0.3
+     */
+    template<anch::sql::SystemTimePoint T>
     bool get(std::size_t idx, T& out);
 
     /*!
@@ -143,7 +175,7 @@ namespace anch::sql {
      * Get field value by index.
      *
      * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
-     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID )
+     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time
      *
      * \param idx the index
      *
@@ -152,6 +184,23 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     template<typename T>
+    std::optional<T> get(std::size_t idx);
+
+    /*!
+     * Get field value by index as \c std::chrono::system_clock point in time: read as \c anch::date::DateTime ,
+     * rounded down to \c T precision.
+     *
+     * \tparam T expected type ( \c std::chrono::sys_seconds , \c std::chrono::sys_time<std::chrono::milliseconds> , ...)
+     *
+     * \param idx the index
+     *
+     * \return the value, \c std::nullopt if result is \c NULL
+     *
+     * \throw SqlException index out of range or invalid timestamp (non fatal), database error
+     *
+     * \since 0.3
+     */
+    template<anch::sql::SystemTimePoint T>
     std::optional<T> get(std::size_t idx);
 
     /*!
@@ -567,3 +616,5 @@ namespace anch::sql {
   // Field conversion specializations -
 
 }  // anch::sql
+
+#include "sql/impl/resultSet.hpp"
