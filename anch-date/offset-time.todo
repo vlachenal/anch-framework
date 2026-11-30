@@ -79,3 +79,8 @@ Compte rendu
   Date::at(OffsetTime), DateTime::offsetTime(Zone)). Tests : date-offset-time (format / parse et refus, bornes du
   décalage, même instant, modulo minuit, ordre, conversions UTC et Europe/Paris hiver / été, now) ; exemple
   date.cpp (snippet offset-time, exécuté).
+- Étape 2 (branche date-offset-time-formats) : O3 fait : anch-json (PrimitiveMapper<OffsetTime>), anch-csv,
+  anch-val (scalaire, format time), anch-oas (format time, --no-date), anch-sql (toParameter, get<OffsetTime>,
+  Readable ; lecture des décalages PostgreSQL +HH et +HH:MM:SS). Tests : json-deser-date / json-ser-date /
+  json-deser-date-ko, anch-csv-read / write, formats d'anch-val, génération et modèles anch-oas (petstore : feeding),
+  SqlConnection-offset-times, {SQLite3,MySQL,PostgreSQL}-stmt-offset-times (timetz en PostgreSQL).

@@ -37,8 +37,8 @@ namespace anch::sql {
 
   /*!
    * Value which can be read from a result set column ( \c ResultSet::get<V> ): strings, integers (16, 32 and 64 bits),
-   * floating point numbers, booleans, dates ( \c anch::date::Date , \c anch::date::Time , \c anch::date::DateTime ,
-   * \c std::chrono::sys_time ) and \c anch::UUID (with \c ANCH_UUID )
+   * floating point numbers, booleans, dates ( \c anch::date::Date , \c anch::date::Time , \c anch::date::OffsetTime ,
+   * \c anch::date::DateTime , \c std::chrono::sys_time ) and \c anch::UUID (with \c ANCH_UUID )
    *
    * \tparam V the value type
    *
@@ -50,6 +50,7 @@ namespace anch::sql {
     || std::same_as<V, uint16_t> || std::same_as<V, uint32_t> || std::same_as<V, uint64_t>
     || std::same_as<V, double> || std::same_as<V, float> || std::same_as<V, bool>
     || std::same_as<V, anch::date::Date> || std::same_as<V, anch::date::Time> || std::same_as<V, anch::date::DateTime>
+    || std::same_as<V, anch::date::OffsetTime>
     || anch::sql::SystemTimePoint<V>
 #ifdef ANCH_UUID
     || std::same_as<V, anch::UUID>

@@ -253,6 +253,7 @@ namespace anch::date {
   class Date;
   class DateTime;
   class Time;
+  class OffsetTime;
 }
 // Value types of other libraries -
 
@@ -261,7 +262,8 @@ namespace anch::val {
   /*!
    * \brief Scalar type: value type checked as a whole, without fields (it is not described by \c anch::Mapping )
    *
-   * Numbers, enumerations, strings, \c anch::UUID , \c anch::date::DateTime , \c anch::date::Date , \c anch::date::Time and \c std::chrono
+   * Numbers, enumerations, strings, \c anch::UUID , \c anch::date::DateTime , \c anch::date::Date , \c anch::date::Time ,
+   * \c anch::date::OffsetTime and \c std::chrono
    * time points and durations are scalars. Specialize it for other value types (a class mapped as a string by a format, ...): a
    * validation refuses at compile time classes which are neither scalars nor described, as a description which is
    * not visible would be silently skipped.
@@ -288,6 +290,10 @@ namespace anch::val {
   /*! \c anch::date::Time is a scalar */
   template<>
   struct IsScalar<anch::date::Time>: std::true_type {};
+
+  /*! \c anch::date::OffsetTime is a scalar */
+  template<>
+  struct IsScalar<anch::date::OffsetTime>: std::true_type {};
 
   /*! \c std::chrono::time_point is a scalar */
   template<typename C, typename D>
@@ -1074,8 +1080,8 @@ namespace anch::val {
    *  - \c ipv4 and \c ipv6 : \c inet_pton (no leading zero in IPv4 addresses, no IPv6 zone) ;
    *  - \c uri : RFC 3986 scheme followed by URI characters (percent encoding is checked, not the URI structure) ;
    *  - \c byte : base64 with padding (RFC 4648) ;
-   *  - \c uuid (with \c ANCH_UUID ), \c date-time and \c date (with \c ANCH_DATE , RFC 3339, anch-date
-   *    range: years 1678 to 2261 for \c date-time ).
+   *  - \c uuid (with \c ANCH_UUID ), \c date-time , \c date and \c time (with \c ANCH_DATE , RFC 3339
+   *    \c date-time , \c full-date and \c full-time , anch-date range: years 1678 to 2261 for \c date-time ).
    *
    * \param name the format name
    * \param validator the validator, \c nullptr to remove the format

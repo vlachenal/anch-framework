@@ -498,6 +498,11 @@ testRows() {
 }
 
 void
+testOffsetTimes() {
+  testStmtOffsetTimes(*dbCon);
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -536,6 +541,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-time-points", testTimePoints)
     .add("stmt-result-types", testResultTypes)
     .add("stmt-rows", testRows)
+    .add("stmt-offset-times", testOffsetTimes)
     .add("sql-error", testSqlError)
     .add("statement-cache", testCache)
     ;

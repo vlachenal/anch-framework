@@ -556,6 +556,30 @@ testRows() {
 }
 
 void
+testOffsetTimes() {
+  using namespace std::chrono_literals;
+  using anch::date::OffsetTime;
+  using anch::date::Time;
+  static_assert(anch::sql::BindableScalar<OffsetTime> && anch::sql::Readable<std::optional<OffsetTime>>);
+  anch::ut::assertThat(anch::sql::toParameter(OffsetTime(Time(13, 45, 30), 330min)) == "13:45:30+05:30", "Unexpected parameter");
+  // PostgreSQL offsets: without minutes, with seconds (truncated)
+  mockRow = {{"utc", "13:45:30Z"}, {"hour", "13:45:30.5+01"}, {"minutes", "13:45:30-05:30"}, {"seconds", "00:09:21+00:09:21"},
+	     {"empty", std::nullopt}, {"bad", "13:45:30"}};
+  MockConnection conn;
+  conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
+    anch::ut::assertTrue(res.get<OffsetTime>(0) == OffsetTime(Time(13, 45, 30), 0min)
+			 && res.get<OffsetTime>(1) == OffsetTime(Time(13, 45, 30, 500'000'000), 60min)
+			 && res.get<OffsetTime>(2) == OffsetTime(Time(13, 45, 30), -330min)
+			 && res.get<OffsetTime>(3) == OffsetTime(Time(0, 9, 21), 9min), "Unexpected times");
+    OffsetTime out;
+    anch::ut::assertTrue(!res.get<OffsetTime>(4).has_value() && res.get<OffsetTime>(4, out) && !res.get<OffsetTime>(1, out)
+			 && out.offset() == 60min, "Unexpected NULL handling");
+    expectMessage([&res]() { res.get<OffsetTime>(5); }, "Invalid SQL time with offset");
+  });
+  mockRow = {{"a", "1"}};
+}
+
+void
 testResultSetErrors() {
   MockConnection conn;
   int rows = 0;
@@ -742,6 +766,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("time-points", testTimePoints)
     .add("result-types", testResultTypes)
     .add("rows", testRows)
+    .add("offset-times", testOffsetTimes)
     .add("result-set-errors", testResultSetErrors)
     .add("pool-discards-invalid", testPoolDiscardsInvalid)
     .add("pool-releases-transaction", testPoolReleasesTransaction)

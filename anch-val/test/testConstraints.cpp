@@ -184,6 +184,8 @@ testFormats() {
 #ifdef ANCH_TEST_DATE
   anch::ut::assertThat(check("date-time", "2026-11-21T12:00:00Z") && !check("date-time", "2026-11-21"), "date-time");
   anch::ut::assertThat(check("date", "2026-11-21") && !check("date", "2026-13-01"), "date");
+  anch::ut::assertThat(check("time", "14:00:00+02:00") && check("time", "14:00:00.5Z") && !check("time", "14:00:00") && !check("time", "24:00:00Z"),
+		       "time");
 #endif
   anch::ut::assertThat(check("unknown-format", "anything"), "Unknown formats are not checked");
   anch::ut::assertThat(violation(anch::val::format("email"), std::string("x")) == "Value is not a valid email (format)", "Format message");

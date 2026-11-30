@@ -332,6 +332,14 @@ namespace {
 	  return false;
 	}
       });
+      add("time", [](std::string_view value) -> bool {
+	try {
+	  anch::date::rfc3339::parseFullTime(value);
+	  return true;
+	} catch(const std::invalid_argument&) {
+	  return false;
+	}
+      });
 #endif
     }
 

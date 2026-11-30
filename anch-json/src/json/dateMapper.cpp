@@ -156,4 +156,44 @@ PrimitiveMapper<anch::date::Time>::deserializeValue(anch::date::Time& value, anc
 template class anch::json::PrimitiveMapper<anch::date::Time>;
 // PrimitiveMapper specialization for anch::date::Time (RFC 3339 partial-time) -
 
+// PrimitiveMapper specialization for anch::date::OffsetTime (RFC 3339 full-time) +
+template<>
+PrimitiveMapper<anch::date::OffsetTime>::PrimitiveMapper():
+  anch::json::GenericMapper<PrimitiveMapper<anch::date::OffsetTime>,anch::date::OffsetTime>() {
+  // Nothing to do
+}
+
+template<>
+PrimitiveMapper<anch::date::OffsetTime>::~PrimitiveMapper() {
+  // Nothing to do
+}
+
+template<>
+void
+PrimitiveMapper<anch::date::OffsetTime>::serializeValue(const anch::date::OffsetTime& value, anch::json::WriterContext& context) const {
+  char time[anch::date::rfc3339::FULL_TIME_MAX_SIZE + 2]; // '"' + time + '"' (no allocation)
+  time[0] = anch::json::STRING_DELIMITER;
+  std::size_t size = anch::date::rfc3339::formatFullTime(value, time + 1) + 1;
+  time[size++] = anch::json::STRING_DELIMITER;
+  context.write(std::string_view(time, size));
+}
+
+template<>
+bool
+PrimitiveMapper<anch::date::OffsetTime>::deserializeValue(anch::date::OffsetTime& value, anch::json::ReaderContext& context) const {
+  std::string time;
+  if(!anch::json::lexString(time, context)) {
+    return false;
+  }
+  try {
+    value = anch::date::rfc3339::parseFullTime(time);
+  } catch(const std::invalid_argument& e) {
+    throw anch::json::MappingError(anch::json::ErrorCode::INVALID_FORMAT, context, e.what());
+  }
+  return true;
+}
+
+template class anch::json::PrimitiveMapper<anch::date::OffsetTime>;
+// PrimitiveMapper specialization for anch::date::OffsetTime (RFC 3339 full-time) -
+
 #endif

@@ -106,6 +106,7 @@
           "uuid": { "type": "string", "format": "uuid" },
           "birth": { "type": "string", "format": "date-time" },
           "birthday": { "type": "string", "format": "date" },
+          "feeding": { "type": "string", "format": "time" },
           "visits": { "type": "array", "items": { "type": "string", "format": "date-time" } },
           "age": { "type": "integer", "format": "int32", "minimum": 0 },
           "weight": { "type": "number", "format": "float" },
