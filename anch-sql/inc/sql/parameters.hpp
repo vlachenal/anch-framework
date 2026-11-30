@@ -117,6 +117,21 @@ namespace anch::sql {
   ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(uint64_t value);
 
   /*!
+   * Convert boolean to parameter value ( \c 1 / \c 0 : PostgreSQL \c boolean , MySQL \c BOOLEAN ( \c TINYINT ),
+   * SQLite integers). Only \c bool values are converted (pointers and other types are not booleans).
+   *
+   * \tparam B \c bool
+   *
+   * \param value the value
+   *
+   * \return the parameter value
+   *
+   * \since 0.3
+   */
+  template<std::same_as<bool> B>
+  anch::sql::ParameterValue toParameter(B value);
+
+  /*!
    * Convert floating point number to parameter value (shortest representation which reads back the same value ;
    * \c float values are converted as \c double )
    *
@@ -242,7 +257,7 @@ namespace anch::sql {
 
   /*!
    * Value which can be bound to a prepared statement parameter ( \c anch::sql::toParameter : integers, floating point
-   * numbers, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ,
+   * numbers, booleans, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ,
    * \c std::chrono::sys_time ), \c anch::UUID (with \c ANCH_UUID ), \c std::optional of them)
    *
    * \tparam T the value type
@@ -432,6 +447,12 @@ namespace anch::sql {
 }
 
 namespace anch::sql {
+
+  template<std::same_as<bool> B>
+  anch::sql::ParameterValue
+  toParameter(B value) {
+    return std::string(value ? "1" : "0");
+  }
 
   template<typename Duration>
   anch::sql::ParameterValue

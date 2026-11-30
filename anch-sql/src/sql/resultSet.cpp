@@ -22,7 +22,9 @@
 
 #include "convert.hpp"
 
+#include <charconv>
 #include <stdexcept>
+#include <system_error>
 
 
 using anch::sql::ResultSet;
@@ -51,6 +53,26 @@ ResultSet::~ResultSet() noexcept {
   if(_statement != NULL) {
     --_statement->_openResults;
   }
+}
+
+std::vector<std::string>
+ResultSet::columns() const {
+  std::vector<std::string> names(_fields.size());
+  for(const auto& [name, idx] : _fields) {
+    if(idx < names.size()) {
+      names[idx] = name;
+    }
+  }
+  return names;
+}
+
+std::optional<std::size_t>
+ResultSet::columnIndex(const std::string& name) const {
+  auto iter = _fields.find(name);
+  if(iter == _fields.end()) {
+    return std::nullopt;
+  }
+  return iter->second;
 }
 
 const anch::date::DateFormatter&
@@ -95,6 +117,54 @@ namespace {
     } catch(const std::invalid_argument& error) {
       throw anch::sql::SqlException(std::string("Invalid SQL time: ") + error.what(), true);
     }
+  }
+
+  /*!
+   * Parse SQL floating point number (PostgreSQL \c NaN , \c Infinity and \c -Infinity included)
+   *
+   * \tparam F the floating point type
+   *
+   * \param value the value
+   * \param type the type name (error message)
+   *
+   * \return the number
+   *
+   * \throw anch::sql::SqlException invalid number (non fatal)
+   */
+  template<typename F>
+  F
+  parseFloating(const std::string& value, const char* type) {
+    F res = 0;
+    const char* end = value.data() + value.size();
+    auto [ptr, error] = std::from_chars(value.data(), end, res);
+    if(error != std::errc() || ptr != end) {
+      throw anch::sql::SqlException("Can not convert '" + value + "' into " + type, true);
+    }
+    return res;
+  }
+
+  /*!
+   * Parse SQL boolean: \c 1 / \c 0 (MySQL, SQLite), \c t / \c f (PostgreSQL), \c true / \c false (any case)
+   *
+   * \param value the value
+   *
+   * \return the boolean
+   *
+   * \throw anch::sql::SqlException invalid boolean (non fatal)
+   */
+  bool
+  parseBool(const std::string& value) {
+    std::string lower(value);
+    for(char& c : lower) {
+      c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    if(lower == "1" || lower == "t" || lower == "true") {
+      return true;
+    }
+    if(lower == "0" || lower == "f" || lower == "false") {
+      return false;
+    }
+    throw anch::sql::SqlException("Can not convert '" + value + "' into bool", true);
   }
 
 #ifdef ANCH_UUID
@@ -244,6 +314,39 @@ namespace anch::sql {
 
   template<>
   bool
+  ResultSet::get<double>(std::size_t idx, double& out) {
+    std::string strVal;
+    if(get(idx, strVal)) {
+      return true;
+    }
+    out = parseFloating<double>(strVal, "double");
+    return false;
+  }
+
+  template<>
+  bool
+  ResultSet::get<float>(std::size_t idx, float& out) {
+    std::string strVal;
+    if(get(idx, strVal)) {
+      return true;
+    }
+    out = parseFloating<float>(strVal, "float");
+    return false;
+  }
+
+  template<>
+  bool
+  ResultSet::get<bool>(std::size_t idx, bool& out) {
+    std::string strVal;
+    if(get(idx, strVal)) {
+      return true;
+    }
+    out = parseBool(strVal);
+    return false;
+  }
+
+  template<>
+  bool
   ResultSet::get<anch::date::Date>(std::size_t idx, anch::date::Date& out) {
     bool null = true;
     std::string strVal;
@@ -331,7 +434,7 @@ namespace anch::sql {
 	res = anch::convert<int32_t>(strRes.value());
       } catch(const std::bad_cast& e) {
 	std::ostringstream msg;
-	msg << "Can not convert '" << strRes.value() << "' into int64_t";
+	msg << "Can not convert '" << strRes.value() << "' into int32_t";
 	throw SqlException(msg.str(), true);
       }
     }
@@ -348,7 +451,7 @@ namespace anch::sql {
 	res = anch::convert<int16_t>(strRes.value());
       } catch(const std::bad_cast& e) {
 	std::ostringstream msg;
-	msg << "Can not convert '" << strRes.value() << "' into int64_t";
+	msg << "Can not convert '" << strRes.value() << "' into int16_t";
 	throw SqlException(msg.str(), true);
       }
     }
@@ -365,7 +468,7 @@ namespace anch::sql {
 	res = anch::convert<uint64_t>(strRes.value());
       } catch(const std::bad_cast& e) {
 	std::ostringstream msg;
-	msg << "Can not convert '" << strRes.value() << "' into int64_t";
+	msg << "Can not convert '" << strRes.value() << "' into uint64_t";
 	throw SqlException(msg.str(), true);
       }
     }
@@ -382,7 +485,7 @@ namespace anch::sql {
 	res = anch::convert<uint32_t>(strRes.value());
       } catch(const std::bad_cast& e) {
 	std::ostringstream msg;
-	msg << "Can not convert '" << strRes.value() << "' into int64_t";
+	msg << "Can not convert '" << strRes.value() << "' into uint32_t";
 	throw SqlException(msg.str(), true);
       }
     }
@@ -399,11 +502,41 @@ namespace anch::sql {
 	res = anch::convert<uint16_t>(strRes.value());
       } catch(const std::bad_cast& e) {
 	std::ostringstream msg;
-	msg << "Can not convert '" << strRes.value() << "' into int64_t";
+	msg << "Can not convert '" << strRes.value() << "' into uint16_t";
 	throw SqlException(msg.str(), true);
       }
     }
     return res;
+  }
+
+  template<>
+  std::optional<double>
+  ResultSet::get<double>(std::size_t idx) {
+    std::optional<std::string> strRes = get<std::string>(idx);
+    if(!strRes) {
+      return std::nullopt;
+    }
+    return parseFloating<double>(*strRes, "double");
+  }
+
+  template<>
+  std::optional<float>
+  ResultSet::get<float>(std::size_t idx) {
+    std::optional<std::string> strRes = get<std::string>(idx);
+    if(!strRes) {
+      return std::nullopt;
+    }
+    return parseFloating<float>(*strRes, "float");
+  }
+
+  template<>
+  std::optional<bool>
+  ResultSet::get<bool>(std::size_t idx) {
+    std::optional<std::string> strRes = get<std::string>(idx);
+    if(!strRes) {
+      return std::nullopt;
+    }
+    return parseBool(*strRes);
   }
 
   template<>

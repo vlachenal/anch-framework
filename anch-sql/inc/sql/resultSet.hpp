@@ -110,7 +110,8 @@ namespace anch::sql {
      * The output parameter will be set only if SQL result is not \c NULL.
      *
      * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
-     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time
+     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time , \c double ,
+     * \c float , \c bool
      *
      * \param idx the index
      * \param out the result
@@ -175,7 +176,8 @@ namespace anch::sql {
      * Get field value by index.
      *
      * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
-     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time
+     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time , \c double ,
+     * \c float , \c bool
      *
      * \param idx the index
      *
@@ -232,6 +234,27 @@ namespace anch::sql {
       }
       return get<T>(search->second);
     }
+
+    /*!
+     * Columns names, in order of their indices (aliases when they are given ; PostgreSQL gives unquoted names in
+     * lowercase). A name given to several columns is the name of the last one only.
+     *
+     * \return the names
+     *
+     * \since 0.3
+     */
+    std::vector<std::string> columns() const;
+
+    /*!
+     * Column index
+     *
+     * \param name the column name (exact)
+     *
+     * \return the index, \c std::nullopt when there is no column of this name
+     *
+     * \since 0.3
+     */
+    std::optional<std::size_t> columnIndex(const std::string& name) const;
 
     /*!
      * Retrieve next row
@@ -404,6 +427,57 @@ namespace anch::sql {
   ResultSet::get<uint16_t>(std::size_t idx, uint16_t& out);
 
   /*!
+   * Get field value by index as double precision floating point number (PostgreSQL \c NaN , \c Infinity included).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not a number (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  bool
+  ResultSet::get<double>(std::size_t idx, double& out);
+
+  /*!
+   * Get field value by index as single precision floating point number.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not a number (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  bool
+  ResultSet::get<float>(std::size_t idx, float& out);
+
+  /*!
+   * Get field value by index as boolean ( \c 1 / \c 0 , \c t / \c f , \c true / \c false ).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not a boolean (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  bool
+  ResultSet::get<bool>(std::size_t idx, bool& out);
+
+  /*!
    * Get field value by index as calendar day ( \c YYYY-MM-DD ).\n
    * The output parameter is set only if SQL result is not \c NULL.
    *
@@ -557,6 +631,51 @@ namespace anch::sql {
   template<>
   std::optional<uint16_t>
   ResultSet::get<uint16_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as double precision floating point number (PostgreSQL \c NaN , \c Infinity included).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not a number (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  std::optional<double>
+  ResultSet::get<double>(std::size_t idx);
+
+  /*!
+   * Get field value by index as single precision floating point number.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not a number (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  std::optional<float>
+  ResultSet::get<float>(std::size_t idx);
+
+  /*!
+   * Get field value by index as boolean ( \c 1 / \c 0 , \c t / \c f , \c true / \c false ).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not a boolean (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  std::optional<bool>
+  ResultSet::get<bool>(std::size_t idx);
 
   /*!
    * Get field value by index as calendar day ( \c YYYY-MM-DD ).

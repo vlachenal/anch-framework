@@ -488,6 +488,11 @@ testTimePoints() {
 }
 
 void
+testResultTypes() {
+  testStmtResultTypes(*dbCon, "REAL", "CAST(:b AS INTEGER) <> 0");
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -524,6 +529,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-dates", testDates)
     .add("stmt-uuids", testUuids)
     .add("stmt-time-points", testTimePoints)
+    .add("stmt-result-types", testResultTypes)
     .add("sql-error", testSqlError)
     .add("statement-cache", testCache)
     ;
