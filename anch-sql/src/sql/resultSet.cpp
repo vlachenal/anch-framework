@@ -97,22 +97,31 @@ namespace {
     }
   }
 
+#ifdef ANCH_UUID
+  /*!
+   * Parse SQL UUID ( \c xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx )
+   *
+   * \param value the value
+   *
+   * \return the UUID
+   *
+   * \throw anch::sql::SqlException invalid UUID (non fatal)
+   */
+  anch::UUID
+  parseUuid(const std::string& value) {
+    try {
+      return anch::UUID(value);
+    } catch(const std::invalid_argument& error) {
+      throw anch::sql::SqlException(std::string("Invalid SQL UUID: ") + error.what(), true);
+    }
+  }
+#endif
+
 }
 
 // SQL field conversion specializations +
 namespace anch::sql {
 
-  /*!
-   * Get field string value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<std::string>(std::size_t idx, std::string& out) {
@@ -125,17 +134,6 @@ namespace anch::sql {
     return getValue(idx, out);
   }
 
-  /*!
-   * Get field int64_t value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<int64_t>(std::size_t idx, int64_t& out) {
@@ -154,17 +152,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field int32_t value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<int32_t>(std::size_t idx, int32_t& out) {
@@ -183,17 +170,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field int16_t value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<int16_t>(std::size_t idx, int16_t& out) {
@@ -212,17 +188,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field uint64_t value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<uint64_t>(std::size_t idx, uint64_t& out) {
@@ -241,17 +206,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field uint32_t value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<uint32_t>(std::size_t idx, uint32_t& out) {
@@ -270,17 +224,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field uint16_t value by index.\n
-   * The output parameter will be set only if SQL result is not \c NULL.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \return \c true if result is NULL, \c false otherwise
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<uint16_t>(std::size_t idx, uint16_t& out) {
@@ -299,14 +242,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field \c anch::date::Date value by index.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<anch::date::Date>(std::size_t idx, anch::date::Date& out) {
@@ -319,14 +254,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field \c anch::date::Time value by index.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<anch::date::Time>(std::size_t idx, anch::date::Time& out) {
@@ -339,14 +266,6 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field \c anch::date::DateTime value by index.
-   *
-   * \param idx the index
-   * \param out the result
-   *
-   * \throw SqlException any error
-   */
   template<>
   bool
   ResultSet::get<anch::date::DateTime>(std::size_t idx, anch::date::DateTime& out) {
@@ -359,15 +278,20 @@ namespace anch::sql {
     return null;
   }
 
-  /*!
-   * Get field \c string value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
+#ifdef ANCH_UUID
+  template<>
+  bool
+  ResultSet::get<anch::UUID>(std::size_t idx, anch::UUID& out) {
+    bool null = true;
+    std::string strVal;
+    if(!get(idx, strVal)) {
+      null = false;
+      out = parseUuid(strVal);
+    }
+    return null;
+  }
+#endif
+
   template<>
   std::optional<std::string>
   ResultSet::get<std::string>(std::size_t idx) {
@@ -380,15 +304,6 @@ namespace anch::sql {
     return getValue(idx);
   }
 
-  /*!
-   * Get field \c int64_t value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<int64_t>
   ResultSet::get<int64_t>(std::size_t idx) {
@@ -406,15 +321,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c int32_t value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<int32_t>
   ResultSet::get<int32_t>(std::size_t idx) {
@@ -432,15 +338,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c int16_t value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<int16_t>
   ResultSet::get<int16_t>(std::size_t idx) {
@@ -458,15 +355,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c uint64_t value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<uint64_t>
   ResultSet::get<uint64_t>(std::size_t idx) {
@@ -484,15 +372,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c uint32_t value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<uint32_t>
   ResultSet::get<uint32_t>(std::size_t idx) {
@@ -510,15 +389,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c uint16_t value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<uint16_t>
   ResultSet::get<uint16_t>(std::size_t idx) {
@@ -536,15 +406,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c anch::date::Date value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<anch::date::Date>
   ResultSet::get<anch::date::Date>(std::size_t idx) {
@@ -556,15 +417,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c anch::date::Time value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<anch::date::Time>
   ResultSet::get<anch::date::Time>(std::size_t idx) {
@@ -576,15 +428,6 @@ namespace anch::sql {
     return res;
   }
 
-  /*!
-   * Get field \c anch::date::DateTime value by index.
-   *
-   * \param idx the index
-   *
-   * \return the optional value
-   *
-   * \throw SqlException any error
-   */
   template<>
   std::optional<anch::date::DateTime>
   ResultSet::get<anch::date::DateTime>(std::size_t idx) {
@@ -597,6 +440,19 @@ namespace anch::sql {
     }
     return res;
   }
+
+#ifdef ANCH_UUID
+  template<>
+  std::optional<anch::UUID>
+  ResultSet::get<anch::UUID>(std::size_t idx) {
+    std::optional<anch::UUID> res;
+    std::optional<std::string> strRes = get<std::string>(idx);
+    if(strRes) {
+      res = parseUuid(*strRes);
+    }
+    return res;
+  }
+#endif
 
 }
 // SQL field conversion specializations -

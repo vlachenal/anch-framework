@@ -109,7 +109,9 @@ class MockResultSet: public ResultSet {
 public:
   Failure _failure;
   int _rows;
-  explicit MockResultSet(Failure failure): _failure(failure), _rows(2) {}
+  explicit MockResultSet(Failure failure): _failure(failure), _rows(2) {
+    _fields["a"] = 0;
+  }
 protected:
   virtual bool fetchNext() override {
     raise(_failure);
@@ -397,6 +399,33 @@ testLists() {
 }
 
 void
+testUuids() {
+#ifdef ANCH_UUID
+  // Canonical form (lowercase), optional values and lists
+  const anch::UUID uuid("1B4E28BA-2FA1-11D2-883F-0016D3CCA427");
+  static_assert(anch::sql::BindableScalar<anch::UUID> && anch::sql::BindableScalar<std::optional<anch::UUID>>
+		&& anch::sql::BindableList<std::vector<anch::UUID>>);
+  anch::ut::assertThat(anch::sql::toParameter(uuid) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected UUID parameter '{}'",
+		       anch::sql::toParameter(uuid).value_or("NULL"));
+  anch::ut::assertFalse(anch::sql::toParameter(std::optional<anch::UUID>()).has_value(), "Empty UUID should be NULL");
+  anch::sql::BoundValue bound = anch::sql::toBound(std::vector<anch::UUID>{uuid, anch::UUID()});
+  anch::ut::assertThat(bound.value == "{\"1b4e28ba-2fa1-11d2-883f-0016d3cca427\",\"00000000-0000-0000-0000-000000000000\"}",
+		       "Unexpected UUID array literal '{}'", bound.value.value_or("NULL"));
+  MockConnection conn;
+  MockStatement& stmt = dynamic_cast<MockStatement&>(conn.prepareStatement("SELECT a FROM t WHERE id = :id"));
+  stmt.set("id", uuid);
+  anch::ut::assertTrue(stmt.getBindingValue(0) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected bound UUID");
+  // Invalid UUID read: non fatal error
+  conn.queryMapRow("SELECT a FROM t", [](ResultSet& res) {
+    expectMessage([&res]() { res.get<anch::UUID>(0); }, "Invalid SQL UUID: Invalid UUID '1'");
+    anch::UUID out;
+    expectMessage([&res, &out]() { res.get<anch::UUID>(0, out); }, "Invalid SQL UUID");
+  });
+  anch::ut::assertTrue(conn.isValid(), "Invalid UUID should not invalidate connection");
+#endif
+}
+
+void
 testResultSetErrors() {
   MockConnection conn;
   int rows = 0;
@@ -579,6 +608,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("prepared-statement-errors", testPreparedStatementErrors)
     .add("fields-of", testFieldsOf)
     .add("lists", testLists)
+    .add("uuids", testUuids)
     .add("result-set-errors", testResultSetErrors)
     .add("pool-discards-invalid", testPoolDiscardsInvalid)
     .add("pool-releases-transaction", testPoolReleasesTransaction)

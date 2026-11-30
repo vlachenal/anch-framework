@@ -40,7 +40,7 @@ option(ANCH_BUILD_APP "Build anch-app" OFF)
 option(ANCH_BUILD_OAS "Build anch-oas (OpenAPI models generator)" ON)
 
 # Features
-option(ANCH_UUID "AnCH UUID support in anch-json" ON)
+option(ANCH_UUID "AnCH UUID support in formats (anch-json, anch-csv, anch-sql)" ON)
 option(ANCH_DATE "AnCH date support in anch-json (RFC 3339 date-time and full-date)" ON)
 option(ANCH_JSON_UTILS "Build anch-json utilities (JSON formatter)" ON)
 option(ANCH_CPU_AES "Activate native AES support" OFF)

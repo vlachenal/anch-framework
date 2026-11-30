@@ -1,0 +1,77 @@
+UUID et std::chrono::time_point dans anch-sql
+=============================================
+
+Demande (2026-11-30) : lier des anch::UUID aux paramètres des requêtes préparées (dépendance optionnelle
+ANCH_UUID, comme anch-json et anch-csv) et gérer aussi les std::chrono::time_point.
+
+État actuel
+-----------
+- Liaison (inc/sql/parameters.hpp) : toParameter(valeur) convertit en texte (ParameterValue) les entiers, double,
+  chaînes, char*, anch::date::Date / Time / DateTime, std::optional ; BindableScalar = « toParameter existe »,
+  BindableList = conteneur de BindableScalar (tableau PostgreSQL, liste développée ailleurs). fieldsOf lie les
+  champs des objets décrits par anch::Mapping<T> qui sont Bindable.
+- DateTime est envoyé en heure locale, "YYYY-MM-DD HH:MM:SS.mmm" (millisecondes) et relu avec le même format
+  (getDefaultTimestampFormatter, identique pour les trois pilotes).
+- Lecture (inc/sql/resultSet.hpp) : get<T>(idx, out) et get<T>(idx) sont des modèles sans définition ; les
+  spécialisations (string, entiers, Date, Time, DateTime, ...) sont définies dans src/sql/resultSet.cpp sans être
+  déclarées dans l'en-tête (mal formé, sans diagnostic : fonctionne parce que le modèle principal n'a pas de
+  définition et que les symboles coïncident).
+- ANCH_UUID est une option de la racine ("AnCH UUID support in anch-json"), utilisée par anch-json et anch-csv
+  (dépendance anch::uuid et définition PUBLIC ANCH_UUID). anch-uuid n'a aucune dépendance.
+
+Proposition
+-----------
+UUID
+- U1 : avec ANCH_UUID, anch-sql dépend de anch::uuid et a la définition PUBLIC ANCH_UUID (comme anch-json) ; la
+  description de l'option devient "AnCH UUID support in formats (anch-json, anch-csv, anch-sql)".
+- U2 : toParameter(const anch::UUID&) : forme canonique en texte (36 caractères, minuscules, toString()).
+  Fonctionne avec le type uuid de PostgreSQL (type inféré par PQprepare), UUID de MariaDB >= 10.7, CHAR(36) /
+  VARCHAR et le TEXT de SQLite. Les listes suivent (BindableList) : id = ANY(:ids) donne un uuid[] en PostgreSQL.
+  Le stockage BINARY(16) de MySQL n'est pas géré par la liaison : la requête écrit UUID_TO_BIN(:id) /
+  BIN_TO_UUID(colonne).
+- U3 : ResultSet::get<anch::UUID> (les deux formes) : lit le texte et l'analyse ; valeur invalide :
+  SqlException non fatale ("Invalid SQL UUID: ..."), comme Date et Time.
+
+std::chrono::time_point
+- T1 : horloges gérées : std::chrono::sys_time<D> (system_clock) quelle que soit la durée D (sys_seconds,
+  sys_days, nanosecondes, ...). steady_clock et les horloges sans rapport avec le calendrier sont refusées à la
+  compilation (pas de surcharge) ; utc_clock / file_clock / gps_clock aussi (clock_cast possible par l'appelant).
+  Question : sys_days doit-il être traité comme un jour (YYYY-MM-DD, comme anch::date::Date) plutôt que comme
+  un instant à minuit ? Proposition : non, sys_time<D> est toujours un instant ; un jour s'écrit avec
+  anch::date::Date.
+- T2 : liaison : modèle inline toParameter(const std::chrono::sys_time<D>&) qui passe par anch::date::DateTime
+  (time_point_cast vers la précision de system_clock) : même format et même fuseau (heure locale) que DateTime,
+  donc même troncature aux millisecondes. Passer aux microsecondes (TIMESTAMP de PostgreSQL, DATETIME(6) de
+  MySQL) changerait aussi DateTime : hors périmètre, à traiter à part si besoin.
+- T3 : lecture : ResultSet::get<std::chrono::sys_time<D>> (les deux formes) : lu comme DateTime puis
+  std::chrono::floor<D>. Comme une spécialisation partielle de fonction membre est impossible, ce sont des
+  surcharges contraintes (requires IsSysTime<T>) définies inline dans impl/resultSet.hpp (nouveau) ; les
+  spécialisations existantes sont déclarées dans l'en-tête à cette occasion (corrige le point mal formé
+  ci-dessus).
+- T4 : les champs time_point des objets décrits sont liés par fieldsOf sans autre changement (anch-val les traite
+  déjà comme scalaires).
+
+Documentation et changements visibles
+- Doxygen de BindableScalar / ResultSet, anch-sql.dox (types liables), exemple connection.cpp (UUID et instant),
+  CHANGELOG [Unreleased] (Added).
+
+Tests
+- testNamedParameters (sans base) : toParameter d'un UUID, d'un sys_seconds, d'un sys_time<milliseconds>, liste
+  de UUID (littéral de tableau).
+- commonTests.hpp : testStmtUuids (aller-retour d'un UUID et d'une liste : SELECT :u en SQLite / MySQL,
+  CAST(:u AS uuid) et = ANY en PostgreSQL) et testStmtTimePoints (aller-retour d'un sys_seconds et d'un
+  sys_time<milliseconds>) ; enregistrés pour SQLite (CI), MySQL et PostgreSQL (en local).
+- Construction avec -DANCH_UUID=OFF : anch-sql compile sans anch-uuid.
+
+Étapes
+------
+1. UUID (U1 à U3) et déclaration des spécialisations de ResultSet::get dans l'en-tête.
+2. std::chrono::time_point (T1 à T4).
+Une branche et une PR par étape.
+
+Compte rendu
+------------
+- Étape 1 (branche sql-uuid) : U1 à U3 faits ; spécialisations de ResultSet::get déclarées dans l'en-tête
+  et documentées là (documentation retirée de resultSet.cpp) ; tests : SqlConnection-uuids (pilote simulé, dont
+  UUID invalide non fatal), {SQLite3,MySQL,PostgreSQL}-stmt-uuids (aller-retour, NULL, listes) ; exemple
+  connection.cpp (snippet uuid).

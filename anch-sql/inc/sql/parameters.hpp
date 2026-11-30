@@ -35,6 +35,10 @@
 #include "date/dateTime.hpp"
 #include "date/time.hpp"
 
+#ifdef ANCH_UUID
+#include "uuid.hpp"
+#endif
+
 namespace anch::sql {
 
   /*!
@@ -178,6 +182,20 @@ namespace anch::sql {
    */
   ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::DateTime& value);
 
+#ifdef ANCH_UUID
+  /*!
+   * Convert UUID to parameter value (canonical form: 36 lowercase characters ; PostgreSQL \c uuid , MariaDB
+   * \c UUID , \c CHAR(36) columns, ... : \c BINARY(16) columns need \c UUID_TO_BIN(:id) in the query)
+   *
+   * \param value the value
+   *
+   * \return the parameter value
+   *
+   * \since 0.3
+   */
+  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::UUID& value);
+#endif
+
   /*!
    * SQL \c NULL parameter value
    *
@@ -206,7 +224,8 @@ namespace anch::sql {
 
   /*!
    * Value which can be bound to a prepared statement parameter ( \c anch::sql::toParameter : integers, floating point
-   * numbers, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ), \c std::optional of them)
+   * numbers, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ), \c anch::UUID
+   * (with \c ANCH_UUID ), \c std::optional of them)
    *
    * \tparam T the value type
    *

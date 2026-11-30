@@ -34,6 +34,10 @@
 #include "date/dateTime.hpp"
 #include "date/time.hpp"
 
+#ifdef ANCH_UUID
+#include "uuid.hpp"
+#endif
+
 
 namespace anch::sql {
 
@@ -92,7 +96,8 @@ namespace anch::sql {
      * Get field value by index.\n
      * The output parameter will be set only if SQL result is not \c NULL.
      *
-     * \tparam T expected type
+     * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
+     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID )
      *
      * \param idx the index
      * \param out the result
@@ -137,7 +142,8 @@ namespace anch::sql {
     /*!
      * Get field value by index.
      *
-     * \tparam T expected type
+     * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
+     * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID )
      *
      * \param idx the index
      *
@@ -241,5 +247,323 @@ namespace anch::sql {
     // Methods -
 
   };
+
+  // Field conversion specializations +
+  /*!
+   * Get field value by index as character string.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<std::string>(std::size_t idx, std::string& out);
+
+  /*!
+   * Get field value by index as 64 bits signed integer.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<int64_t>(std::size_t idx, int64_t& out);
+
+  /*!
+   * Get field value by index as 32 bits signed integer.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<int32_t>(std::size_t idx, int32_t& out);
+
+  /*!
+   * Get field value by index as 16 bits signed integer.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<int16_t>(std::size_t idx, int16_t& out);
+
+  /*!
+   * Get field value by index as 64 bits unsigned integer.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<uint64_t>(std::size_t idx, uint64_t& out);
+
+  /*!
+   * Get field value by index as 32 bits unsigned integer.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<uint32_t>(std::size_t idx, uint32_t& out);
+
+  /*!
+   * Get field value by index as 16 bits unsigned integer.\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<uint16_t>(std::size_t idx, uint16_t& out);
+
+  /*!
+   * Get field value by index as calendar day ( \c YYYY-MM-DD ).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or invalid date (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<anch::date::Date>(std::size_t idx, anch::date::Date& out);
+
+  /*!
+   * Get field value by index as time of day ( \c HH:MM:SS[.fraction] ).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or invalid time (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<anch::date::Time>(std::size_t idx, anch::date::Time& out);
+
+  /*!
+   * Get field value by index as point in time ( \c YYYY-MM-DD HH:MM:SS.mmm , local time).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or invalid timestamp (non fatal), database error
+   */
+  template<>
+  bool
+  ResultSet::get<anch::date::DateTime>(std::size_t idx, anch::date::DateTime& out);
+
+#ifdef ANCH_UUID
+  /*!
+   * Get field value by index as UUID (canonical form).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or invalid UUID (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  bool
+  ResultSet::get<anch::UUID>(std::size_t idx, anch::UUID& out);
+#endif
+
+  /*!
+   * Get field value by index as character string.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range (non fatal), database error
+   */
+  template<>
+  std::optional<std::string>
+  ResultSet::get<std::string>(std::size_t idx);
+
+  /*!
+   * Get field value by index as 64 bits signed integer.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  std::optional<int64_t>
+  ResultSet::get<int64_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as 32 bits signed integer.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  std::optional<int32_t>
+  ResultSet::get<int32_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as 16 bits signed integer.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  std::optional<int16_t>
+  ResultSet::get<int16_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as 64 bits unsigned integer.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  std::optional<uint64_t>
+  ResultSet::get<uint64_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as 32 bits unsigned integer.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  std::optional<uint32_t>
+  ResultSet::get<uint32_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as 16 bits unsigned integer.
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or not an integer of this type (non fatal), database error
+   */
+  template<>
+  std::optional<uint16_t>
+  ResultSet::get<uint16_t>(std::size_t idx);
+
+  /*!
+   * Get field value by index as calendar day ( \c YYYY-MM-DD ).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or invalid date (non fatal), database error
+   */
+  template<>
+  std::optional<anch::date::Date>
+  ResultSet::get<anch::date::Date>(std::size_t idx);
+
+  /*!
+   * Get field value by index as time of day ( \c HH:MM:SS[.fraction] ).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or invalid time (non fatal), database error
+   */
+  template<>
+  std::optional<anch::date::Time>
+  ResultSet::get<anch::date::Time>(std::size_t idx);
+
+  /*!
+   * Get field value by index as point in time ( \c YYYY-MM-DD HH:MM:SS.mmm , local time).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or invalid timestamp (non fatal), database error
+   */
+  template<>
+  std::optional<anch::date::DateTime>
+  ResultSet::get<anch::date::DateTime>(std::size_t idx);
+
+#ifdef ANCH_UUID
+  /*!
+   * Get field value by index as UUID (canonical form).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or invalid UUID (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  std::optional<anch::UUID>
+  ResultSet::get<anch::UUID>(std::size_t idx);
+#endif
+  // Field conversion specializations -
 
 }  // anch::sql
