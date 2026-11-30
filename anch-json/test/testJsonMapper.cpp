@@ -2048,6 +2048,7 @@ struct TestDate {
   anch::date::Date _birth{};
   std::vector<anch::date::Date> _days;
   std::optional<anch::date::Time> _alarm;
+  std::optional<anch::date::OffsetTime> _call;
 };
 
 template<>
@@ -2060,6 +2061,7 @@ struct anch::Mapping<TestDate> {
       .registerField("birth", &TestDate::_birth)
       .registerField("days", &TestDate::_days)
       .registerField("alarm", &TestDate::_alarm)
+      .registerField("call", &TestDate::_call)
       ;
   }
 };
@@ -2068,7 +2070,7 @@ void
 testDeserDate() {
   using namespace std::chrono;
   anch::json::JSONMapper mapper(anch::json::DEFAULT_MAPPING_OPTIONS);
-  auto iss = std::istringstream(R"({"timestamp":"2025-07-01T12:00:00.5+02:00","updated":null,"birth":"2024-02-29","days":["2025-01-01","2025-12-31"],"alarm":"06:45:00.25"})");
+  auto iss = std::istringstream(R"({"timestamp":"2025-07-01T12:00:00.5+02:00","updated":null,"birth":"2024-02-29","days":["2025-01-01","2025-12-31"],"alarm":"06:45:00.25","call":"14:00:00+02:00"})");
   TestDate res = mapper.deserialize<TestDate>(iss);
   auto nanos = duration_cast<nanoseconds>(static_cast<system_clock::time_point>(res._timestamp).time_since_epoch()).count();
   anch::ut::assertThat(nanos == 1751364000500000000, "Invalid timestamp: {}", nanos);
@@ -2076,6 +2078,7 @@ testDeserDate() {
   anch::ut::assertThat(res._birth == anch::date::Date(2024, 2, 29), "Invalid birth");
   anch::ut::assertThat((res._days == std::vector<anch::date::Date>{anch::date::Date(2025, 1, 1), anch::date::Date(2025, 12, 31)}), "Invalid days");
   anch::ut::assertThat(res._alarm == anch::date::Time(6, 45, 0, 250'000'000), "Invalid alarm");
+  anch::ut::assertThat(res._call == anch::date::OffsetTime(anch::date::Time(14, 0), minutes(120)), "Invalid call");
 }
 
 void
@@ -2087,14 +2090,15 @@ testSerDate() {
   value._birth = anch::date::Date(2024, 2, 29);
   value._days = {anch::date::Date(2025, 1, 1)};
   value._alarm = anch::date::Time(23, 59, 59);
+  value._call = anch::date::OffsetTime(anch::date::Time(9, 30, 0, 5'000'000), minutes(-330));
   anch::json::JSONMapper mapper(anch::json::DEFAULT_MAPPING_OPTIONS);
   std::string json = mapper.serialize(value);
-  std::string expected = R"({"timestamp":"2025-07-01T10:00:00.123Z","updated":"1970-01-01T00:00:00Z","birth":"2024-02-29","days":["2025-01-01"],"alarm":"23:59:59"})";
+  std::string expected = R"({"timestamp":"2025-07-01T10:00:00.123Z","updated":"1970-01-01T00:00:00Z","birth":"2024-02-29","days":["2025-01-01"],"alarm":"23:59:59","call":"09:30:00.005-05:30"})";
   anch::ut::assertThat(json == expected, "Expected {} ; found {}", expected, json);
   auto iss = std::istringstream(json);
   TestDate copy = mapper.deserialize<TestDate>(iss);
   anch::ut::assertThat(copy._timestamp == value._timestamp && copy._updated == value._updated
-                       && copy._birth == value._birth && copy._days == value._days && copy._alarm == value._alarm, "Round trip failed");
+                       && copy._birth == value._birth && copy._days == value._days && copy._alarm == value._alarm && copy._call == value._call, "Round trip failed");
   // Invalid full-date can not be built (anch::date::Date is always valid): nothing to serialize
 }
 
@@ -2104,7 +2108,7 @@ testDeserDateKO() {
   for(auto [json, path] : std::initializer_list<std::pair<const char*, std::string>>{
       {R"({"timestamp":"2025-07-01 10:00:00Z"})", "/timestamp"}, {R"({"timestamp":"2025-07-01"})", "/timestamp"},
       {R"({"timestamp":"3000-01-01T00:00:00Z"})", "/timestamp"}, {R"({"birth":"2025-02-29"})", "/birth"},
-      {R"({"days":["2025-01-01T00:00:00Z"]})", "/days/0"}}) {
+      {R"({"days":["2025-01-01T00:00:00Z"]})", "/days/0"}, {R"({"call":"14:00:00"})", "/call"}}) {
     std::cout << "Deserialize " << json << std::endl;
     try {
       auto iss = std::istringstream(json);

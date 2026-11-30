@@ -1203,6 +1203,9 @@ namespace anch::oas::detail {
 	} else if(format == "date" && _options.date) {
 	  type.cpp = "anch::date::Date";
 	  _date = true;
+	} else if(format == "time" && _options.date) {
+	  type.cpp = "anch::date::OffsetTime";
+	  _date = true;
 	} else {
 	  type.cpp = "std::string";
 	}

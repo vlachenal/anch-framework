@@ -120,6 +120,35 @@ namespace {
   }
 
   /*!
+   * Parse SQL time with offset (RFC 3339 \c full-time ; PostgreSQL writes offsets without minutes ( \c +01 ) and
+   * historic offsets with seconds ( \c +00:09:21 , truncated to the minute))
+   *
+   * \param value the value
+   *
+   * \return the time
+   *
+   * \throw anch::sql::SqlException invalid time (non fatal)
+   */
+  anch::date::OffsetTime
+  parseOffsetTime(const std::string& value) {
+    std::string text(value);
+    const std::size_t sign = text.find_last_of("+-");
+    if(sign != std::string::npos) {
+      const std::size_t length = text.size() - sign - 1;
+      if(length == 2) {         // +HH
+	text += ":00";
+      } else if(length == 8) {  // +HH:MM:SS
+	text.resize(sign + 6);
+      }
+    }
+    try {
+      return anch::date::OffsetTime::parse(text);
+    } catch(const std::invalid_argument& error) {
+      throw anch::sql::SqlException(std::string("Invalid SQL time with offset: ") + error.what(), true);
+    }
+  }
+
+  /*!
    * Parse SQL floating point number (PostgreSQL \c NaN , \c Infinity and \c -Infinity included)
    *
    * \tparam F the floating point type
@@ -371,6 +400,17 @@ namespace anch::sql {
 
   template<>
   bool
+  ResultSet::get<anch::date::OffsetTime>(std::size_t idx, anch::date::OffsetTime& out) {
+    std::string strVal;
+    if(get(idx, strVal)) {
+      return true;
+    }
+    out = parseOffsetTime(strVal);
+    return false;
+  }
+
+  template<>
+  bool
   ResultSet::get<anch::date::DateTime>(std::size_t idx, anch::date::DateTime& out) {
     bool null = true;
     std::string strVal;
@@ -559,6 +599,16 @@ namespace anch::sql {
       res = parseTime(*strRes);
     }
     return res;
+  }
+
+  template<>
+  std::optional<anch::date::OffsetTime>
+  ResultSet::get<anch::date::OffsetTime>(std::size_t idx) {
+    std::optional<std::string> strRes = get<std::string>(idx);
+    if(!strRes) {
+      return std::nullopt;
+    }
+    return parseOffsetTime(*strRes);
   }
 
   template<>

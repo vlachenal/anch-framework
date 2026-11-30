@@ -511,6 +511,11 @@ testRows() {
 }
 
 void
+testOffsetTimes() {
+  testStmtOffsetTimes(*dbCon, "CAST(:t AS time with time zone)");
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -711,5 +716,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("25-stmt-time-points", testTimePoints)
     .add("26-stmt-result-types", testResultTypes)
     .add("27-stmt-rows", testRows)
+    .add("28-stmt-offset-times", testOffsetTimes)
     ;
 }

@@ -111,6 +111,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- `anch::date::OffsetTime` in formats (with `ANCH_DATE`): anch-json and anch-csv map it as RFC 3339 `full-time`,
+  anch-val takes it as a scalar and registers the `time` format (`full-time`), anch-oas maps the `time` string format
+  to it (`--no-date` maps it to `std::string`), anch-sql binds it as `full-time` (PostgreSQL `time with time zone`)
+  and reads it with `ResultSet::get<anch::date::OffsetTime>` and in described objects (PostgreSQL offsets without
+  minutes, `+01`, are read).
 - anch-date: `anch::date::OffsetTime` (`date/offsetTime.hpp`): a time of day with a fixed offset from UTC (-23:59 to
   +23:59), RFC 3339 `full-time` (`rfc3339::parseFullTime`, `formatFullTime`, `OffsetTime::parse`, `format`,
   `operator<<`), the `time` format of JSON schema and OpenAPI. `==` compares the time and the offset,

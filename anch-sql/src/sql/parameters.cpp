@@ -90,6 +90,11 @@ anch::sql::toParameter(const anch::date::Time& value) {
 }
 
 ParameterValue
+anch::sql::toParameter(const anch::date::OffsetTime& value) {
+  return value.format();
+}
+
+ParameterValue
 anch::sql::toParameter(const anch::date::DateTime& value) {
   static const anch::date::DateFormatter formatter("%Y-%m-%d %H:%M:%S.%s");
   std::string str;

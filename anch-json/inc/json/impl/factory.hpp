@@ -99,6 +99,11 @@ namespace anch::json {
   constexpr bool isPrimitive<anch::date::Time>() {
     return true;
   }
+
+  template<>
+  constexpr bool isPrimitive<anch::date::OffsetTime>() {
+    return true;
+  }
 #endif
   // isPrimitive string specialization -
 

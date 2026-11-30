@@ -35,6 +35,7 @@
 #include "date/date.hpp"
 #include "date/dateTime.hpp"
 #include "date/time.hpp"
+#include "date/offsetTime.hpp"
 
 #ifdef ANCH_UUID
 #include "uuid.hpp"
@@ -110,6 +111,7 @@ namespace anch::sql {
      * The output parameter will be set only if SQL result is not \c NULL.
      *
      * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
+     * \c anch::date::OffsetTime ,
      * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time , \c double ,
      * \c float , \c bool
      *
@@ -176,6 +178,7 @@ namespace anch::sql {
      * Get field value by index.
      *
      * \tparam T expected type: \c std::string , integers, \c anch::date::Date , \c anch::date::Time ,
+     * \c anch::date::OffsetTime ,
      * \c anch::date::DateTime , \c anch::UUID (with \c ANCH_UUID ), \c std::chrono::sys_time , \c double ,
      * \c float , \c bool
      *
@@ -509,6 +512,24 @@ namespace anch::sql {
   ResultSet::get<anch::date::Time>(std::size_t idx, anch::date::Time& out);
 
   /*!
+   * Get field value by index as time of day with offset (RFC 3339 \c full-time ; PostgreSQL offsets without minutes
+   * ( \c +01 ) are read, offsets with seconds are truncated to the minute).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or invalid time (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  bool
+  ResultSet::get<anch::date::OffsetTime>(std::size_t idx, anch::date::OffsetTime& out);
+
+  /*!
    * Get field value by index as point in time ( \c YYYY-MM-DD HH:MM:SS.mmm , local time).\n
    * The output parameter is set only if SQL result is not \c NULL.
    *
@@ -703,6 +724,22 @@ namespace anch::sql {
   template<>
   std::optional<anch::date::Time>
   ResultSet::get<anch::date::Time>(std::size_t idx);
+
+  /*!
+   * Get field value by index as time of day with offset (RFC 3339 \c full-time ; PostgreSQL offsets without minutes
+   * ( \c +01 ) are read, offsets with seconds are truncated to the minute).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or invalid time (non fatal), database error
+   *
+   * \since 0.3
+   */
+  template<>
+  std::optional<anch::date::OffsetTime>
+  ResultSet::get<anch::date::OffsetTime>(std::size_t idx);
 
   /*!
    * Get field value by index as point in time ( \c YYYY-MM-DD HH:MM:SS.mmm , local time).

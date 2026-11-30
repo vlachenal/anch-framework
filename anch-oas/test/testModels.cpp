@@ -52,7 +52,7 @@ using petstore::model::Status;
 /*! Complete pet (every generated property) */
 const std::string FULL_PET = R"({
   "id": 42, "name": "Rex", "uuid": "deb94ebc-be28-4899-981a-29199b7a487d", "birth": "2020-01-02T03:04:05Z",
-  "birthday": "2020-01-02", "visits": [ "2021-03-04T05:06:07.890+01:00", "2022-01-01T00:00:00Z" ],
+  "birthday": "2020-01-02", "feeding": "08:30:00+01:00", "visits": [ "2021-03-04T05:06:07.890+01:00", "2022-01-01T00:00:00Z" ],
   "age": 6, "weight": 12.5, "price": 99.99, "vaccinated": true, "status": "in-stock", "previousStatus": "2nd-hand",
   "size": "large", "level": 2,
   "category": { "id": 1, "name": "dogs", "parent": { "name": "animals" }, "children": [ { "name": "puppies" }, { "name": "seniors" } ] },
@@ -76,6 +76,7 @@ testPet() {
   anch::ut::assertThat(pet.uuid.has_value() && pet.uuid->toString() == "deb94ebc-be28-4899-981a-29199b7a487d", "Invalid UUID");
   anch::ut::assertThat(pet.birth.has_value() && anch::date::rfc3339::formatDateTime(*pet.birth) == "2020-01-02T03:04:05Z", "Invalid birth");
   anch::ut::assertThat(pet.birthday == anch::date::Date(2020, 1, 2), "Invalid birthday");
+  anch::ut::assertThat(pet.feeding == anch::date::OffsetTime(anch::date::Time(8, 30), std::chrono::minutes(60)), "Invalid feeding");
   anch::ut::assertThat(pet.visits.size() == 2 && anch::date::rfc3339::formatDateTime(pet.visits[0]) == "2021-03-04T04:06:07.890Z", "Invalid visits");
   anch::ut::assertThat(pet.age == 6 && pet.weight == 12.5f && pet.price == 99.99 && pet.vaccinated == true, "Invalid primitives");
   anch::ut::assertThat(pet.status == Status::IN_STOCK, "status should be IN_STOCK");
@@ -207,7 +208,7 @@ testRoundTrip() {
   std::istringstream serialized(anch::json::serialize(pet));
   Pet copy = anch::json::deserialize<Pet>(serialized);
   anch::ut::assertThat(copy.name == pet.name && copy.status == pet.status && copy.size == pet.size && copy.uuid == pet.uuid, "Invalid copy");
-  anch::ut::assertThat(copy.birth == pet.birth && copy.birthday == pet.birthday && copy.visits == pet.visits, "Invalid copy dates");
+  anch::ut::assertThat(copy.birth == pet.birth && copy.birthday == pet.birthday && copy.feeding == pet.feeding && copy.visits == pet.visits, "Invalid copy dates");
   anch::ut::assertThat(copy.category->parent->name == "animals" && copy.category->children.size() == 2, "Invalid copy category");
   anch::ut::assertThat(copy.attributes == pet.attributes && copy.owner->first_name == "Vince", "Invalid copy attributes / owner");
 }

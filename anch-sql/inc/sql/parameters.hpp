@@ -35,6 +35,7 @@
 #include "date/date.hpp"
 #include "date/dateTime.hpp"
 #include "date/time.hpp"
+#include "date/offsetTime.hpp"
 
 #ifdef ANCH_UUID
 #include "uuid.hpp"
@@ -188,6 +189,18 @@ namespace anch::sql {
   ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::Time& value);
 
   /*!
+   * Convert time of day with offset to parameter value ( \c HH:MM:SS[.fraction](Z|+HH:MM) , RFC 3339 \c full-time :
+   * PostgreSQL \c time \c with \c time \c zone ; text for other databases)
+   *
+   * \param value the value
+   *
+   * \return the parameter value
+   *
+   * \since 0.3
+   */
+  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::OffsetTime& value);
+
+  /*!
    * Convert point in time to parameter value ( \c YYYY-MM-DD HH:MM:SS.mmm , local time)
    *
    * \param value the value
@@ -258,7 +271,7 @@ namespace anch::sql {
   /*!
    * Value which can be bound to a prepared statement parameter ( \c anch::sql::toParameter : integers, floating point
    * numbers, booleans, strings, dates (\c anch::date::Date , \c anch::date::DateTime , \c anch::date::Time ,
-   * \c std::chrono::sys_time ), \c anch::UUID (with \c ANCH_UUID ), \c std::optional of them)
+   * \c anch::date::OffsetTime , \c std::chrono::sys_time ), \c anch::UUID (with \c ANCH_UUID ), \c std::optional of them)
    *
    * \tparam T the value type
    *

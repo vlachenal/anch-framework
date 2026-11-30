@@ -30,6 +30,7 @@
 
 #include "date/date.hpp"
 #include "date/time.hpp"
+#include "date/offsetTime.hpp"
 #ifdef ANCH_UUID
 #include "uuid.hpp"
 #endif
@@ -374,6 +375,26 @@ testStmtRows(anch::sql::Connection& conn) {
     anch::ut::assertThat(error.isOK(), "More than one row should not be fatal: {}", error.what());
   }
   anch::ut::assertTrue(raised && conn.isValid(), "More than one row should raise a non fatal error");
+}
+
+/*!
+ * Times of day with offset: bound (RFC 3339 full-time) and read back
+ *
+ * \param conn the connection
+ * \param timeExpr SQL expression of the parameter ':t' (PostgreSQL: time with time zone)
+ */
+inline void
+testStmtOffsetTimes(anch::sql::Connection& conn, const std::string& timeExpr = ":t") {
+  using namespace std::chrono_literals;
+  for(const anch::date::OffsetTime& time : {anch::date::OffsetTime(anch::date::Time(13, 45, 30), 60min),
+					    anch::date::OffsetTime(anch::date::Time(23, 59, 59, 500'000'000), -330min),
+					    anch::date::OffsetTime(anch::date::Time(0, 0), 0min)}) {
+    std::optional<anch::date::OffsetTime> read = conn.queryOne<std::optional<anch::date::OffsetTime>>("SELECT " + timeExpr, {{"t", time}}).value_or(std::nullopt);
+    anch::ut::assertThat(read == time, "Expected {} ; found {}", time.format(), read ? read->format() : std::string("NULL"));
+  }
+  std::optional<std::optional<anch::date::OffsetTime>> empty = conn.queryOne<std::optional<anch::date::OffsetTime>>("SELECT " + timeExpr,
+														{{"t", std::optional<anch::date::OffsetTime>()}});
+  anch::ut::assertTrue(empty && !empty->has_value(), "NULL time expected");
 }
 
 /*!

@@ -217,7 +217,8 @@ void
 testNoDate() {
   std::string document = spec(R"({"A":{"type":"object","required":["at","day"],"properties":{
     "at":{"type":"string","format":"date-time"},"day":{"type":"string","format":"date"},
-    "when":{"type":"string","format":"date-time"},"days":{"type":"array","items":{"type":"string","format":"date"}}}}})");
+    "when":{"type":"string","format":"date-time"},"days":{"type":"array","items":{"type":"string","format":"date"}},
+    "call":{"type":"string","format":"time"}}}})");
   GeneratedModels models = generate(document);
   contains(models.header, "#include <chrono>");
   contains(models.header, "#include \"date/dateTime.hpp\"");
@@ -225,6 +226,7 @@ testNoDate() {
   contains(models.header, "anch::date::Date day{};");
   contains(models.header, "std::optional<anch::date::DateTime> when;");
   contains(models.header, "std::vector<anch::date::Date> days;");
+  contains(models.header, "std::optional<anch::date::OffsetTime> call;");
   contains(models.header, ".registerField(\"days\", &::model::A::days)");
   ModelOptions options;
   options.date = false;
@@ -232,6 +234,7 @@ testNoDate() {
   anch::ut::assertThat(models.header.find("date/dateTime.hpp") == std::string::npos, "date/dateTime.hpp should not be included");
   contains(models.header, "std::string at;");
   contains(models.header, "std::optional<std::string> when;");
+  contains(models.header, "std::optional<std::string> call;");
 }
 
 void
