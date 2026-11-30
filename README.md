@@ -11,6 +11,16 @@ cmake --build --preset release
 ctest --preset release
 ```
 
+Builds are run by `make` (CMake "Unix Makefiles" generator): GCC compiles one source file per process, parallel builds come from `make` jobs. To use every processor:
+
+```sh
+cmake --build --preset release -j "$(nproc)"          # make -j<n>
+cmake --build --preset release -- -j12 -l12           # make options after '--' (-l: load limit, not supported by CMake)
+export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"          # in a shell profile: every 'cmake --build' is parallel
+```
+
+Test presets already run tests in parallel (`"jobs": 0`: parallelism without limit ; `ctest --preset release -j "$(nproc)"` limits it to the number of processors).
+
 Doxygen documentation can be found on [project home page](https://vlachenal.github.io/anch-framework/).
 
 ## AI assisted development
