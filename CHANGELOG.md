@@ -111,6 +111,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-sql: `std::chrono::system_clock` points in time parameters and fields (`std::chrono::sys_time<Duration>`:
+  `sys_seconds`, `sys_days`, ...): `toParameter` binds them as `anch::date::DateTime` (milliseconds, local time),
+  `ResultSet::get<std::chrono::sys_time<Duration>>` reads them as `DateTime` rounded down to their precision
+  (`anch::sql::SystemTimePoint`). Points in time of other clocks are refused at compile time.
 - anch-sql: UUID parameters and fields with `ANCH_UUID` (option shared with anch-json and anch-csv: anch-sql
   depends on anch-uuid): `toParameter(const anch::UUID&)` binds the canonical form (PostgreSQL `uuid`, MariaDB
   `UUID`, `CHAR(36)` columns ; lists are PostgreSQL `uuid[]` arrays), `ResultSet::get<anch::UUID>` reads it (an

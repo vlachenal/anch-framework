@@ -483,6 +483,11 @@ testUuids() {
 }
 
 void
+testTimePoints() {
+  testStmtTimePoints(*dbCon);
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -518,6 +523,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-lists", testLists)
     .add("stmt-dates", testDates)
     .add("stmt-uuids", testUuids)
+    .add("stmt-time-points", testTimePoints)
     .add("sql-error", testSqlError)
     .add("statement-cache", testCache)
     ;

@@ -19,6 +19,7 @@
 */
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -255,6 +256,35 @@ testStmtUuids([[maybe_unused]] anch::sql::Connection& conn, [[maybe_unused]] con
   count = countRows(conn, in, {{"u", uuid}, {"ids", std::vector<anch::UUID>{anch::UUID()}}});
   anch::ut::assertThat(count == 0, "IN (other UUIDs): found {} rows instead of 0", count);
 #endif
+}
+
+/*!
+ * system_clock points in time: bound and read as anch::date::DateTime (milliseconds), rounded down to the read type
+ *
+ * \param conn the connection
+ * \param timeExpr SQL expression of the parameter ':t' as a timestamp with milliseconds
+ */
+inline void
+testStmtTimePoints(anch::sql::Connection& conn, const std::string& timeExpr = ":t") {
+  using namespace std::chrono;
+  const sys_seconds instant = sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56);
+  const sys_time<milliseconds> millis = instant + milliseconds(789);
+  const std::string select = "SELECT " + timeExpr;
+  std::optional<sys_time<microseconds>> micro;
+  std::optional<sys_seconds> rounded;
+  conn.queryMapRow(select, [&micro, &rounded](anch::sql::ResultSet& res) {
+    micro = res.get<sys_time<microseconds>>(0);
+    sys_seconds out;
+    anch::ut::assertFalse(res.get<sys_seconds>(0, out), "Point in time should not be NULL");
+    rounded = out;
+  }, {{"t", millis + microseconds(123)}});
+  anch::ut::assertTrue(micro == millis, "Point in time should be read with milliseconds");
+  anch::ut::assertTrue(rounded == instant, "Point in time should be rounded down to seconds");
+  conn.queryMapRow(select, [&rounded](anch::sql::ResultSet& res) { rounded = res.get<sys_seconds>(0); }, {{"t", std::optional<sys_seconds>()}});
+  anch::ut::assertFalse(rounded.has_value(), "NULL point in time expected");
+  const std::string in = "SELECT COUNT(*) FROM T_Test WHERE id = 1 AND " + timeExpr + " IN (:times)";
+  int64_t count = countRows(conn, in, {{"t", millis}, {"times", std::vector<sys_time<milliseconds>>{millis - hours(1), millis}}});
+  anch::ut::assertThat(count == 1, "IN (points in time): found {} rows instead of 1", count);
 }
 
 /*!

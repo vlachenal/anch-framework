@@ -22,6 +22,7 @@
 #include "sql/builder/sqlFunctions.hpp"
 #include "sql/placeholders.hpp"
 
+#include <chrono>
 #include <functional>
 #include <list>
 #include <memory>
@@ -48,6 +49,7 @@ namespace {
     std::optional<std::string> nickname;
     double weight = 0.;
     std::string code;
+    std::chrono::sys_seconds born{};
 
     std::string upperName() const {
       std::string res(name);
@@ -69,6 +71,7 @@ struct anch::Mapping<Pet> {
       .registerField("name", &Pet::name)
       .registerField("nickname", &Pet::nickname)
       .registerField("weight", &Pet::weight)
+      .registerField("born", &Pet::born)
       .registerField("upper", std::function<std::string(const Pet&)>(&Pet::upperName))
       .registerField("legacy", std::function<void(Pet&, const std::string&)>([](Pet& pet, const std::string& code) { pet.code = code; }))
       ;
@@ -426,6 +429,32 @@ testUuids() {
 }
 
 void
+testTimePoints() {
+  using namespace std::chrono;
+  // system_clock points in time are bound as anch::date::DateTime (milliseconds), other clocks are refused
+  static_assert(anch::sql::BindableScalar<sys_seconds> && anch::sql::BindableScalar<sys_days> && anch::sql::BindableScalar<system_clock::time_point>
+		&& anch::sql::BindableScalar<std::optional<sys_time<milliseconds>>> && anch::sql::BindableList<std::vector<sys_seconds>>
+		&& !anch::sql::BindableScalar<steady_clock::time_point> && !anch::sql::BindableScalar<utc_seconds>);
+  static_assert(anch::sql::SystemTimePoint<sys_days> && !anch::sql::SystemTimePoint<steady_clock::time_point>
+		&& !anch::sql::SystemTimePoint<int64_t> && !anch::sql::SystemTimePoint<anch::date::DateTime>);
+  const sys_seconds instant = sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56);
+  const sys_time<microseconds> micro = instant + milliseconds(789) + microseconds(123);
+  anch::ut::assertThat(anch::sql::toParameter(instant) == anch::sql::toParameter(anch::date::DateTime(instant)), "Unexpected parameter '{}'",
+		       anch::sql::toParameter(instant).value_or("NULL"));
+  anch::ut::assertThat(anch::sql::toParameter(micro) == anch::sql::toParameter(anch::date::DateTime(instant + milliseconds(789)))
+		       && anch::sql::toParameter(micro)->ends_with(".789"), "Unexpected parameter '{}'", anch::sql::toParameter(micro).value_or("NULL"));
+  anch::ut::assertFalse(anch::sql::toParameter(std::optional<sys_seconds>()).has_value(), "Empty point in time should be NULL");
+  // Fields of described objects
+  MockConnection conn;
+  Pet pet;
+  pet.id = 3;
+  pet.born = instant;
+  const std::string query = "UPDATE pet SET born = :born WHERE id = :id";
+  anch::ut::assertThat(conn.update(query, anch::sql::fieldsOf(pet)) == 1, "Update with fields should succeed");
+  anch::ut::assertTrue(conn.prepareStatement(query).getBindingValue(0) == anch::sql::toParameter(instant), "Unexpected field value");
+}
+
+void
 testResultSetErrors() {
   MockConnection conn;
   int rows = 0;
@@ -609,6 +638,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("fields-of", testFieldsOf)
     .add("lists", testLists)
     .add("uuids", testUuids)
+    .add("time-points", testTimePoints)
     .add("result-set-errors", testResultSetErrors)
     .add("pool-discards-invalid", testPoolDiscardsInvalid)
     .add("pool-releases-transaction", testPoolReleasesTransaction)

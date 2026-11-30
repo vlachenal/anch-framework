@@ -496,6 +496,11 @@ testUuids() {
 }
 
 void
+testTimePoints() {
+  testStmtTimePoints(*dbCon, "CAST(:t AS timestamp(3))");
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -693,5 +698,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("22-stmt-lists", testLists)
     .add("23-stmt-dates", testDates)
     .add("24-stmt-uuids", testUuids)
+    .add("25-stmt-time-points", testTimePoints)
     ;
 }

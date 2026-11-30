@@ -75,3 +75,7 @@ Compte rendu
   et documentées là (documentation retirée de resultSet.cpp) ; tests : SqlConnection-uuids (pilote simulé, dont
   UUID invalide non fatal), {SQLite3,MySQL,PostgreSQL}-stmt-uuids (aller-retour, NULL, listes) ; exemple
   connection.cpp (snippet uuid).
+- Étape 2 (branche sql-time-points) : T1 à T4 faits ; concept anch::sql::SystemTimePoint, surcharges contraintes
+  de ResultSet::get dans impl/resultSet.hpp ; tests : SqlConnection-time-points (concepts, troncature aux
+  millisecondes, champ d'objet décrit), {SQLite3,MySQL,PostgreSQL}-stmt-time-points (aller-retour, arrondi à la
+  seconde, NULL, listes IN) ; exemple connection.cpp (snippet time-points).

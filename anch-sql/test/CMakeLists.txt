@@ -46,13 +46,14 @@ if(ANCH_SQL_MYSQL)
   add_test(NAME MySQL-stmt-lists COMMAND anch-mysql-test -t 19-stmt-lists)
   add_test(NAME MySQL-stmt-dates COMMAND anch-mysql-test -t 20-stmt-dates)
   add_test(NAME MySQL-stmt-uuids COMMAND anch-mysql-test -t 21-stmt-uuids)
+  add_test(NAME MySQL-stmt-time-points COMMAND anch-mysql-test -t 22-stmt-time-points)
   add_test(NAME SQLConnectionFactoryMySQL COMMAND anch-sql-connection-factory-test -t sql-factory-mysql)
   add_test(NAME SQLConnectionPoolMySQL COMMAND anch-sql-connection-factory-test -t sql-pool-mysql)
   set_tests_properties(SQLConnectionFactoryMySQL SQLConnectionPoolMySQL PROPERTIES ENVIRONMENT "${driver_env}")
   # Tests share the database: they are not run in parallel (each test resets data before running)
   set_tests_properties(MySQL-query-manual-handling MySQL-query-row-result-handling MySQL-query-result-set-handling
     MySQL-insert MySQL-update MySQL-delete MySQL-query-stmt-row-result-handling MySQL-insert-stmt MySQL-update-stmt
-    MySQL-transactions MySQL-stmt-operators MySQL-stmt-null MySQL-sql-error MySQL-fatal-error MySQL-statement-cache MySQL-stmt-named MySQL-builder-query MySQL-stmt-fields MySQL-stmt-lists MySQL-stmt-dates MySQL-stmt-uuids SQLConnectionFactoryMySQL
+    MySQL-transactions MySQL-stmt-operators MySQL-stmt-null MySQL-sql-error MySQL-fatal-error MySQL-statement-cache MySQL-stmt-named MySQL-builder-query MySQL-stmt-fields MySQL-stmt-lists MySQL-stmt-dates MySQL-stmt-uuids MySQL-stmt-time-points SQLConnectionFactoryMySQL
     SQLConnectionPoolMySQL
     PROPERTIES RESOURCE_LOCK anch_mysql)
 endif()
@@ -85,6 +86,7 @@ if(ANCH_SQL_POSTGRESQL)
   add_test(NAME PostgreSQL-stmt-lists COMMAND anch-postgresql-test -t 22-stmt-lists)
   add_test(NAME PostgreSQL-stmt-dates COMMAND anch-postgresql-test -t 23-stmt-dates)
   add_test(NAME PostgreSQL-stmt-uuids COMMAND anch-postgresql-test -t 24-stmt-uuids)
+  add_test(NAME PostgreSQL-stmt-time-points COMMAND anch-postgresql-test -t 25-stmt-time-points)
   add_test(NAME SQLConnectionFactoryPostgreSQL COMMAND anch-sql-connection-factory-test -t sql-factory-postgresql)
   add_test(NAME SQLConnectionPoolPostgreSQL COMMAND anch-sql-connection-factory-test -t sql-pool-postgresql)
   set_tests_properties(SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL PROPERTIES ENVIRONMENT "${driver_env}")
@@ -92,7 +94,7 @@ if(ANCH_SQL_POSTGRESQL)
   set_tests_properties(PostgreSQL-query-manual-handling PostgreSQL-query-row-result-handling PostgreSQL-query-result-set-handling
     PostgreSQL-insert PostgreSQL-update PostgreSQL-delete PostgreSQL-query-stmt-row-result-handling PostgreSQL-insert-stmt
     PostgreSQL-update-stmt PostgreSQL-transactions PostgreSQL-stmt-operators PostgreSQL-stmt-null PostgreSQL-sql-error
-    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
+    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
     PROPERTIES RESOURCE_LOCK anch_pgsql)
 endif()
 
@@ -118,6 +120,7 @@ if(ANCH_SQL_SQLITE3)
   add_test(NAME SQLite3-stmt-lists COMMAND anch-sqlite3-test -t stmt-lists)
   add_test(NAME SQLite3-stmt-dates COMMAND anch-sqlite3-test -t stmt-dates)
   add_test(NAME SQLite3-stmt-uuids COMMAND anch-sqlite3-test -t stmt-uuids)
+  add_test(NAME SQLite3-stmt-time-points COMMAND anch-sqlite3-test -t stmt-time-points)
   add_test(NAME SQLite3-sql-error COMMAND anch-sqlite3-test -t sql-error)
   add_test(NAME SQLite3-statement-cache COMMAND anch-sqlite3-test -t statement-cache)
   add_test(NAME SQLConnectionFactorySQLite COMMAND anch-sql-connection-factory-test -t sql-factory-sqlite3)
@@ -127,7 +130,7 @@ if(ANCH_SQL_SQLITE3)
   # Tests share anch.db: they are not run in parallel (each test resets data before running)
   set_tests_properties(SQLite3-query-manual-handling SQLite3-query-row-result-handling SQLite3-query-result-set-handling
     SQLite3-insert SQLite3-update SQLite3-delete SQLite3-query-stmt-row-result-handling SQLite3-insert-stmt
-    SQLite3-update-stmt SQLite3-transactions SQLite3-stmt-operators SQLite3-stmt-null SQLite3-stmt-named SQLite3-builder-query SQLite3-stmt-fields SQLite3-stmt-lists SQLite3-stmt-dates SQLite3-stmt-uuids SQLite3-sql-error SQLite3-statement-cache
+    SQLite3-update-stmt SQLite3-transactions SQLite3-stmt-operators SQLite3-stmt-null SQLite3-stmt-named SQLite3-builder-query SQLite3-stmt-fields SQLite3-stmt-lists SQLite3-stmt-dates SQLite3-stmt-uuids SQLite3-stmt-time-points SQLite3-sql-error SQLite3-statement-cache
     SQLConnectionFactorySQLite SQLConnectionPoolSQLite SQLConnectionFactoryStatementCacheSize
     PROPERTIES RESOURCE_LOCK anch_sqlite)
 endif()
@@ -153,6 +156,7 @@ add_test(NAME SqlConnection-prepared-statement-errors COMMAND anch-sql-connectio
 add_test(NAME SqlConnection-fields-of COMMAND anch-sql-connection-test -t fields-of)
 add_test(NAME SqlConnection-lists COMMAND anch-sql-connection-test -t lists)
 add_test(NAME SqlConnection-uuids COMMAND anch-sql-connection-test -t uuids)
+add_test(NAME SqlConnection-time-points COMMAND anch-sql-connection-test -t time-points)
 add_test(NAME SqlConnection-result-set-errors COMMAND anch-sql-connection-test -t result-set-errors)
 add_test(NAME SqlConnection-pool-discards-invalid COMMAND anch-sql-connection-test -t pool-discards-invalid)
 add_test(NAME SqlConnection-pool-releases-transaction COMMAND anch-sql-connection-test -t pool-releases-transaction)

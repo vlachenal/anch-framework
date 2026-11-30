@@ -20,7 +20,9 @@
 //! [example]
 #include "sql/postgresqlConnection.hpp"
 
+#include <chrono>
 #include <iostream>
+#include <format>
 #include <functional>
 #include <list>
 #include <optional>
@@ -130,6 +132,15 @@ main(void) {
     }, {{"id", id}});
     //! [uuid]
 #endif
+
+    // system_clock points in time: bound and read as anch::date::DateTime (milliseconds, local time)
+    //! [time-points]
+    const std::chrono::sys_seconds yesterday = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) - std::chrono::days(1);
+    dbCon.queryMapRow("SELECT CAST(:since AS timestamp)", [](ResultSet& res) {
+      std::optional<std::chrono::sys_seconds> since = res.get<std::chrono::sys_seconds>(0);
+      std::cout << "Since: " << (since ? std::format("{}", *since) : std::string("NULL")) << std::endl;
+    }, {{"since", yesterday}});
+    //! [time-points]
 
     std::cout << std::endl;
 
