@@ -111,6 +111,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-sql: result rows read as described objects (`anch::Mapping<T>`) or values: `Connection::queryList<T>` (all
+  the rows), `queryOne<T>` (the only row: `std::nullopt` without row, non fatal error with several rows) and
+  `queryEach<T>` (one row at a time), without parameter, with `Parameters` or with `fieldsOf`; `readRow` and
+  `rowAs<T>` read the current row of a result set. Columns fill the fields of the same names, ASCII case ignored
+  (`RowMapper<T>`: members and setters; other columns are ignored, fields without column keep their value, a `NULL`
+  column needs a `std::optional` field, fields which can not be read are refused at compile time, concepts
+  `ReadableScalar`, `Readable` and `Row`); a value (`queryList<int64_t>`) is read from the first column.
 - anch-sql: booleans and floating point numbers in result sets: `ResultSet::get<double>`, `get<float>` (PostgreSQL
   `NaN` and `Infinity` included) and `get<bool>` (`1` / `0`, `t` / `f`, `true` / `false`); `bool` parameters
   (`1` / `0`, only `bool` values: pointers are not booleans). `ResultSet::columns()` and `columnIndex(name)` give

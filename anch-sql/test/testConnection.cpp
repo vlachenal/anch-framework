@@ -113,20 +113,28 @@ raise(Failure failure) {
 /*! Columns (names and values) of the rows given by mock result sets */
 std::vector<std::pair<std::string, std::optional<std::string>>> mockRow{{"a", "1"}};
 
+/*! Number of rows given by mock result sets */
+int mockRows = 2;
+
 class MockResultSet: public ResultSet {
 public:
   Failure _failure;
   int _rows;
   std::vector<std::optional<std::string>> _values;
-  explicit MockResultSet(Failure failure): _failure(failure), _rows(2), _values() {
+  explicit MockResultSet(Failure failure): _failure(failure), _rows(mockRows), _values() {
     for(std::size_t i = 0 ; i < mockRow.size() ; ++i) {
-      _fields[mockRow[i].first] = i;
       _values.push_back(mockRow[i].second);
     }
   }
 protected:
   virtual bool fetchNext() override {
     raise(_failure);
+    // Columns are known once the first row has been fetched (as SQLite and PostgreSQL)
+    if(_rows > 0 && _fields.empty()) {
+      for(std::size_t i = 0 ; i < mockRow.size() ; ++i) {
+	_fields[mockRow[i].first] = i;
+      }
+    }
     return _rows-- > 0;
   }
   virtual bool getValue(std::size_t idx, std::string& out) override {
@@ -497,6 +505,57 @@ testResultTypes() {
 }
 
 void
+testRows() {
+  static_assert(anch::sql::Row<Pet> && anch::sql::Row<int64_t> && anch::sql::Row<std::optional<std::string>> && anch::sql::Row<std::chrono::sys_seconds>
+		&& !anch::sql::Row<std::vector<int32_t>> && !anch::sql::Row<char> && !anch::sql::Row<std::optional<std::optional<int32_t>>>);
+  // Columns associated with fields by name (case ignored), other columns ignored, fields without column unchanged,
+  // setters written, getters ignored
+  mockRow = {{"ID", "3"}, {"name", "rex"}, {"nickname", std::nullopt}, {"weight", "1.5"}, {"upper", "X"}, {"legacy", "L"}, {"extra", "?"}};
+  MockConnection conn;
+  std::vector<Pet> pets = conn.queryList<Pet>("SELECT * FROM pet");
+  anch::ut::assertThat(pets.size() == 2, "{} pets instead of 2", pets.size());
+  const Pet& pet = pets[0];
+  anch::ut::assertTrue(pet.id == 3 && pet.name == "rex" && !pet.nickname.has_value() && pet.weight == 1.5 && pet.code == "L"
+		       && pet.born == std::chrono::sys_seconds(), "Unexpected pet");
+  pets = conn.queryList<Pet>("SELECT * FROM pet WHERE id = :id", {{"id", 3}});
+  pets = conn.queryList<Pet>("SELECT * FROM pet WHERE id = :id", anch::sql::fieldsOf(pet));
+  anch::ut::assertThat(pets.size() == 2, "{} pets instead of 2", pets.size());
+  int count = 0;
+  conn.queryEach<Pet>("SELECT * FROM pet WHERE id = :id", [&count](Pet&& read) { count += read.id == 3 ? 1 : 0; }, {{"id", 3}});
+  anch::ut::assertThat(count == 2, "{} pets read one at a time instead of 2", count);
+  // Current row of a result set
+  conn.queryMapRow("SELECT * FROM pet", [](ResultSet& res) {
+    Pet read;
+    anch::sql::readRow(res, read);
+    anch::ut::assertTrue(read.name == "rex" && anch::sql::rowAs<std::string>(res) == "3", "Unexpected row");
+  });
+  // Only row
+  expectMessage([&conn]() { conn.queryOne<Pet>("SELECT * FROM pet"); }, "query returned more than one row");
+  mockRows = 1;
+  std::optional<Pet> one = conn.queryOne<Pet>("SELECT * FROM pet WHERE id = :id", {{"id", 3}});
+  anch::ut::assertTrue(one && one->id == 3, "One pet expected");
+  mockRows = 0;
+  anch::ut::assertFalse(conn.queryOne<Pet>("SELECT * FROM pet").has_value(), "No pet expected");
+  anch::ut::assertTrue(conn.queryList<Pet>("SELECT * FROM pet").empty(), "No pet expected");
+  mockRows = 2;
+  // Values: first column
+  anch::ut::assertTrue(conn.queryList<int64_t>("SELECT id FROM pet") == std::vector<int64_t>{3, 3}, "Unexpected identifiers");
+  mockRow = {{"nickname", std::nullopt}};
+  anch::ut::assertTrue(conn.queryList<std::optional<std::string>>("SELECT nickname FROM pet") == std::vector<std::optional<std::string>>(2),
+		       "NULL values expected");
+  expectMessage([&conn]() { conn.queryList<std::string>("SELECT nickname FROM pet"); }, "column 'nickname' is NULL: the row is not optional");
+  // NULL in a field which is not optional, invalid value
+  mockRow = {{"id", "3"}, {"name", std::nullopt}};
+  expectMessage([&conn]() { conn.queryList<Pet>("SELECT * FROM pet"); }, "column 'name' is NULL: field 'name' is not optional");
+  mockRow = {{"id", "3"}, {"weight", "heavy"}};
+  expectMessage([&conn]() { conn.queryList<Pet>("SELECT * FROM pet"); }, "Can not convert 'heavy' into double");
+  mockRow = {{"id", "3"}, {"legacy", std::nullopt}};
+  expectMessage([&conn]() { conn.queryList<Pet>("SELECT * FROM pet"); }, "column 'legacy' is NULL: field 'legacy' is not optional");
+  anch::ut::assertTrue(conn.isValid(), "Rows errors should not invalidate connection");
+  mockRow = {{"a", "1"}};
+}
+
+void
 testResultSetErrors() {
   MockConnection conn;
   int rows = 0;
@@ -682,6 +741,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("uuids", testUuids)
     .add("time-points", testTimePoints)
     .add("result-types", testResultTypes)
+    .add("rows", testRows)
     .add("result-set-errors", testResultSetErrors)
     .add("pool-discards-invalid", testPoolDiscardsInvalid)
     .add("pool-releases-transaction", testPoolReleasesTransaction)

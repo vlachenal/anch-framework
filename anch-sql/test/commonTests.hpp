@@ -39,6 +39,29 @@
 #include "sql/builder/sqlFunctions.hpp"
 #include "ut/assert.hpp"
 
+/*! Row of T_Test read as described object */
+struct TestPerson {
+  int64_t id = 0;
+  std::string firstName;
+  std::string lastName;
+  anch::date::Date birthDate;
+  std::optional<std::string> email;
+};
+
+template<>
+struct anch::Mapping<TestPerson> {
+  static void
+  registerObject(anch::ObjectMapper<TestPerson> auto& mapper) {
+    mapper
+      .registerField("id", &TestPerson::id)
+      .registerField("firstName", &TestPerson::firstName)
+      .registerField("lastName", &TestPerson::lastName)
+      .registerField("birthDate", &TestPerson::birthDate)
+      .registerField("email", &TestPerson::email)
+      ;
+  }
+};
+
 /*!
  * Count rows of a query with parameters
  */
@@ -316,6 +339,41 @@ testStmtResultTypes(anch::sql::Connection& conn, const std::string& doubleType, 
   }
   conn.queryMapRow("SELECT " + boolExpr, [&flag](anch::sql::ResultSet& res) { flag = res.get<bool>(0); }, {{"b", std::optional<bool>()}});
   anch::ut::assertFalse(flag.has_value(), "NULL boolean expected");
+}
+
+/*!
+ * Rows read as described objects (aliases: PostgreSQL gives them in lowercase) and values
+ *
+ * \param conn the connection
+ */
+inline void
+testStmtRows(anch::sql::Connection& conn) {
+  const std::string select = "SELECT id, first_name AS firstName, last_name AS lastName, birth_date AS birthDate, email FROM T_Test";
+  std::vector<TestPerson> persons = conn.queryList<TestPerson>(select + " WHERE id <= :max ORDER BY id", {{"max", 2}});
+  anch::ut::assertThat(persons.size() == 2, "{} persons instead of 2", persons.size());
+  anch::ut::assertThat(persons[0].id == 1 && persons[0].firstName == "John" && persons[0].lastName == "Doe"
+		       && persons[0].birthDate == anch::date::Date(1970, 1, 1) && !persons[0].email.has_value(), "Unexpected first person {} {} {} {} {}",
+		       persons[0].id, persons[0].firstName, persons[0].lastName, persons[0].birthDate.format(), persons[0].email.value_or("NULL"));
+  anch::ut::assertTrue(persons[1].firstName == "George" && persons[1].email == "george.abitbol@classe.us", "Unexpected second person");
+  std::optional<TestPerson> george = conn.queryOne<TestPerson>(select + " WHERE id = :id", anch::sql::fieldsOf(persons[1]));
+  anch::ut::assertTrue(george && george->lastName == "Abitbol", "George expected");
+  anch::ut::assertFalse(conn.queryOne<TestPerson>(select + " WHERE id = :id", {{"id", 0}}).has_value(), "Nobody expected");
+  int64_t count = 0;
+  conn.queryEach<TestPerson>(select + " ORDER BY id", [&count](TestPerson&& person) { count += person.id > 0 ? 1 : 0; });
+  anch::ut::assertThat(count == countRows(conn, "SELECT COUNT(*) FROM T_Test"), "{} persons read one at a time", count);
+  // Values: first column
+  std::vector<int64_t> ids = conn.queryList<int64_t>("SELECT id FROM T_Test WHERE id <= :max ORDER BY id", {{"max", 3}});
+  anch::ut::assertTrue(ids == std::vector<int64_t>{1, 2, 3}, "Unexpected identifiers");
+  std::optional<std::optional<std::string>> email = conn.queryOne<std::optional<std::string>>("SELECT email FROM T_Test WHERE id = 1");
+  anch::ut::assertTrue(email && !email->has_value(), "NULL email expected");
+  bool raised = false;
+  try {
+    conn.queryOne<TestPerson>(select);
+  } catch(const anch::sql::SqlException& error) {
+    raised = true;
+    anch::ut::assertThat(error.isOK(), "More than one row should not be fatal: {}", error.what());
+  }
+  anch::ut::assertTrue(raised && conn.isValid(), "More than one row should raise a non fatal error");
 }
 
 /*!

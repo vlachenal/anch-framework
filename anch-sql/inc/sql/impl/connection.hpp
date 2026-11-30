@@ -92,6 +92,108 @@ namespace anch::sql {
     return stmt.executeUpdate();
   }
 
+  // Rows +
+  template<anch::sql::Row T>
+  std::vector<T>
+  Connection::readList(ResultSet* res) {
+    std::vector<T> rows;
+    Connection::extract(res, [&rows](ResultSet& result) {
+      if(!result.next()) {
+	return;
+      }
+      const anch::sql::RowReader<T> reader(result); // columns are known once the first row has been fetched
+      do {
+	rows.push_back(reader.read(result));
+      } while(result.next());
+    });
+    return rows;
+  }
+
+  template<anch::sql::Row T>
+  std::optional<T>
+  Connection::readOne(ResultSet* res) {
+    std::optional<T> row;
+    Connection::extract(res, [&row](ResultSet& result) {
+      if(!result.next()) {
+	return;
+      }
+      row = anch::sql::rowAs<T>(result);
+      if(result.next()) {
+	throw anch::sql::SqlException("query returned more than one row", true);
+      }
+    });
+    return row;
+  }
+
+  template<anch::sql::Row T>
+  void
+  Connection::readEach(ResultSet* res, std::function<void(T&&)> rowHandler) {
+    Connection::extract(res, [&rowHandler](ResultSet& result) {
+      if(!result.next()) {
+	return;
+      }
+      const anch::sql::RowReader<T> reader(result); // columns are known once the first row has been fetched
+      do {
+	rowHandler(reader.read(result));
+      } while(result.next());
+    });
+  }
+
+  template<anch::sql::Row T>
+  std::vector<T>
+  Connection::queryList(const std::string& query) {
+    return Connection::readList<T>(this->query(query));
+  }
+
+  template<anch::sql::Row T>
+  std::vector<T>
+  Connection::queryList(const std::string& query, const anch::sql::Parameters& parameters) {
+    return Connection::readList<T>(this->query(query, parameters));
+  }
+
+  template<anch::sql::Row T, anch::Described U>
+  std::vector<T>
+  Connection::queryList(const std::string& query, const anch::sql::FieldsOf<U>& fields) {
+    return Connection::readList<T>(this->query(query, fields));
+  }
+
+  template<anch::sql::Row T>
+  std::optional<T>
+  Connection::queryOne(const std::string& query) {
+    return Connection::readOne<T>(this->query(query));
+  }
+
+  template<anch::sql::Row T>
+  std::optional<T>
+  Connection::queryOne(const std::string& query, const anch::sql::Parameters& parameters) {
+    return Connection::readOne<T>(this->query(query, parameters));
+  }
+
+  template<anch::sql::Row T, anch::Described U>
+  std::optional<T>
+  Connection::queryOne(const std::string& query, const anch::sql::FieldsOf<U>& fields) {
+    return Connection::readOne<T>(this->query(query, fields));
+  }
+
+  template<anch::sql::Row T>
+  void
+  Connection::queryEach(const std::string& query, std::function<void(T&&)> rowHandler) {
+    Connection::readEach<T>(this->query(query), rowHandler);
+  }
+
+  template<anch::sql::Row T>
+  void
+  Connection::queryEach(const std::string& query, std::function<void(T&&)> rowHandler, const anch::sql::Parameters& parameters) {
+    Connection::readEach<T>(this->query(query, parameters), rowHandler);
+  }
+
+  template<anch::sql::Row T, anch::Described U>
+  void
+  Connection::queryEach(const std::string& query, std::function<void(T&&)> rowHandler, const anch::sql::FieldsOf<U>& fields) {
+    Connection::readEach<T>(this->query(query, fields), rowHandler);
+  }
+  // Rows -
+
   inline
   bool
   Connection::isValid() const noexcept {
