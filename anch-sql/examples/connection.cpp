@@ -27,6 +27,7 @@
 #include <list>
 #include <optional>
 #include <string>
+#include <vector>
 
 using anch::sql::Connection;
 using anch::sql::PostgreSQLConnection;
@@ -59,7 +60,7 @@ public:
 
 //! [description]
 // Common description of Person (JSON, CSV, validation, SQL parameters, ...): fields are SQL parameters of the same
-// names with anch::sql::fieldsOf
+// names with anch::sql::fieldsOf, and are read from the columns of the same names (queryList, queryOne, ...)
 template<>
 struct anch::Mapping<Person> {
   static void
@@ -165,6 +166,17 @@ main(void) {
     delete res;
 
     std::cout << std::endl;
+
+    // Rows as described objects (columns associated with fields by name, case ignored ; a NULL column needs a
+    // std::optional field) or as values (first column)
+    //! [rows]
+    const std::string select = "SELECT id,first_name,last_name,birth_date,COALESCE(email, '') AS email FROM T_Test";
+    std::vector<Person> all = dbCon.queryList<Person>(select);
+    std::optional<Person> george = dbCon.queryOne<Person>(select + " WHERE id = :id", {{"id", 2}});
+    dbCon.queryEach<Person>(select, [](Person&& person) { std::cout << "Read " << person._firstName << std::endl; });
+    std::vector<int64_t> ids = dbCon.queryList<int64_t>("SELECT id FROM T_Test ORDER BY id");
+    //! [rows]
+    std::cout << all.size() << " persons, " << ids.size() << " identifiers, George " << (george ? "found" : "not found") << std::endl;
 
     std::cout << "Execute 'SELECT id,first_name,last_name,birth_date,email FROM T_Test' with per row result handling" << std::endl;
     std::list<Person> persons;

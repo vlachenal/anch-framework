@@ -493,6 +493,11 @@ testResultTypes() {
 }
 
 void
+testRows() {
+  testStmtRows(*dbCon);
+}
+
+void
 testSqlError() {
   testSqlErrorKeepsConnection(*dbCon);
 }
@@ -530,6 +535,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-uuids", testUuids)
     .add("stmt-time-points", testTimePoints)
     .add("stmt-result-types", testResultTypes)
+    .add("stmt-rows", testRows)
     .add("sql-error", testSqlError)
     .add("statement-cache", testCache)
     ;

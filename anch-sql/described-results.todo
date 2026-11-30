@@ -17,6 +17,11 @@ anch::Mapping<T>, pendant de fieldsOf (liaison des paramètres depuis les champs
 - Autres formats : anch-csv lit des objets plats (objets imbriqués et collections refusés à la compilation), colonnes
   associées par nom une fois pour tout le fichier.
 
+Décisions (2026-11-30)
+----------------------
+Propositions validées : noms queryList / queryOne / queryEach ; association sans casse (ASCII), sans conversion
+snake_case ; pas de mode strict ; R7 (valeurs scalaires) inclus.
+
 Proposition
 -----------
 R1 - API
@@ -26,7 +31,7 @@ R1 - API
   - Connection (avec les trois formes de paramètres : aucun, Parameters, FieldsOf<U>) :
     * std::vector<T> queryList<T>(query, ...) : toutes les lignes ;
     * std::optional<T> queryOne<T>(query, ...) : aucune ligne -> std::nullopt, plusieurs lignes -> SqlException non
-      fatale ("query returned N rows instead of at most 1") ;
+      fatale ("query returned more than one row") ;
     * void queryEach<T>(query, std::function<void(T&&)>, ...) : une ligne à la fois, sans tout garder en mémoire.
   Question : noms (queryList / queryOne / queryEach, à la Spring queryForList / queryForObject) ?
 
@@ -93,3 +98,8 @@ Compte rendu
   par un modèle contraint) et R6 (columns(), columnIndex()) faits ; messages d'erreur des get<entier> optionnels
   corrigés (ils annonçaient tous int64_t) ; tests : SqlConnection-result-types (pilote simulé rendu configurable),
   {SQLite3,MySQL,PostgreSQL}-stmt-result-types. Questions de R1, R2, R3 et R7 à trancher avant l'étape 2.
+- Étape 2 (branche sql-described-rows) : R1 à R4 et R7 faits (sql/rows.hpp : ReadableScalar, Readable, Row,
+  RowMapper, RowReader, readRow, rowAs ; Connection::queryList / queryOne / queryEach). Constat : SQLite et
+  PostgreSQL (mode ligne par ligne) ne connaissent les colonnes qu'après le premier next() : le RowReader est
+  construit après la première ligne (le pilote simulé fait de même). Tests : SqlConnection-rows,
+  {SQLite3,MySQL,PostgreSQL}-stmt-rows ; exemple connection.cpp (snippet rows).

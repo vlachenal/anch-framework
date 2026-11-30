@@ -31,6 +31,7 @@
 #include "sql/sqlException.hpp"
 #include "sql/resultSet.hpp"
 #include "sql/preparedStatement.hpp"
+#include "sql/rows.hpp"
 
 
 namespace anch::sql {
@@ -396,6 +397,165 @@ namespace anch::sql {
     template<anch::Described T>
     uint64_t update(const std::string& query, const anch::sql::FieldsOf<T>& fields);
 
+    /*!
+     * Execute query and read all the rows of its result ( \ref RowReader : columns are associated with the fields of
+     * a described type by name, a value is read from the first column):
+     * \snippet{trimleft} anch-sql/examples/connection.cpp rows
+     *
+     * \tparam T the row type
+     *
+     * \param query the SQL query to execute
+     *
+     * \return the rows
+     *
+     * \throw SqlException any error (invalid value, \c NULL value which is not optional: non fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T>
+    std::vector<T> queryList(const std::string& query);
+
+    /*!
+     * Execute query and read its only row ( \ref RowReader )
+     *
+     * \tparam T the row type
+     *
+     * \param query the SQL query to execute
+     *
+     * \return the row, \c std::nullopt when there is no row
+     *
+     * \throw SqlException any error (more than one row, invalid value, \c NULL value which is not optional: non
+     * fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T>
+    std::optional<T> queryOne(const std::string& query);
+
+    /*!
+     * Execute query and treat each row of its result, read one at a time ( \ref RowReader )
+     *
+     * \tparam T the row type
+     *
+     * \param query the SQL query to execute
+     * \param rowHandler the row handler function
+     *
+     * \throw SqlException any error (invalid value, \c NULL value which is not optional: non fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T>
+    void queryEach(const std::string& query, std::function<void(T&&)> rowHandler);
+
+    /*!
+     * Execute query and read all the rows of its result ( \ref RowReader : columns are associated with the fields of
+     * a described type by name, a value is read from the first column):
+     * \snippet{trimleft} anch-sql/examples/connection.cpp rows
+     *
+     * \tparam T the row type
+     *
+     * \param query the SQL query to execute (with named parameters: \c :name )
+     * \param parameters the parameters
+     *
+     * \return the rows
+     *
+     * \throw SqlException any error (invalid value, \c NULL value which is not optional: non fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T>
+    std::vector<T> queryList(const std::string& query, const anch::sql::Parameters& parameters);
+
+    /*!
+     * Execute query and read its only row ( \ref RowReader )
+     *
+     * \tparam T the row type
+     *
+     * \param query the SQL query to execute (with named parameters: \c :name )
+     * \param parameters the parameters
+     *
+     * \return the row, \c std::nullopt when there is no row
+     *
+     * \throw SqlException any error (more than one row, invalid value, \c NULL value which is not optional: non
+     * fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T>
+    std::optional<T> queryOne(const std::string& query, const anch::sql::Parameters& parameters);
+
+    /*!
+     * Execute query and treat each row of its result, read one at a time ( \ref RowReader )
+     *
+     * \tparam T the row type
+     *
+     * \param query the SQL query to execute (with named parameters: \c :name )
+     * \param rowHandler the row handler function
+     * \param parameters the parameters
+     *
+     * \throw SqlException any error (invalid value, \c NULL value which is not optional: non fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T>
+    void queryEach(const std::string& query, std::function<void(T&&)> rowHandler, const anch::sql::Parameters& parameters);
+
+    /*!
+     * Execute query and read all the rows of its result ( \ref RowReader : columns are associated with the fields of
+     * a described type by name, a value is read from the first column):
+     * \snippet{trimleft} anch-sql/examples/connection.cpp rows
+     *
+     * \tparam T the row type
+     * \tparam U the type of the object whose fields are parameters
+     *
+     * \param query the SQL query to execute (with named parameters: \c :name )
+     * \param fields the fields of an object as parameters ( \ref fieldsOf )
+     *
+     * \return the rows
+     *
+     * \throw SqlException any error (invalid value, \c NULL value which is not optional: non fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T, anch::Described U>
+    std::vector<T> queryList(const std::string& query, const anch::sql::FieldsOf<U>& fields);
+
+    /*!
+     * Execute query and read its only row ( \ref RowReader )
+     *
+     * \tparam T the row type
+     * \tparam U the type of the object whose fields are parameters
+     *
+     * \param query the SQL query to execute (with named parameters: \c :name )
+     * \param fields the fields of an object as parameters ( \ref fieldsOf )
+     *
+     * \return the row, \c std::nullopt when there is no row
+     *
+     * \throw SqlException any error (more than one row, invalid value, \c NULL value which is not optional: non
+     * fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T, anch::Described U>
+    std::optional<T> queryOne(const std::string& query, const anch::sql::FieldsOf<U>& fields);
+
+    /*!
+     * Execute query and treat each row of its result, read one at a time ( \ref RowReader )
+     *
+     * \tparam T the row type
+     * \tparam U the type of the object whose fields are parameters
+     *
+     * \param query the SQL query to execute (with named parameters: \c :name )
+     * \param rowHandler the row handler function
+     * \param fields the fields of an object as parameters ( \ref fieldsOf )
+     *
+     * \throw SqlException any error (invalid value, \c NULL value which is not optional: non fatal)
+     *
+     * \since 0.3
+     */
+    template<anch::sql::Row T, anch::Described U>
+    void queryEach(const std::string& query, std::function<void(T&&)> rowHandler, const anch::sql::FieldsOf<U>& fields);
+
   protected:
     /*!
      * Execute SQL select query
@@ -471,6 +631,43 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     static void mapRow(ResultSet* res, std::function<void(ResultSet&)> rowMapper);
+
+    /*!
+     * Read all the rows of a result set and delete it
+     *
+     * \tparam T the row type
+     *
+     * \param res the result set
+     *
+     * \return the rows
+     */
+    template<anch::sql::Row T>
+    static std::vector<T> readList(ResultSet* res);
+
+    /*!
+     * Read the only row of a result set and delete it
+     *
+     * \tparam T the row type
+     *
+     * \param res the result set
+     *
+     * \return the row, \c std::nullopt when there is no row
+     *
+     * \throw SqlException more than one row (non fatal)
+     */
+    template<anch::sql::Row T>
+    static std::optional<T> readOne(ResultSet* res);
+
+    /*!
+     * Treat each row of a result set and delete it
+     *
+     * \tparam T the row type
+     *
+     * \param res the result set
+     * \param rowHandler the row handler function
+     */
+    template<anch::sql::Row T>
+    static void readEach(ResultSet* res, std::function<void(T&&)> rowHandler);
 
   protected:
     /*!

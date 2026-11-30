@@ -237,7 +237,8 @@ namespace anch::sql {
 
     /*!
      * Columns names, in order of their indices (aliases when they are given ; PostgreSQL gives unquoted names in
-     * lowercase). A name given to several columns is the name of the last one only.
+     * lowercase). A name given to several columns is the name of the last one only. SQLite and PostgreSQL know the
+     * columns once the first row has been fetched ( \ref next ).
      *
      * \return the names
      *
