@@ -2,7 +2,7 @@
 # anch-codec has no format dependency ; each format is a plugin library built according to its option, and the
 # formats built are listed in the generated codec/all.hpp header (target anch::codec-all).
 
-# Core: concepts, media types, negotiation, limits, Text and formats registry +
+# Core: concepts, media types, negotiation, limits, Text and codecs lists +
 anch_add_library(anch-codec
   PUBLIC_DEPS anch::utils)
 # Core -

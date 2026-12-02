@@ -28,23 +28,10 @@
 #include <thrift/protocol/TJSONProtocol.h>
 #include <thrift/transport/TBufferTransports.h>
 
-#include "codec/format.hpp"
-
 using anch::codec::ThriftProtocol;
 using apache::thrift::protocol::TProtocol;
 using apache::thrift::transport::TMemoryBuffer;
 using apache::thrift::transport::TTransport;
-
-namespace {
-
-  // Registered when the library is loaded: a program which uses Thrift codecs links this file (thriftWrite, ...)
-  [[maybe_unused]] const bool REGISTERED = anch::codec::registerFormat(anch::codec::Format{"thrift", {
-	std::string(anch::codec::thriftMediaType(ThriftProtocol::BINARY)),
-	std::string(anch::codec::thriftMediaType(ThriftProtocol::COMPACT)),
-	std::string(anch::codec::thriftMediaType(ThriftProtocol::JSON))
-      }});
-
-}
 
 std::string_view
 anch::codec::thriftMediaType(ThriftProtocol protocol) noexcept {

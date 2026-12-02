@@ -16,7 +16,7 @@
  *
  * | CMake target | Option | Content |
  * | :----------- | :----- | :------ |
- * | \c anch::codec | | concepts, \ref anch::codec::MediaType "MediaType" and negotiation, limits, \ref anch::codec::Side "Side", \ref anch::codec::Text "Text", \ref anch::codec::Codecs "Codecs", formats registry |
+ * | \c anch::codec | | concepts, \ref anch::codec::MediaType "MediaType" and negotiation, limits, \ref anch::codec::Side "Side", \ref anch::codec::Text "Text", \ref anch::codec::Codecs "Codecs" |
  * | \c anch::codec-json | \c ANCH_CODEC_JSON (needed by anch-rest) | \ref anch::codec::Json "Json" (anch-json) |
  * | \c anch::codec-csv | \c ANCH_CODEC_CSV (anch-csv) | \ref anch::codec::Csv "Csv" (lists of described objects) |
  * | \c anch::codec-protobuf | \c ANCH_CODEC_PROTOBUF (Protobuf) | \ref anch::codec::Protobuf "Protobuf", \ref anch::codec::ProtobufJson "ProtobufJson" |
@@ -64,7 +64,7 @@ target_link_libraries(my-app PRIVATE anch::codec-json)
  *   \ref anch::codec::maxBodySize "maxBodySize" (2 MiB for \c SERVER by default): larger contents raise
  *   \ref anch::codec::ContentTooLarge "ContentTooLarge" ( \c 413 in anch-rest servers).
  *
- * \section codec_select_sec Codecs selection and formats
+ * \section codec_select_sec Codecs selection
  *
  * \ref anch::codec::Codecs "Codecs" is a list of codecs resolved at compilation: it selects the codec of a content
  * type when reading, and negotiates the codec of accepted media ranges ( \c Accept , q-values) when writing:
@@ -76,8 +76,8 @@ target_link_libraries(my-app PRIVATE anch::codec-json)
  * ThriftCompact, ThriftJson, then Text). Types described by an external schema (Protobuf messages, Thrift structures) are not
  * described by \c anch::Mapping : Json does not handle them ( \c anch::json::Mappable ), so the list selects the codecs
  * of their format.
- * Each plugin registers its format when its library is loaded ( \ref anch::codec::formats "formats", for
- * introspection: accepted media types, startup logs, ...):
+ * The media types of a list ( \ref anch::codec::Codecs::mediaTypes "mediaTypes") describe what a program or an
+ * endpoint accepts (startup logs, \c 415 responses, ...):
  * \snippet{trimleft} anch-codec/examples/codec.cpp available
  *
  * \section codec_schema_sec Protocol Buffers and Apache Thrift

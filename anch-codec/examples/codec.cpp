@@ -19,7 +19,6 @@
 */
 // anch-codec documentation examples (anch-codec.dox)
 #include "codec/all.hpp"
-#include "codec/format.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -106,13 +105,9 @@ main() {
   if(!anch::codec::Available::deserialize(read, json, anch::codec::MediaType("application", "json"), anch::codec::Side::SERVER)) {
     std::cerr << "Unsupported media type" << std::endl;
   }
-  // Formats registered by the plugins the program uses
-  for(const anch::codec::Format& format : anch::codec::formats()) {
-    std::cout << format.name << ':';
-    for(const std::string& mediaType : format.mediaTypes) {
-      std::cout << ' ' << mediaType;
-    }
-    std::cout << std::endl;
+  // Media types of the available codecs, in preference order (startup logs, 415 responses, ...)
+  for(const anch::codec::MediaType& mediaType : anch::codec::Available::mediaTypes()) {
+    std::cout << mediaType.essence() << std::endl; // application/json, text/csv, ..., text/plain
   }
   //! [available]
   return (read.id == 2 && numbers.size() == 2 && csv.str() == "1,2,3") ? 0 : 1;

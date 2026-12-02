@@ -19,7 +19,6 @@
 */
 #include "codec/codec.hpp"
 #include "codec/codecs.hpp"
-#include "codec/format.hpp"
 #include "codec/mediaType.hpp"
 #include "codec/text.hpp"
 
@@ -210,32 +209,15 @@ testCodecs() {
 }
 
 void
-testFormats() {
-  std::vector<anch::codec::Format> formats = anch::codec::formats();
-  auto text = std::find_if(formats.begin(), formats.end(), [](const anch::codec::Format& format) { return format.name == "text"; });
-  anch::ut::assertThat(text != formats.end() && text->mediaTypes == std::vector<std::string>{"text/plain"}, "text format has to be registered");
-  anch::ut::assertThat(anch::codec::registerFormat(anch::codec::Format{"test", {"application/x-test"}}), "New format has to be registered");
-  anch::ut::assertThat(!anch::codec::registerFormat(anch::codec::Format{"test", {"application/x-other"}}), "Format can be registered only once");
-  formats = anch::codec::formats();
-  anch::ut::assertThat(std::is_sorted(formats.begin(), formats.end(),
-				      [](const anch::codec::Format& a, const anch::codec::Format& b) { return a.name < b.name; }),
-		       "Formats have to be sorted by name");
-  auto test = std::find_if(formats.begin(), formats.end(), [](const anch::codec::Format& format) { return format.name == "test"; });
-  anch::ut::assertThat(test != formats.end() && test->mediaTypes == std::vector<std::string>{"application/x-test"},
-		       "First registration has to be kept");
-}
-
-void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH codec unit tests")
-    .description("Test AnCH codec library: media types, codecs, limits and formats")
+    .description("Test AnCH codec library: media types, codecs, limits and codecs lists")
     .add("media-type", testMediaType)
     .add("accept", testAccept)
     .add("dispatch", testDispatch)
     .add("limits", testLimits)
     .add("text", testText)
     .add("codecs", testCodecs)
-    .add("formats", testFormats)
     ;
 }

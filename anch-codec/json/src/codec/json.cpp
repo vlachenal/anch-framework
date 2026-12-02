@@ -19,21 +19,11 @@
 */
 #include "codec/json.hpp"
 
-#include "codec/format.hpp"
-
 #include "json/mappingError.hpp"
 
 using anch::codec::FormatPolicy;
-using anch::codec::Json;
 
 template struct anch::codec::FormatCodec<anch::json::JsonFormat>;
-
-namespace {
-
-  // Registered when the library is loaded: a program which uses Json links this file (options)
-  [[maybe_unused]] const bool REGISTERED = anch::codec::registerFormat(anch::codec::Format{"json", {std::string(Json::mediaType())}});
-
-}
 
 void
 FormatPolicy<anch::json::JsonFormat>::configure(anch::json::MappingOptions& options, anch::codec::Side side) {

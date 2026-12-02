@@ -18,7 +18,6 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "codec/all.hpp"
-#include "codec/format.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -159,17 +158,12 @@ testAvailable() {
 }
 
 void
-testFormats() {
-  const std::vector<anch::codec::Format> formats = anch::codec::formats();
-  std::vector<std::string> names;
-  for(const anch::codec::Format& format : formats) {
-    names.push_back(format.name);
-  }
-  anch::ut::assertThat(std::find(names.begin(), names.end(), "json") != names.end()
-		       && std::find(names.begin(), names.end(), "text") != names.end(), "json and text formats expected");
-  auto json = std::find_if(formats.begin(), formats.end(), [](const anch::codec::Format& format) { return format.name == "json"; });
-  anch::ut::assertThat(json != formats.end() && json->mediaTypes == std::vector<std::string>{"application/json"},
-		       "Unexpected json media types");
+testMediaTypes() {
+  const std::vector<MediaType> types = anch::codec::Available::mediaTypes();
+  auto has = [&types](std::string_view essence) {
+    return std::any_of(types.begin(), types.end(), [essence](const MediaType& type) { return type.essence() == essence; });
+  };
+  anch::ut::assertThat(has("application/json") && has("text/plain"), "Json and Text codecs expected in Available");
 }
 
 void
@@ -181,6 +175,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("constraints", testConstraints)
     .add("too-large", testTooLarge)
     .add("available", testAvailable)
-    .add("formats", testFormats)
+    .add("media-types", testMediaTypes)
     ;
 }

@@ -187,7 +187,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-codec: codecs shared by anch-rest and future libraries (messaging), out of anch-rest. The core
   (`anch::codec`) has no format dependency: codec concepts, `MediaType` and `Accept` negotiation, limits, `Side`
   (trust policy), `Text`, `Codecs<...>` (codec of a content type or of a negotiation among a list resolved at
-  compilation) and formats registry (`formats()`). Formats are plugins built according to their option:
+  compilation). Formats are plugins built according to their option:
   anch-codec-json (`Json`, `ANCH_CODEC_JSON`), anch-codec-protobuf (`Protobuf`, `ProtobufJson`,
   `ANCH_CODEC_PROTOBUF`) and anch-codec-thrift (`ThriftBinary`, `ThriftCompact`, `ThriftJson`, `ANCH_CODEC_THRIFT`).
   `codec/all.hpp` (target `anch::codec-all`) is generated with the plugins built and declares
