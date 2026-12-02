@@ -32,7 +32,7 @@ option(ANCH_BUILD_FUZZ "Build libFuzzer targets (Clang, see fuzz preset)" OFF)
 option(ANCH_INSTALL_RPATH "Relative RPATH on installed binaries: libraries find their dependencies and SQL drivers next to them" ON)
 
 # Optional modules
-option(ANCH_BUILD_CRYPTO "Build anch-crypto" ON)
+option(ANCH_BUILD_CRYPTO "Build anch-crypto (needs OpenSSL >= 3.0)" ON)
 option(ANCH_BUILD_CSV "Build anch-csv" ON)
 option(ANCH_BUILD_SQL "Build anch-sql" ON)
 option(ANCH_BUILD_REST "Build anch-rest" ON)

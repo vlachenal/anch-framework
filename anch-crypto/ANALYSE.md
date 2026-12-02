@@ -81,4 +81,5 @@ Tests ajoutés : `base64-dec-binary` (octets nuls, 256 valeurs), `base64-nopaddi
 Reste : `base64-enc-makefile` lit `Makefile`, absent avec d'autres générateurs que Make (n'encode alors rien, sans échec).
 
 ## À approfondir
-- [ ] Définir l'API du wrapper OpenSSL (EVP) en gardant les interfaces actuelles (`Hash`, `BlockCipher`, `HMAC`).
+- [x] Définir l'API du wrapper OpenSSL (EVP) : API commune avec backends (2026-12-02), sans garder les interfaces
+  historiques (`Hash`, `BlockCipher`, `HMAC`), qui deviennent un backend expérimental (voir `anch-crypto.todo`).

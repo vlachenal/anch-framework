@@ -25,6 +25,7 @@
 #include "log/loggerFactory.hpp"
 #include "uuid.hpp"
 #ifdef ANCH_TEST_CRYPTO
+#include "crypto/digest.hpp"
 #include "crypto/hash/sha256.hpp"
 #endif
 #ifdef ANCH_TEST_REST
@@ -90,6 +91,9 @@ main() {
   const anch::crypto::SHA256 sha(std::string("abc"));
   const auto& digest = sha.digest();
   check(digest[0] == 0xba && digest[31] == 0xad, "anch-crypto SHA-256");
+  // anch-crypto API (OpenSSL backend)
+  const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");
+  check(opensslDigest[0] == std::byte{0xba} && opensslDigest[31] == std::byte{0xad}, "anch-crypto OpenSSL SHA-256");
 #endif
 #ifdef ANCH_TEST_REST
   // anch-rest-server

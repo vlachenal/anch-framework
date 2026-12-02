@@ -154,13 +154,26 @@ add_test(NAME UUID-SHA1 COMMAND anch-crypto-uuid-test -t SHA1)
 add_test(NAME UUID-MD5-RFC COMMAND anch-crypto-uuid-test -t MD5-RFC)
 add_test(NAME UUID-SHA1-RFC COMMAND anch-crypto-uuid-test -t SHA1-RFC)
 
+# OpenSSL backend +
+anch_add_executable(anch-crypto-openssl-test SOURCES testOpenssl.cpp LIBS anch::crypto anch::ut)
+add_test(NAME openssl-digest-vectors COMMAND anch-crypto-openssl-test -t digest-vectors)
+add_test(NAME openssl-digest-update COMMAND anch-crypto-openssl-test -t digest-update)
+add_test(NAME openssl-hmac-vectors COMMAND anch-crypto-openssl-test -t hmac-vectors)
+add_test(NAME openssl-hmac-reuse COMMAND anch-crypto-openssl-test -t hmac-reuse)
+add_test(NAME openssl-hkdf-vectors COMMAND anch-crypto-openssl-test -t hkdf-vectors)
+add_test(NAME openssl-aead-vectors COMMAND anch-crypto-openssl-test -t aead-vectors)
+add_test(NAME openssl-aead-round-trip COMMAND anch-crypto-openssl-test -t aead-round-trip)
+add_test(NAME openssl-aead-reuse COMMAND anch-crypto-openssl-test -t aead-reuse)
+add_test(NAME openssl-aead-key-size COMMAND anch-crypto-openssl-test -t aead-key-size)
+add_test(NAME openssl-random COMMAND anch-crypto-openssl-test -t random)
+add_test(NAME openssl-secret-key COMMAND anch-crypto-openssl-test -t secret-key)
+add_test(NAME openssl-bytes COMMAND anch-crypto-openssl-test -t bytes)
+# OpenSSL backend -
+
 # Comparison with OpenSSL +
-find_package(OpenSSL COMPONENTS Crypto)
-if(OpenSSL_FOUND)
-  anch_add_executable(anch-bench-openssl SOURCES benchAnchOpenssl.cpp
-    LIBS anch::crypto anch::uuid OpenSSL::Crypto)
-  anch_add_executable(anch-aes-ctr-big-data-test SOURCES testAesCtrBigData.cpp
-    LIBS anch::crypto anch::uuid OpenSSL::Crypto)
-  add_test(NAME BenchOpenssl COMMAND anch-bench-openssl main)
-endif()
+anch_add_executable(anch-bench-openssl SOURCES benchAnchOpenssl.cpp
+  LIBS anch::crypto anch::uuid OpenSSL::Crypto)
+anch_add_executable(anch-aes-ctr-big-data-test SOURCES testAesCtrBigData.cpp
+  LIBS anch::crypto anch::uuid OpenSSL::Crypto)
+add_test(NAME BenchOpenssl COMMAND anch-bench-openssl main)
 # Comparison with OpenSSL -

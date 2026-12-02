@@ -4,31 +4,74 @@
  *
  * \section crypto_intro_seq Introduction
  *
- * AnCH cryptography library aims to provide facilities for cryptography.\n
- * \n
- * This library is divided in functional parts. For now parts are:
- * - hash: hash algorithms (MD5, SHA1, SHA2)
- * - b2t: binary to text algorithms (base64)
- * - encryption: cipher algorithms (AES)
- *
- * There is also some other features like HMAC which depends on hash.
+ * AnCH cryptography library provides:
+ * - a cryptography API (digests, message authentication codes, authenticated encryption, key derivation, random
+ *   bytes and secret keys) implemented by backends: \ref crypto_api_sec
+ * - historical implementations, written for fun and not audited (hash, HMAC, base64, AES and block cipher modes):
+ *   \ref crypto_concept_sec
  *
  * \section crypto_prereq_sec Prerequisites
  *
- * anch-utils (header only) and anch-uuid (MD5 and SHA1 UUID providers).\n
- * This library has been written for fun and is not audited: prefer a reviewed library (such as OpenSSL) for
- * security sensitive applications.
+ * anch-utils (header only), anch-uuid (MD5 and SHA1 UUID providers) and OpenSSL >= 3.0 (default backend of the
+ * API).\n
+ * Historical implementations have not been audited (a software AES leaks its key through cache timings, modes of
+ * operation do not authenticate data): use the API with the OpenSSL backend for security sensitive applications.
  *
  * \section crypto_install_sec Installation
  *
- * CMake target \c anch::crypto, option \c ANCH_BUILD_CRYPTO:
+ * CMake target \c anch::crypto , option \c ANCH_BUILD_CRYPTO :
  * \code{.cmake}
 find_package(Anch REQUIRED)
 target_link_libraries(my-app PRIVATE anch::crypto)
 \endcode
  * See \ref install_sec "installation".
  *
- * \section crypto_concept_sec Conception
+ * \section crypto_api_sec Cryptography API
+ *
+ * The API gives operations which are hard to misuse rather than primitives: authenticated encryption generates its
+ * nonces and refuses modified messages, authentication codes are compared in constant time, keys are erased from
+ * memory. Algorithms are types ( \ref anch::crypto::Sha256 , \ref anch::crypto::Hmac ,
+ * \ref anch::crypto::Aes256Gcm , ...) and the backend is a template parameter ( \ref anch::crypto::OpenSSL by
+ * default, header \c crypto/openssl.hpp , included by the API headers):
+ * \snippet{trimleft} anch-crypto/examples/api.cpp includes
+ *
+ * \subsection crypto_api_digest_sec Digests
+ *
+ * \ref anch::crypto::Digest computes digests of hash functions: MD5 and SHA-1 (broken, for checksums and name based
+ * UUID), SHA-2 and SHA-3.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp digest
+ *
+ * \subsection crypto_api_mac_sec Message authentication codes
+ *
+ * \ref anch::crypto::Mac computes and checks message authentication codes ( \ref anch::crypto::Hmac ). The key is a
+ * \ref anch::crypto::SecretKey : it is not copyable and its bytes are erased when it is destroyed.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp mac
+ *
+ * \subsection crypto_api_aead_sec Authenticated encryption
+ *
+ * \ref anch::crypto::Aead encrypts and authenticates messages ( \ref anch::crypto::Aes128Gcm ,
+ * \ref anch::crypto::Aes256Gcm , \ref anch::crypto::ChaCha20Poly1305 ). \c seal generates a random nonce, which is
+ * included in the sealed message ; \c open returns the message or the reason why it is refused
+ * ( \ref anch::crypto::AeadError ). \c sealWithNonce and \c openWithNonce are for protocols which give the nonce: a
+ * nonce must never be used twice with the same key.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp aead
+ *
+ * \subsection crypto_api_kdf_sec Key derivation
+ *
+ * \ref anch::crypto::Kdf derives keys from a secret ( \ref anch::crypto::Hkdf ): never from a password.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp kdf
+ *
+ * \subsection crypto_api_backend_sec Backends
+ *
+ * A backend is a type which provides the implementations of the algorithms it supports: \c Digest<A> ,
+ * \c Mac<A> , \c Aead<A> , \c Kdf<A> and \c random (see the concepts \ref anch::crypto::DigestBackend ,
+ * \ref anch::crypto::MacBackend , \ref anch::crypto::AeadBackend , \ref anch::crypto::KdfBackend and
+ * \ref anch::crypto::RandomBackend ). An algorithm which a backend does not provide is refused at compile time.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp backend
+ *
+ * Backend failures throw \ref anch::crypto::CryptoError .
+ *
+ * \section crypto_concept_sec Historical implementations
  *
  * \subsection hash_concept_sec Hashes
  *
@@ -65,7 +108,7 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * \c CTR follows NIST SP 800-38A (as OpenSSL): its nonce is the initial counter block, incremented as a big endian
  * integer for each block. A nonce must never be used twice with the same key.
  *
- * \section crypto_example_sec Examples
+ * \subsection crypto_example_sec Examples
  *
  * \snippet{trimleft} anch-crypto/examples/crypto.cpp example
  */

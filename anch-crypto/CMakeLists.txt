@@ -1,4 +1,5 @@
-# AnCH crypto: hash, HMAC, base64, AES and block cipher modes
+# AnCH crypto: cryptography API (digests, MAC, AEAD, KDF, random bytes, secret keys) implemented by backends (OpenSSL
+# by default), and the historical implementations (hash, HMAC, base64, AES and block cipher modes)
 set(crypto_public_deps anch::utils)
 set(crypto_public_definitions)
 set(crypto_public_options)
@@ -11,9 +12,13 @@ elseif(ANCH_CPU_DETECTION)
   list(APPEND crypto_public_options -msse4 -maes)
 endif()
 
+# OpenSSL backend (default backend of the API): OpenSSL >= 3.0 is required, its headers are not included by public
+# headers
+find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+
 anch_add_library(anch-crypto
   PUBLIC_DEPS ${crypto_public_deps}
-  PRIVATE_DEPS anch::uuid
+  PRIVATE_DEPS anch::uuid OpenSSL::Crypto
   PUBLIC_DEFINITIONS ${crypto_public_definitions})
 # AES intrinsics are used in public headers
 target_compile_options(anch-crypto PUBLIC ${crypto_public_options})

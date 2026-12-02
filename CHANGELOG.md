@@ -14,6 +14,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-crypto needs OpenSSL >= 3.0 (default backend of the cryptography API): `ANCH_BUILD_CRYPTO` fails without it.
 - anch-date: `anch::date::Date` (a point in time) is renamed `anch::date::DateTime` (`date/dateTime.hpp`);
   `anch::date::Date` (`date/date.hpp`) is a calendar day (0000-01-01 to 9999-12-31, always valid) which replaces
   `std::chrono::year_month_day`: RFC 3339 `full-date` (`rfc3339::parseDate`, `formatDate`), anch-json, anch-csv,
@@ -111,6 +112,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):
+  `Digest` (MD5, SHA-1, SHA-2, SHA-3), `Mac` (`Hmac`, constant time `verify`), `Aead` (AES-128-GCM, AES-256-GCM,
+  ChaCha20-Poly1305: `seal` generates the nonce, `open` returns `std::expected` and refuses modified messages), `Kdf`
+  (`Hkdf`), `randomBytes`, `SecretKey` (not copyable, erased when destroyed), `constantTimeEquals`, `toHex`. Backends
+  satisfy the `DigestBackend`, `MacBackend`, `AeadBackend`, `KdfBackend` and `RandomBackend` concepts: an algorithm
+  which a backend does not provide is refused at compile time.
+- anch-crypto: OpenSSL backend (`anch::crypto::OpenSSL`, default backend of the API), through the EVP API.
 - `anch::date::OffsetTime` in formats (with `ANCH_DATE`): anch-json and anch-csv map it as RFC 3339 `full-time`,
   anch-val takes it as a scalar and registers the `time` format (`full-time`), anch-oas maps the `time` string format
   to it (`--no-date` maps it to `std::string`), anch-sql binds it as `full-time` (PostgreSQL `time with time zone`)

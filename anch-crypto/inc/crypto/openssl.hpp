@@ -1,0 +1,542 @@
+/*
+  ANCH Framework: ANother C++ Hack is a C++ framework based on C++23 standard
+  Copyright (C) 2012 Vincent Lachenal
+
+  This file is part of ANCH Framework.
+
+  ANCH Framework is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Lesser General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  ANCH Framework is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Lesser General Public License for more details.
+
+  You should have received a copy of the GNU Lesser General Public License
+  along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
+*/
+#pragma once
+
+#include "anch-crypto-export.hpp"
+
+#include <concepts>
+#include <cstddef>
+#include <span>
+
+#include "crypto/algorithms.hpp"
+#include "crypto/backend.hpp"
+
+// OpenSSL types (declared to not include OpenSSL headers)
+struct evp_md_ctx_st;
+struct evp_md_st;
+struct evp_mac_ctx_st;
+struct evp_cipher_ctx_st;
+
+
+namespace anch::crypto::openssl {
+
+  /*!
+   * \brief OpenSSL name of an algorithm: specialized for each algorithm of the OpenSSL backend
+   *
+   * \since 0.3
+   */
+  template<typename A>
+  struct Name;
+
+  /*! \c MD5 */
+  template<>
+  struct Name<anch::crypto::Md5> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "MD5";
+  };
+
+  /*! \c SHA1 */
+  template<>
+  struct Name<anch::crypto::Sha1> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA1";
+  };
+
+  /*! \c SHA2-224 */
+  template<>
+  struct Name<anch::crypto::Sha224> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA2-224";
+  };
+
+  /*! \c SHA2-256 */
+  template<>
+  struct Name<anch::crypto::Sha256> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA2-256";
+  };
+
+  /*! \c SHA2-384 */
+  template<>
+  struct Name<anch::crypto::Sha384> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA2-384";
+  };
+
+  /*! \c SHA2-512 */
+  template<>
+  struct Name<anch::crypto::Sha512> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA2-512";
+  };
+
+  /*! \c SHA3-256 */
+  template<>
+  struct Name<anch::crypto::Sha3_256> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA3-256";
+  };
+
+  /*! \c SHA3-512 */
+  template<>
+  struct Name<anch::crypto::Sha3_512> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "SHA3-512";
+  };
+
+  /*! \c AES-128-GCM */
+  template<>
+  struct Name<anch::crypto::Aes128Gcm> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-128-GCM";
+  };
+
+  /*! \c AES-256-GCM */
+  template<>
+  struct Name<anch::crypto::Aes256Gcm> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-256-GCM";
+  };
+
+  /*! \c ChaCha20-Poly1305 */
+  template<>
+  struct Name<anch::crypto::ChaCha20Poly1305> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "ChaCha20-Poly1305";
+  };
+
+  /*!
+   * \brief Algorithm which has an OpenSSL name
+   *
+   * \since 0.3
+   */
+  template<typename A>
+  concept Named = requires { { Name<A>::value } -> std::convertible_to<const char*>; };
+
+  /*!
+   * \brief OpenSSL digest ( \c EVP_MD )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.3
+   */
+  class ANCH_CRYPTO_EXPORT DigestContext {
+
+    // Attributes +
+  private:
+    /*! Hash function */
+    ::evp_md_st* _md;
+
+    /*! Context */
+    ::evp_md_ctx_st* _ctx;
+    // Attributes -
+
+    // Constructors +
+  public:
+    /*!
+     * \ref DigestContext constructor
+     *
+     * \param name the OpenSSL hash function name
+     * \param size the expected digest size
+     *
+     * \throw CryptoError unknown hash function, unexpected size or OpenSSL failure
+     */
+    DigestContext(const char* name, std::size_t size);
+
+    /*!
+     * \ref DigestContext move constructor: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     */
+    DigestContext(DigestContext&& other) noexcept;
+
+    /*! Not copyable */
+    DigestContext(const DigestContext&) = delete;
+    // Constructors -
+
+    // Destructor +
+  public:
+    /*!
+     * \ref DigestContext destructor
+     */
+    ~DigestContext() noexcept;
+    // Destructor -
+
+    // Methods +
+  public:
+    /*!
+     * Move assignment: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     *
+     * \return \c this
+     */
+    DigestContext& operator=(DigestContext&& other) noexcept;
+
+    /*! Not copyable */
+    DigestContext& operator=(const DigestContext&) = delete;
+
+    /*!
+     * Add data
+     *
+     * \param data the data
+     */
+    void update(std::span<const std::byte> data);
+
+    /*!
+     * Write the digest and start a new one
+     *
+     * \param output the digest
+     */
+    void finish(std::span<std::byte> output);
+    // Methods -
+
+  };
+
+  /*!
+   * \brief OpenSSL HMAC ( \c EVP_MAC )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.3
+   */
+  class ANCH_CRYPTO_EXPORT HmacContext {
+
+    // Attributes +
+  private:
+    /*! Context */
+    ::evp_mac_ctx_st* _ctx;
+
+    /*! Code size */
+    std::size_t _size;
+    // Attributes -
+
+    // Constructors +
+  public:
+    /*!
+     * \ref HmacContext constructor
+     *
+     * \param digest the OpenSSL hash function name
+     * \param size the expected code size
+     * \param key the key
+     *
+     * \throw CryptoError unknown hash function or OpenSSL failure
+     */
+    HmacContext(const char* digest, std::size_t size, std::span<const std::byte> key);
+
+    /*!
+     * \ref HmacContext move constructor: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     */
+    HmacContext(HmacContext&& other) noexcept;
+
+    /*! Not copyable */
+    HmacContext(const HmacContext&) = delete;
+    // Constructors -
+
+    // Destructor +
+  public:
+    /*!
+     * \ref HmacContext destructor
+     */
+    ~HmacContext() noexcept;
+    // Destructor -
+
+    // Methods +
+  public:
+    /*!
+     * Move assignment: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     *
+     * \return \c this
+     */
+    HmacContext& operator=(HmacContext&& other) noexcept;
+
+    /*! Not copyable */
+    HmacContext& operator=(const HmacContext&) = delete;
+
+    /*!
+     * Add data
+     *
+     * \param data the data
+     */
+    void update(std::span<const std::byte> data);
+
+    /*!
+     * Write the code and start a new one with the same key
+     *
+     * \param output the code
+     */
+    void finish(std::span<std::byte> output);
+    // Methods -
+
+  };
+
+  /*!
+   * \brief OpenSSL AEAD cipher ( \c EVP_CIPHER )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.3
+   */
+  class ANCH_CRYPTO_EXPORT AeadContext {
+
+    // Attributes +
+  private:
+    /*! Encryption context (key set) */
+    ::evp_cipher_ctx_st* _seal;
+
+    /*! Decryption context (key set) */
+    ::evp_cipher_ctx_st* _open;
+    // Attributes -
+
+    // Constructors +
+  public:
+    /*!
+     * \ref AeadContext constructor
+     *
+     * \param cipher the OpenSSL cipher name
+     * \param nonceSize the nonce size
+     * \param key the key
+     *
+     * \throw CryptoError unknown cipher, unexpected key or nonce size, or OpenSSL failure
+     */
+    AeadContext(const char* cipher, std::size_t nonceSize, std::span<const std::byte> key);
+
+    /*!
+     * \ref AeadContext move constructor: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     */
+    AeadContext(AeadContext&& other) noexcept;
+
+    /*! Not copyable */
+    AeadContext(const AeadContext&) = delete;
+    // Constructors -
+
+    // Destructor +
+  public:
+    /*!
+     * \ref AeadContext destructor
+     */
+    ~AeadContext() noexcept;
+    // Destructor -
+
+    // Methods +
+  public:
+    /*!
+     * Move assignment: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     *
+     * \return \c this
+     */
+    AeadContext& operator=(AeadContext&& other) noexcept;
+
+    /*! Not copyable */
+    AeadContext& operator=(const AeadContext&) = delete;
+
+    /*!
+     * Encrypt and authenticate
+     *
+     * \param nonce the nonce
+     * \param aad the associated data
+     * \param plaintext the message
+     * \param ciphertext the encrypted message (plaintext size)
+     * \param tag the authentication tag
+     */
+    void seal(std::span<const std::byte> nonce,
+	      std::span<const std::byte> aad,
+	      std::span<const std::byte> plaintext,
+	      std::span<std::byte> ciphertext,
+	      std::span<std::byte> tag);
+
+    /*!
+     * Decrypt and check
+     *
+     * \param nonce the nonce
+     * \param aad the associated data
+     * \param ciphertext the encrypted message
+     * \param tag the authentication tag
+     * \param plaintext the message (ciphertext size ; to erase when authentication fails)
+     *
+     * \return \c false when authentication fails
+     */
+    bool open(std::span<const std::byte> nonce,
+	      std::span<const std::byte> aad,
+	      std::span<const std::byte> ciphertext,
+	      std::span<const std::byte> tag,
+	      std::span<std::byte> plaintext);
+    // Methods -
+
+  };
+
+  /*!
+   * HKDF ( \c EVP_KDF )
+   *
+   * \param digest the OpenSSL hash function name
+   * \param key the input key material
+   * \param salt the salt (none when empty)
+   * \param info the context (none when empty)
+   * \param output the derived bytes
+   *
+   * \throw CryptoError OpenSSL failure (output too large)
+   *
+   * \since 0.3
+   */
+  ANCH_CRYPTO_EXPORT void hkdf(const char* digest,
+				       std::span<const std::byte> key,
+				       std::span<const std::byte> salt,
+				       std::span<const std::byte> info,
+				       std::span<std::byte> output);
+
+  /*!
+   * Random bytes ( \c RAND_bytes )
+   *
+   * \param output the bytes to fill
+   *
+   * \throw CryptoError the generator failed
+   *
+   * \since 0.3
+   */
+  ANCH_CRYPTO_EXPORT void randomBytes(std::span<std::byte> output);
+
+  /*!
+   * \brief Digest of a hash function
+   *
+   * \since 0.3
+   */
+  template<typename A>
+  requires Named<A> && anch::crypto::HashAlgorithm<A>
+  class DigestOf: public DigestContext {
+  public:
+    /*! \ref DigestOf constructor */
+    DigestOf(): DigestContext(Name<A>::value, A::size) {}
+  };
+
+  /*!
+   * \brief HMAC with a hash function
+   *
+   * \since 0.3
+   */
+  template<typename A>
+  requires anch::crypto::HmacAlgorithm<A> && Named<typename A::Hash>
+  class HmacOf: public HmacContext {
+  public:
+    /*!
+     * \ref HmacOf constructor
+     *
+     * \param key the key
+     */
+    explicit HmacOf(std::span<const std::byte> key): HmacContext(Name<typename A::Hash>::value, A::size, key) {}
+  };
+
+  /*!
+   * \brief AEAD cipher
+   *
+   * \since 0.3
+   */
+  template<typename A>
+  requires Named<A> && anch::crypto::AeadAlgorithm<A>
+  class AeadOf: public AeadContext {
+  public:
+    /*!
+     * \ref AeadOf constructor
+     *
+     * \param key the key
+     */
+    explicit AeadOf(std::span<const std::byte> key): AeadContext(Name<A>::value, A::nonceSize, key) {}
+  };
+
+  /*!
+   * \brief HKDF with a hash function
+   *
+   * \since 0.3
+   */
+  template<typename A>
+  requires anch::crypto::HkdfAlgorithm<A> && Named<typename A::Hash>
+  struct HkdfOf {
+    /*!
+     * Derive bytes
+     *
+     * \param key the input key material
+     * \param salt the salt
+     * \param info the context
+     * \param output the derived bytes
+     */
+    static void derive(std::span<const std::byte> key,
+		       std::span<const std::byte> salt,
+		       std::span<const std::byte> info,
+		       std::span<std::byte> output) {
+      anch::crypto::openssl::hkdf(Name<typename A::Hash>::value, key, salt, info, output);
+    }
+  };
+
+}  // anch::crypto::openssl
+
+namespace anch::crypto {
+
+  /*!
+   * \brief OpenSSL backend (OpenSSL >= 3.0)
+   *
+   * Hash functions ( \ref Md5 , \ref Sha1 , SHA-2, SHA-3), \ref Hmac , \ref Hkdf , \ref Aes128Gcm , \ref Aes256Gcm ,
+   * \ref ChaCha20Poly1305 and random bytes. Algorithms are fetched once from the default library context (OpenSSL
+   * configuration and providers apply).
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.3
+   */
+  struct OpenSSL {
+
+    /*! Digest */
+    template<typename A>
+    requires openssl::Named<A> && HashAlgorithm<A>
+    using Digest = openssl::DigestOf<A>;
+
+    /*! Message authentication code */
+    template<typename A>
+    requires HmacAlgorithm<A> && openssl::Named<typename A::Hash>
+    using Mac = openssl::HmacOf<A>;
+
+    /*! Authenticated encryption */
+    template<typename A>
+    requires openssl::Named<A> && AeadAlgorithm<A>
+    using Aead = openssl::AeadOf<A>;
+
+    /*! Key derivation */
+    template<typename A>
+    requires HkdfAlgorithm<A> && openssl::Named<typename A::Hash>
+    using Kdf = openssl::HkdfOf<A>;
+
+    /*!
+     * Random bytes
+     *
+     * \param output the bytes to fill
+     */
+    static void random(std::span<std::byte> output) {
+      anch::crypto::openssl::randomBytes(output);
+    }
+
+  };
+
+}  // anch::crypto
