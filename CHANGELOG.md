@@ -119,6 +119,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   satisfy the `DigestBackend`, `MacBackend`, `AeadBackend`, `KdfBackend` and `RandomBackend` concepts: an algorithm
   which a backend does not provide is refused at compile time.
 - anch-crypto: OpenSSL backend (`anch::crypto::OpenSSL`, default backend of the API), through the EVP API.
+- anch-crypto-experimental (target `anch::crypto-experimental`, option `ANCH_CRYPTO_EXPERIMENTAL`): experimental
+  backend (`anch::crypto::Experimental`, never the default backend, not audited) on the historical implementations:
+  MD5, SHA-1 and SHA-2 digests, HMAC and HKDF, AES-GCM (GHASH without table nor branch on data), random bytes of the
+  operating system.
 - `anch::date::OffsetTime` in formats (with `ANCH_DATE`): anch-json and anch-csv map it as RFC 3339 `full-time`,
   anch-val takes it as a scalar and registers the `time` format (`full-time`), anch-oas maps the `time` string format
   to it (`--no-date` maps it to `std::string`), anch-sql binds it as `full-time` (PostgreSQL `time with time zone`)

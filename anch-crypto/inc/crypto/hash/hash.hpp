@@ -26,6 +26,11 @@
 #include <cstdint>
 
 
+namespace anch::crypto::experimental {
+  template<typename H>
+  class HashDigest;
+}
+
 namespace anch::crypto {
 
   /*!
@@ -38,6 +43,10 @@ namespace anch::crypto {
    */
   template<std::size_t O, std::size_t B>
   class ANCH_CRYPTO_EXPORT Hash {
+
+    /*! Incremental digests of the experimental backend */
+    template<typename H>
+    friend class anch::crypto::experimental::HashDigest;
 
     // Methods +
   public:

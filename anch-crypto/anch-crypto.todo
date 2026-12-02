@@ -18,8 +18,11 @@ Principes
 1. [fait] HMAC à clé longue (C15 de ANALYSE.md), vecteurs RFC 4231 / RFC 2202.
 2. [fait] API commune et backend OpenSSL (EVP, OpenSSL >= 3.0 obligatoire, dans anch::crypto) : Digest (MD5, SHA-1, SHA-2, SHA-3), Mac (HMAC), Aead (AES-GCM, ChaCha20-Poly1305), Kdf (HKDF),
    randomBytes, SecretKey.
-3. Backend expérimental (anch::crypto-experimental, option ANCH_CRYPTO_EXPERIMENTAL OFF par défaut) : code historique
-   adapté aux concepts (hash, HMAC ; AES en CTR, GCM éventuellement : GHASH).
+3. [fait] Backend expérimental (anch::crypto-experimental, option ANCH_CRYPTO_EXPERIMENTAL ON pour rester testé en CI,
+   jamais backend par défaut) : hash historiques (adaptateur ami de Hash), HMAC et HKDF génériques écrits dessus,
+   AES-GCM avec l'AES historique (GHASH sans table), aléatoire du système (getentropy). Pas de SHA-3 ni de
+   ChaCha20-Poly1305 (refusés à la compilation). Tests de l'API communs aux deux backends (test/testApi.cpp).
+   Le code historique reste dans anch::crypto jusqu'à l'étape 5, qui le déplacera dans anch-crypto-experimental.
 4. Tests différentiels : tests et cibles fuzz qui comparent backend expérimental et OpenSSL.
 5. Suppression de l'ancienne API (ECB, PCBC, ZeroPadding, clés std::string, HMAC en fonction) : rupture directe en 0.x.
    Migrer les utilisateurs (exemples anch-uuid, test d'installation, benchmark).

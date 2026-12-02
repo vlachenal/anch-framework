@@ -23,6 +23,18 @@ anch_add_library(anch-crypto
 # AES intrinsics are used in public headers
 target_compile_options(anch-crypto PUBLIC ${crypto_public_options})
 
+# Experimental backend: historical implementations behind the API (never the default backend) +
+set(ANCH_CRYPTO_EXPERIMENTAL_ENABLED OFF)
+if(ANCH_CRYPTO_EXPERIMENTAL)
+  set(ANCH_CRYPTO_EXPERIMENTAL_ENABLED ON)
+  anch_add_library(anch-crypto-experimental
+    INCLUDE_DIRS experimental/inc
+    SOURCES experimental/src/crypto/experimental.cpp
+    PUBLIC_DEPS anch::crypto)
+endif()
+set(ANCH_CRYPTO_EXPERIMENTAL_ENABLED ${ANCH_CRYPTO_EXPERIMENTAL_ENABLED} PARENT_SCOPE)
+# Experimental backend -
+
 if(ANCH_BUILD_TESTS)
   add_subdirectory(test)
 endif()

@@ -24,6 +24,9 @@
 #include "crypto/kdf.hpp"
 #include "crypto/mac.hpp"
 #include "crypto/openssl.hpp"
+#ifdef ANCH_TEST_EXPERIMENTAL
+#include "crypto/experimental.hpp"
+#endif
 #include "crypto/random.hpp"
 #include "crypto/secretKey.hpp"
 
@@ -52,6 +55,18 @@ using anch::crypto::Mac;
 using anch::crypto::SecretKey;
 using anch::crypto::asBytes;
 using anch::crypto::toHex;
+
+#ifdef ANCH_TEST_EXPERIMENTAL
+/*! Tested backend */
+using Backend = anch::crypto::Experimental;
+/*! Tested backend name */
+constexpr std::string_view BACKEND = "experimental";
+#else
+/*! Tested backend */
+using Backend = anch::crypto::OpenSSL;
+/*! Tested backend name */
+constexpr std::string_view BACKEND = "OpenSSL";
+#endif
 
 
 // Helpers +
@@ -116,6 +131,16 @@ static_assert(!anch::crypto::AeadBackend<anch::crypto::OpenSSL, anch::crypto::Sh
 static_assert(anch::crypto::DigestBackend<DigestOnly, anch::crypto::Sha256>);
 static_assert(!anch::crypto::AeadBackend<DigestOnly, Aes256Gcm>);
 static_assert(!anch::crypto::RandomBackend<DigestOnly>);
+#ifdef ANCH_TEST_EXPERIMENTAL
+static_assert(anch::crypto::DigestBackend<anch::crypto::Experimental, anch::crypto::Sha512>);
+static_assert(anch::crypto::MacBackend<anch::crypto::Experimental, Hmac<anch::crypto::Md5>>);
+static_assert(anch::crypto::AeadBackend<anch::crypto::Experimental, Aes128Gcm>);
+static_assert(anch::crypto::KdfBackend<anch::crypto::Experimental, Hkdf<anch::crypto::Sha1>>);
+static_assert(anch::crypto::RandomBackend<anch::crypto::Experimental>);
+static_assert(!anch::crypto::DigestBackend<anch::crypto::Experimental, anch::crypto::Sha3_256>);
+static_assert(!anch::crypto::MacBackend<anch::crypto::Experimental, Hmac<anch::crypto::Sha3_512>>);
+static_assert(!anch::crypto::AeadBackend<anch::crypto::Experimental, ChaCha20Poly1305>);
+#endif
 // Backends concepts -
 
 
@@ -130,8 +155,10 @@ static_assert(!anch::crypto::RandomBackend<DigestOnly>);
 template<typename A>
 void
 checkDigest(std::string_view name, std::string_view abc, std::string_view empty) {
-  checkHex(std::format("{}(abc)", name), Digest<A>::of("abc"), abc);
-  checkHex(std::format("{}()", name), Digest<A>::of(""), empty);
+  if constexpr(anch::crypto::DigestBackend<Backend, A>) {
+    checkHex(std::format("{}(abc)", name), Digest<A, Backend>::of("abc"), abc);
+    checkHex(std::format("{}()", name), Digest<A, Backend>::of(""), empty);
+  }
 }
 
 void
@@ -168,9 +195,9 @@ testDigestUpdate() {
   for(std::size_t i = 0 ; i < data.size() ; ++i) {
     data[i] = static_cast<char>('a' + i % 26);
   }
-  auto expected = Digest<anch::crypto::Sha256>::of(data);
+  auto expected = Digest<anch::crypto::Sha256, Backend>::of(data);
   // Chunks of every size from 1 to 1000 bytes
-  Digest<anch::crypto::Sha256> digest;
+  Digest<anch::crypto::Sha256, Backend> digest;
   std::size_t offset = 0;
   for(std::size_t size = 1 ; offset < data.size() ; size = size % 1000 + 1) {
     std::size_t chunk = std::min(size, data.size() - offset);
@@ -185,7 +212,7 @@ testDigestUpdate() {
   std::istringstream input(data);
   anch::ut::assertThat(digest.update(input).finish() == expected, "stream digest");
   // Moved digest
-  Digest<anch::crypto::Sha256> moved = std::move(digest);
+  Digest<anch::crypto::Sha256, Backend> moved = std::move(digest);
   anch::ut::assertThat(moved.update(data).finish() == expected, "moved digest");
 }
 // Digests -
@@ -195,30 +222,30 @@ testDigestUpdate() {
 void
 testHmacVectors() {
   // RFC 4231 test cases 1, 2, 6 and 7
-  checkHex("HMAC-SHA256 1", Mac<Hmac<anch::crypto::Sha256>>::of(SecretKey(std::vector<std::byte>(20, std::byte{0x0b})), "Hi There"),
+  checkHex("HMAC-SHA256 1", Mac<Hmac<anch::crypto::Sha256>, Backend>::of(SecretKey(std::vector<std::byte>(20, std::byte{0x0b})), "Hi There"),
 	   "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
-  checkHex("HMAC-SHA256 2", Mac<Hmac<anch::crypto::Sha256>>::of(SecretKey(asBytes("Jefe")), "what do ya want for nothing?"),
+  checkHex("HMAC-SHA256 2", Mac<Hmac<anch::crypto::Sha256>, Backend>::of(SecretKey(asBytes("Jefe")), "what do ya want for nothing?"),
 	   "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
   SecretKey longKey(std::vector<std::byte>(131, std::byte{0xaa}));
-  checkHex("HMAC-SHA256 6", Mac<Hmac<anch::crypto::Sha256>>::of(longKey, "Test Using Larger Than Block-Size Key - Hash Key First"),
+  checkHex("HMAC-SHA256 6", Mac<Hmac<anch::crypto::Sha256>, Backend>::of(longKey, "Test Using Larger Than Block-Size Key - Hash Key First"),
 	   "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
-  checkHex("HMAC-SHA512 7", Mac<Hmac<anch::crypto::Sha512>>::of(longKey,
+  checkHex("HMAC-SHA512 7", Mac<Hmac<anch::crypto::Sha512>, Backend>::of(longKey,
 	   "This is a test using a larger than block-size key and a larger than block-size data."
 	   " The key needs to be hashed before being used by the HMAC algorithm."),
 	   "e37b6a775dc87dbaa4dfa9f96e5e3ffddebd71f8867289865df5a32d20cdc944"
 	   "b6022cac3c4982b10d5eeb55c3e4de15134676fb6de0446065c97440fa8c6a58");
   // RFC 2202 test case 2
-  checkHex("HMAC-SHA1 2", Mac<Hmac<anch::crypto::Sha1>>::of(SecretKey(asBytes("Jefe")), "what do ya want for nothing?"),
+  checkHex("HMAC-SHA1 2", Mac<Hmac<anch::crypto::Sha1>, Backend>::of(SecretKey(asBytes("Jefe")), "what do ya want for nothing?"),
 	   "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
   // Empty key and message
-  checkHex("HMAC-SHA256 empty", Mac<Hmac<anch::crypto::Sha256>>::of(SecretKey(std::size_t{0}), ""),
+  checkHex("HMAC-SHA256 empty", Mac<Hmac<anch::crypto::Sha256>, Backend>::of(SecretKey(std::size_t{0}), ""),
 	   "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad");
 }
 
 void
 testHmacReuse() {
   SecretKey key(asBytes("Jefe"));
-  Mac<Hmac<anch::crypto::Sha256>> mac(key);
+  Mac<Hmac<anch::crypto::Sha256>, Backend> mac(key);
   auto first = mac.update("what do ya ").update("want for nothing?").finish();
   checkHex("first code", first, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
   // Same key after finish
@@ -239,19 +266,19 @@ void
 testHkdfVectors() {
   // RFC 5869 test case 1
   SecretKey ikm(std::vector<std::byte>(22, std::byte{0x0b}));
-  SecretKey okm = Kdf<Hkdf<anch::crypto::Sha256>>::derive(ikm, 42, fromHex("000102030405060708090a0b0c"),
+  SecretKey okm = Kdf<Hkdf<anch::crypto::Sha256>, Backend>::derive(ikm, 42, fromHex("000102030405060708090a0b0c"),
 							  fromHex("f0f1f2f3f4f5f6f7f8f9"));
   checkHex("HKDF 1", okm.bytes(),
 	   "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865");
   // RFC 5869 test case 3: no salt, no info
-  okm = Kdf<Hkdf<anch::crypto::Sha256>>::derive(ikm, 42);
+  okm = Kdf<Hkdf<anch::crypto::Sha256>, Backend>::derive(ikm, 42);
   checkHex("HKDF 3", okm.bytes(),
 	   "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8");
   // At most 255 blocks
-  anch::ut::assertThat(Kdf<Hkdf<anch::crypto::Sha256>>::derive(ikm, 255 * 32).size() == 255 * 32, "HKDF max size");
+  anch::ut::assertThat(Kdf<Hkdf<anch::crypto::Sha256>, Backend>::derive(ikm, 255 * 32).size() == 255 * 32, "HKDF max size");
   bool error = false;
   try {
-    Kdf<Hkdf<anch::crypto::Sha256>>::derive(ikm, 255 * 32 + 1);
+    Kdf<Hkdf<anch::crypto::Sha256>, Backend>::derive(ikm, 255 * 32 + 1);
   } catch(const CryptoError&) {
     error = true;
   }
@@ -275,13 +302,15 @@ template<typename A>
 void
 checkAead(std::string_view name, std::string_view key, std::string_view nonce, std::span<const std::byte> aad,
 	  std::span<const std::byte> plaintext, std::string_view expected) {
-  Aead<A> aead(keyOf(key));
-  typename Aead<A>::Nonce n;
-  std::ranges::copy(fromHex(nonce), n.begin());
-  auto sealed = aead.sealWithNonce(n, plaintext, aad);
-  checkHex(name, sealed, expected);
-  auto opened = aead.openWithNonce(n, sealed, aad);
-  anch::ut::assertThat(opened.has_value() && std::ranges::equal(*opened, plaintext), "{}: open", name);
+  if constexpr(anch::crypto::AeadBackend<Backend, A>) {
+    Aead<A, Backend> aead(keyOf(key));
+    typename Aead<A, Backend>::Nonce n;
+    std::ranges::copy(fromHex(nonce), n.begin());
+    auto sealed = aead.sealWithNonce(n, plaintext, aad);
+    checkHex(name, sealed, expected);
+    auto opened = aead.openWithNonce(n, sealed, aad);
+    anch::ut::assertThat(opened.has_value() && std::ranges::equal(*opened, plaintext), "{}: open", name);
+  }
 }
 
 void
@@ -322,33 +351,35 @@ testAeadVectors() {
 template<typename A>
 void
 checkRoundTrip(std::string_view name) {
-  SecretKey key = SecretKey::generate(A::keySize);
-  Aead<A> aead(key);
-  std::vector<std::byte> aad = fromHex("0102030405");
-  for(std::size_t size : {0uz, 1uz, 15uz, 16uz, 17uz, 1000uz}) {
-    std::vector<std::byte> message(size);
-    anch::crypto::randomBytes(message);
-    auto sealed = aead.seal(message, aad);
-    anch::ut::assertThat(sealed.size() == size + Aead<A>::OVERHEAD, "{} {}: sealed size", name, size);
-    anch::ut::assertThat(aead.seal(message, aad) != sealed, "{} {}: same nonce twice", name, size);
-    auto opened = aead.open(sealed, aad);
-    anch::ut::assertThat(opened.has_value() && *opened == message, "{} {}: open", name, size);
-    // Every modified byte (nonce, ciphertext, tag) is detected
-    for(std::size_t i = 0 ; i < sealed.size() ; ++i) {
-      auto modified = sealed;
-      modified[i] ^= std::byte{0x80};
-      auto refused = aead.open(modified, aad);
-      anch::ut::assertThat(!refused.has_value() && refused.error() == AeadError::AUTHENTICATION,
-			   "{} {}: byte {} modified", name, size, i);
+  if constexpr(anch::crypto::AeadBackend<Backend, A>) {
+    SecretKey key = SecretKey::generate<Backend>(A::keySize);
+    Aead<A, Backend> aead(key);
+    std::vector<std::byte> aad = fromHex("0102030405");
+    for(std::size_t size : {0uz, 1uz, 15uz, 16uz, 17uz, 1000uz}) {
+      std::vector<std::byte> message(size);
+      anch::crypto::randomBytes<Backend>(message);
+      auto sealed = aead.seal(message, aad);
+      anch::ut::assertThat(sealed.size() == size + Aead<A, Backend>::OVERHEAD, "{} {}: sealed size", name, size);
+      anch::ut::assertThat(aead.seal(message, aad) != sealed, "{} {}: same nonce twice", name, size);
+      auto opened = aead.open(sealed, aad);
+      anch::ut::assertThat(opened.has_value() && *opened == message, "{} {}: open", name, size);
+      // Every modified byte (nonce, ciphertext, tag) is detected
+      for(std::size_t i = 0 ; i < sealed.size() ; ++i) {
+        auto modified = sealed;
+        modified[i] ^= std::byte{0x80};
+        auto refused = aead.open(modified, aad);
+        anch::ut::assertThat(!refused.has_value() && refused.error() == AeadError::AUTHENTICATION,
+  			   "{} {}: byte {} modified", name, size, i);
+      }
+      anch::ut::assertThat(aead.open(sealed, fromHex("0102030406")).error() == AeadError::AUTHENTICATION,
+  			 "{} {}: other associated data", name, size);
+      anch::ut::assertThat(aead.open(sealed).error() == AeadError::AUTHENTICATION,
+  			 "{} {}: no associated data", name, size);
+      anch::ut::assertThat(aead.open(std::span(sealed).first(Aead<A, Backend>::OVERHEAD - 1), aad).error() == AeadError::TRUNCATED,
+  			 "{} {}: truncated", name, size);
+      Aead<A, Backend> other(SecretKey::generate<Backend>(A::keySize));
+      anch::ut::assertThat(other.open(sealed, aad).error() == AeadError::AUTHENTICATION, "{} {}: other key", name, size);
     }
-    anch::ut::assertThat(aead.open(sealed, fromHex("0102030406")).error() == AeadError::AUTHENTICATION,
-			 "{} {}: other associated data", name, size);
-    anch::ut::assertThat(aead.open(sealed).error() == AeadError::AUTHENTICATION,
-			 "{} {}: no associated data", name, size);
-    anch::ut::assertThat(aead.open(std::span(sealed).first(Aead<A>::OVERHEAD - 1), aad).error() == AeadError::TRUNCATED,
-			 "{} {}: truncated", name, size);
-    Aead<A> other(SecretKey::generate(A::keySize));
-    anch::ut::assertThat(other.open(sealed, aad).error() == AeadError::AUTHENTICATION, "{} {}: other key", name, size);
   }
 }
 
@@ -367,19 +398,21 @@ testAeadRoundTrip() {
 template<typename A>
 void
 checkReuse(std::string_view name) {
-  SecretKey key = SecretKey::generate(A::keySize);
-  Aead<A> aead(key);
-  for(int i = 0 ; i < 3 ; ++i) {
-    typename Aead<A>::Nonce nonce;
-    anch::crypto::randomBytes(nonce);
-    std::string message = std::format("message {}", i);
-    auto sealed = aead.sealWithNonce(nonce, asBytes(message));
-    anch::ut::assertThat(Aead<A>(key).sealWithNonce(nonce, asBytes(message)) == sealed, "{}: message {}", name, i);
-    anch::ut::assertThat(aead.openWithNonce(nonce, sealed).has_value(), "{}: open message {}", name, i);
-    // An authentication failure does not change the next messages
-    auto modified = sealed;
-    modified[0] ^= std::byte{0x01};
-    anch::ut::assertThat(!aead.openWithNonce(nonce, modified).has_value(), "{}: modified message {}", name, i);
+  if constexpr(anch::crypto::AeadBackend<Backend, A>) {
+    SecretKey key = SecretKey::generate<Backend>(A::keySize);
+    Aead<A, Backend> aead(key);
+    for(int i = 0 ; i < 3 ; ++i) {
+      typename Aead<A, Backend>::Nonce nonce;
+      anch::crypto::randomBytes<Backend>(nonce);
+      std::string message = std::format("message {}", i);
+      auto sealed = aead.sealWithNonce(nonce, asBytes(message));
+      anch::ut::assertThat(Aead<A, Backend>(key).sealWithNonce(nonce, asBytes(message)) == sealed, "{}: message {}", name, i);
+      anch::ut::assertThat(aead.openWithNonce(nonce, sealed).has_value(), "{}: open message {}", name, i);
+      // An authentication failure does not change the next messages
+      auto modified = sealed;
+      modified[0] ^= std::byte{0x01};
+      anch::ut::assertThat(!aead.openWithNonce(nonce, modified).has_value(), "{}: modified message {}", name, i);
+    }
   }
 }
 
@@ -394,7 +427,7 @@ void
 testAeadKeySize() {
   bool error = false;
   try {
-    Aead<Aes256Gcm> aead(SecretKey::generate(16));
+    Aead<Aes256Gcm, Backend> aead(SecretKey::generate<Backend>(16));
   } catch(const std::invalid_argument&) {
     error = true;
   }
@@ -408,21 +441,21 @@ void
 testRandom() {
   std::array<std::byte, 32> first{};
   std::array<std::byte, 32> second{};
-  anch::crypto::randomBytes(first);
-  anch::crypto::randomBytes(second);
+  anch::crypto::randomBytes<Backend>(first);
+  anch::crypto::randomBytes<Backend>(second);
   anch::ut::assertThat(first != second, "random bytes are different");
-  anch::crypto::randomBytes(std::span<std::byte>());
+  anch::crypto::randomBytes<Backend>(std::span<std::byte>());
 }
 
 void
 testSecretKey() {
-  SecretKey key = SecretKey::generate(32);
+  SecretKey key = SecretKey::generate<Backend>(32);
   anch::ut::assertThat(key.size() == 32, "generated key size");
   SecretKey copy(key.bytes());
   anch::ut::assertThat(copy == key, "same bytes");
   SecretKey moved(std::move(copy));
   anch::ut::assertThat(moved == key && copy.size() == 0 && copy.bytes().empty(), "moved key");
-  SecretKey other = SecretKey::generate(32);
+  SecretKey other = SecretKey::generate<Backend>(32);
   anch::ut::assertThat(!(other == key), "different keys");
   other = std::move(moved);
   anch::ut::assertThat(other == key && moved.size() == 0, "move assigned key");
@@ -447,8 +480,9 @@ testBytes() {
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
-    .name("AnCH crypto OpenSSL backend unit tests")
-    .description("Test AnCH crypto API with the OpenSSL backend")
+    .name(std::format("AnCH crypto API unit tests ({} backend)", BACKEND))
+    .description(std::format("Test AnCH crypto API with the {} backend (algorithms which it does not provide are"
+			     " skipped)", BACKEND))
     .add("digest-vectors", testDigestVectors)
     .add("digest-update", testDigestUpdate)
     .add("hmac-vectors", testHmacVectors)
