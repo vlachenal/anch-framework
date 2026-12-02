@@ -23,25 +23,21 @@ namespace anch::crypto {
   template<typename H>
   H HMAC(const std::string& key, const std::string& message) {
     // Treatment on key +
-    std::ostringstream keyBuf;
+    // Keys longer than the block are replaced by their digest (raw bytes), shorter ones are padded with zeros
     const std::size_t block = H::getBlockSize();
-    if(key.length() > block) {
-      keyBuf << H(key);
-    } else {
-      keyBuf << key;
-    }
     std::array<uint8_t,block> keyArray;
     keyArray.fill(0x00);
-    const std::string& buffer = keyBuf.str();
-    for(std::size_t i = 0 ; i < buffer.length() ; ++i) {
-      keyArray[i] = static_cast<uint8_t>(buffer[i]);
+    if(key.length() > block) {
+      H keyHash(key);
+      std::memcpy(keyArray.data(), keyHash.digest().data(), H::getOutputSize());
+    } else {
+      std::memcpy(keyArray.data(), key.data(), key.length());
     }
     // Treatment on key -
 
     // Compute paddings +
     std::size_t msgLen = message.length();
-    std::size_t inSize = block + msgLen;
-    uint8_t* inPad = new uint8_t[inSize];
+    std::vector<uint8_t> inPad(block + msgLen);
     std::array<uint8_t, (block + H::getOutputSize())> outPad;
     // 'Magic numbers' 0x36 and 0x5c are specified in RFC2104 to have a large hamming distance
     for(std::size_t i = 0 ; i < block ; ++i) {
@@ -51,20 +47,12 @@ namespace anch::crypto {
     // Compute paddings -
 
     // First hash +
-    const uint8_t* msg = reinterpret_cast<const uint8_t*>(message.c_str());
-    for(std::size_t i = 0 ; i < msgLen ; ++i) {
-      inPad[i + block] = msg[i];
-    }
-    auto inDigest = H(inPad, inSize).digest();
-    delete[] inPad;
+    std::memcpy(inPad.data() + block, message.data(), msgLen);
+    H inHash(inPad.data(), inPad.size());
     // First hash -
 
     // Second hash +
-    std::size_t idx = block;
-    for(const uint8_t& byte : inDigest) {
-      outPad[idx] = byte;
-      ++idx;
-    }
+    std::memcpy(outPad.data() + block, inHash.digest().data(), H::getOutputSize());
     return H(outPad.data(), outPad.size());
     // Second hash -
   }

@@ -21,8 +21,10 @@
 
 #include "anch-crypto-export.hpp"
 
-#include <sstream>
 #include <array>
+#include <cstring>
+#include <string>
+#include <vector>
 
 #include "crypto/hash/hash.hpp"
 

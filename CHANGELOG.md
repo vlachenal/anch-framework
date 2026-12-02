@@ -236,6 +236,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Fixed
 
+- anch-crypto: `HMAC` with a key longer than the hash block (64 bytes, 128 with SHA-384 and SHA-512) used the
+  hexadecimal text of the key digest instead of its bytes (RFC 2104): its result was wrong. Tested with RFC 4231
+  (SHA-224 to SHA-512) and RFC 2202 (MD5, SHA-1) test vectors.
 - anch-sql: conversion errors of `ResultSet::get<T>(idx)` for integers named `int64_t` whatever the requested type.
 - anch-sql: MySQL prepared statements without parameter (and result sets without column) called `memset` on a null
   pointer (undefined behavior: crash of optimized Clang builds).
