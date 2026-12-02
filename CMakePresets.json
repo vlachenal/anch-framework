@@ -12,7 +12,7 @@
       "name": "debug",
       "displayName": "Debug",
       "binaryDir": "${sourceDir}/build/debug",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ANCH_CRYPTO_EXPERIMENTAL": "ON" }
     },
     {
       "name": "no-db",

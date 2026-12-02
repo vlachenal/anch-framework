@@ -45,7 +45,7 @@ option(ANCH_DATE "AnCH date support in anch-json (RFC 3339 date-time and full-da
 option(ANCH_JSON_UTILS "Build anch-json utilities (JSON formatter)" ON)
 option(ANCH_CPU_AES "Activate native AES support" OFF)
 option(ANCH_CPU_DETECTION "Activate CPU features detection" ON)
-option(ANCH_CRYPTO_EXPERIMENTAL "Build anch-crypto experimental backend (historical implementations, not audited)" ON)
+option(ANCH_CRYPTO_EXPERIMENTAL "Build anch-crypto experimental backend (historical implementations, not audited ; ON in debug presets)" OFF)
 option(ANCH_SQL_MYSQL "AnCH MySQL support" ON)
 option(ANCH_SQL_POSTGRESQL "AnCH PostgreSQL support" ON)
 option(ANCH_SQL_SQLITE3 "AnCH SQLite3 support" ON)

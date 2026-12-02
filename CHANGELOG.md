@@ -119,7 +119,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   satisfy the `DigestBackend`, `MacBackend`, `AeadBackend`, `KdfBackend` and `RandomBackend` concepts: an algorithm
   which a backend does not provide is refused at compile time.
 - anch-crypto: OpenSSL backend (`anch::crypto::OpenSSL`, default backend of the API), through the EVP API.
-- anch-crypto-experimental (target `anch::crypto-experimental`, option `ANCH_CRYPTO_EXPERIMENTAL`): experimental
+- anch-crypto-experimental (target `anch::crypto-experimental`, option `ANCH_CRYPTO_EXPERIMENTAL`, OFF by default and
+  ON in the `debug` preset and the presets which inherit it): experimental
   backend (`anch::crypto::Experimental`, never the default backend, not audited) on the historical implementations:
   MD5, SHA-1 and SHA-2 digests, HMAC and HKDF, AES-GCM (GHASH without table nor branch on data), random bytes of the
   operating system.

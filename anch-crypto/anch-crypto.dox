@@ -73,7 +73,7 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  *
  * \subsection crypto_api_experimental_sec Experimental backend
  *
- * \ref anch::crypto::Experimental (library \c anch::crypto-experimental , option \c ANCH_CRYPTO_EXPERIMENTAL )
+ * \ref anch::crypto::Experimental (library \c anch::crypto-experimental , option \c ANCH_CRYPTO_EXPERIMENTAL , OFF by default and ON in the \c debug preset)
  * puts the historical implementations behind the API: MD5, SHA-1 and SHA-2, HMAC and HKDF written on them, AES-GCM
  * with the historical AES and random bytes of the operating system. It is not audited and is never the default
  * backend: it is named explicitly, and compared with OpenSSL by tests.

@@ -18,7 +18,8 @@ Principes
 1. [fait] HMAC à clé longue (C15 de ANALYSE.md), vecteurs RFC 4231 / RFC 2202.
 2. [fait] API commune et backend OpenSSL (EVP, OpenSSL >= 3.0 obligatoire, dans anch::crypto) : Digest (MD5, SHA-1, SHA-2, SHA-3), Mac (HMAC), Aead (AES-GCM, ChaCha20-Poly1305), Kdf (HKDF),
    randomBytes, SecretKey.
-3. [fait] Backend expérimental (anch::crypto-experimental, option ANCH_CRYPTO_EXPERIMENTAL ON pour rester testé en CI,
+3. [fait] Backend expérimental (anch::crypto-experimental, option ANCH_CRYPTO_EXPERIMENTAL OFF par défaut (release),
+   ON dans le preset debug et ses héritiers et dans le job Ubuntu GCC 13 : testé en CI,
    jamais backend par défaut) : hash historiques (adaptateur ami de Hash), HMAC et HKDF génériques écrits dessus,
    AES-GCM avec l'AES historique (GHASH sans table), aléatoire du système (getentropy). Pas de SHA-3 ni de
    ChaCha20-Poly1305 (refusés à la compilation). Tests de l'API communs aux deux backends (test/testApi.cpp).
