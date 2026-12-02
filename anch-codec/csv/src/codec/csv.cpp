@@ -19,21 +19,11 @@
 */
 #include "codec/csv.hpp"
 
-#include "codec/format.hpp"
-
 #include "csv/csvError.hpp"
 
-using anch::codec::Csv;
 using anch::codec::FormatPolicy;
 
 template struct anch::codec::FormatCodec<anch::csv::CsvFormat>;
-
-namespace {
-
-  // Registered when the library is loaded: a program which uses Csv links this file (options)
-  [[maybe_unused]] const bool REGISTERED = anch::codec::registerFormat(anch::codec::Format{"csv", {std::string(Csv::mediaType())}});
-
-}
 
 void
 FormatPolicy<anch::csv::CsvFormat>::configure(anch::csv::Options& options, anch::codec::Side side) {

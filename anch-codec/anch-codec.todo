@@ -42,8 +42,8 @@ Proposition
 1. Modules : un noyau et des plugins (décision du 2026-11-21)
 anch-codec est un noyau sans dépendance de format ; chaque format est un plugin, anch-json au même titre que les
 autres (aucun format privilégié dans le noyau).
-- anch-codec (anch::codec) : concepts, MediaType, négociation, limites, Side, Text (texte brut, sans dépendance), et
-  l'enregistrement des formats (§1 bis). Dépend d'anch-utils seulement.
+- anch-codec (anch::codec) : concepts, MediaType, négociation, limites, Side, Text (texte brut, sans dépendance) et
+  les listes de codecs (Codecs<...>, §1 bis). Dépend d'anch-utils seulement.
 - Plugins, un par format, chacun avec son option de compilation :
   - anch-codec-json (ANCH_CODEC_JSON, ON) : Json, dépend d'anch-json ;
   - anch-codec-protobuf (ANCH_CODEC_PROTOBUF, ON) : Protobuf, ProtobufJson, dépend de libprotobuf ;
@@ -70,6 +70,10 @@ pilotes anch-sql ne peut pas fournir serialize<T> pour un T qu'il ne connaît pa
 - en plus, un registre à l'exécution (anch::codec::formats() : nom, types de contenu, version) rempli par chaque
   plugin au chargement de sa bibliothèque, pour l'introspection (journal de démarrage, OpenAPI, réponse 415 qui liste
   les types acceptés), sans sérialisation ;
+  Supprimé le 2026-12-02 (diagnostic des interfaces, point 7) : Codecs<...>::mediaTypes() donne déjà ces types à la
+  compilation, sans état global ; une réponse 415 ou une opération OpenAPI liste les codecs de son endpoint, pas tous
+  les plugins liés ; l'enregistrement dépendait de l'objet tiré par l'éditeur de liens ; registerFormat était homonyme
+  d'anch::val::registerFormat. Un registre de codecs (et non de noms) sera conçu avec les plugins chargés par dlopen ;
 - plus tard, avec la description commune des objets (anch-utils/mapping.todo), un codec pourra sérialiser un objet
   décrit sans connaître T à la compilation : des plugins chargés par dlopen deviennent alors possibles.
 - Les cibles CMake et le paquet installé (find_package(Anch COMPONENTS codec-json ...)) suivent les plugins
@@ -130,7 +134,7 @@ Implémentation (2026-11-21, étapes 1 à 4)
   compilation (anch::Described), anch::json::JsonFormat est contraint par anch::json::Mappable<T> (type de valeur primitif,
   énumération ou décrit) ; FormatSerializer<Json, Message> est faux, ExternalSchema et ses spécialisations sont
   supprimés.
-- Enregistrement : objet statique du .cpp de chaque plugin, avec mediaType() (et options() pour Json) définis dans
+- Enregistrement (supprimé le 2026-12-02, voir §1 bis) : objet statique du .cpp de chaque plugin, avec mediaType() (et options() pour Json) définis dans
   ce même fichier : une bibliothèque statique liée pour un codec est donc aussi enregistrée. Registre trié par nom,
   sans doublon (même format chargé par plusieurs bibliothèques partagées).
 - BodyStream (propre à HTTP) passe dans rest/bodyStream.hpp ; rest/codec.hpp l'inclut toujours.
@@ -147,7 +151,7 @@ Implémentation (2026-11-21, étapes 1 à 4)
 
 Étapes
 ------
-1. Module anch-codec (noyau : codec / mediaType / Text, enregistrement des formats) et plugin anch-codec-json, avec
+1. Module anch-codec (noyau : codec / mediaType / Text, enregistrement des formats, supprimé depuis) et plugin anch-codec-json, avec
    leurs tests ; anch-rest-common en dépend ;
    alias dépréciés dans anch-rest ; anch-rest et anch-oas passent aux nouveaux noms.
 2. anch-codec-protobuf et anch-codec-thrift (codecs seuls ; le RPC reste dans anch-rest-*).
@@ -174,7 +178,7 @@ qu'à JSON ; il prépare CSV (Csv sans code propre dans anch-codec, quand anch-c
   };
 - Les fonctions libres anch::json::serialize / deserialize restent ; Json les appelle (cas std::string compris, qui
   est aujourd'hui traité par le codec).
-- Concepts dans anch-codec (codec/format.hpp, avec le registre) : anch::codec::DataFormat<F> (Options, MEDIA_TYPE,
+- Concepts dans anch-codec (codec/format.hpp, avec le registre, supprimé le 2026-12-02) : anch::codec::DataFormat<F> (Options, MEDIA_TYPE,
   defaultOptions), anch::codec::FormatSerializer<F, T>, anch::codec::FormatDeserializer<F, T>. Noms : Format est
   déjà le descripteur du registre (anch::codec::Format) ; mapping.todo prévoyait anch::Serializer<F, T>, en conflit
   avec les concepts de codec Serializer<C, T>.
@@ -203,7 +207,8 @@ Questions étape 5 (tranchées le 2026-11-21 : propositions retenues)
 - A. Type de format anch::json::JsonFormat dans anch-json (json/format.hpp), sans dépendance à anch-codec.
   Renommé le 2026-11-24 (diagnostic des interfaces, point 4 : homonymes de anch::codec::Json / Csv) :
   anch::json::Json -> JsonFormat, anch::csv::Csv -> CsvFormat ; les codecs gardent leur nom.
-- B. Concepts DataFormat / FormatSerializer / FormatDeserializer ; le descripteur du registre garde le nom Format.
+- B. Concepts DataFormat / FormatSerializer / FormatDeserializer ; le descripteur du registre garde le nom Format
+  (registre supprimé le 2026-12-02).
 - C. Politique par côté et traduction des erreurs par le trait FormatPolicy<F>, spécialisé par le plugin.
 - D. Faite le 2026-11-21 avec Json et Csv (anch-csv étapes 1 à 3).
 
@@ -219,7 +224,8 @@ Implémentation de l'étape 5 (2026-11-21)
   décrits) ; Options::maxSize (taille totale lue). anch-codec-csv (ANCH_CODEC_CSV) : FormatPolicy<Csv> (SERVER :
   contraintes à la lecture, 2 Mio ; CLIENT : contraintes à l'écriture, colonnes inconnues ignorées ; TOO_LARGE ->
   ContentTooLarge), using Csv = FormatCodec<anch::csv::CsvFormat> ; Available : Json, Csv, Protobuf..., Text.
-- Les concepts sont dans codec/formatCodec.hpp (pas codec/format.hpp, qui garde le registre).
+- Les concepts sont dans codec/formatCodec.hpp (pas codec/format.hpp, qui gardait le registre,
+  supprimé le 2026-12-02).
 
 Questions (toutes tranchées le 2026-11-21)
 ------------------------------------------
@@ -234,4 +240,4 @@ Questions (toutes tranchées le 2026-11-21)
 6. Tranchée le 2026-11-21 : serializeBody / deserializeBody deviennent anch::codec::serialize / deserialize (anciens
    noms dépréciés dans anch-rest).
 7. Tranchée le 2026-11-21 : liste à la compilation (codec/formats.hpp généré, Codecs<...> disponibles) et registre à
-   l'exécution pour l'introspection ; plugins dlopen seulement après la description commune de mapping.todo.
+   l'exécution pour l'introspection (registre supprimé le 2026-12-02 : Codecs<...>::mediaTypes()) ; plugins dlopen seulement après la description commune de mapping.todo.

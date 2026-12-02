@@ -18,7 +18,6 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "codec/all.hpp"
-#include "codec/format.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -117,11 +116,10 @@ testSides() {
 }
 
 void
-testFormats() {
-  const std::vector<anch::codec::Format> formats = anch::codec::formats();
-  anch::ut::assertThat(std::any_of(formats.begin(), formats.end(), [](const anch::codec::Format& format) {
-	return format.name == "csv" && format.mediaTypes == std::vector<std::string>{"text/csv"};
-      }), "csv format has to be registered");
+testMediaTypes() {
+  const std::vector<anch::codec::MediaType> types = anch::codec::Available::mediaTypes();
+  anch::ut::assertThat(std::any_of(types.begin(), types.end(), [](const anch::codec::MediaType& type) { return type.essence() == "text/csv"; }),
+		       "Csv codec expected in Available");
 }
 
 void
@@ -131,6 +129,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .description("Test AnCH codec CSV plugin")
     .add("negotiation", testNegotiation)
     .add("sides", testSides)
-    .add("formats", testFormats)
+    .add("media-types", testMediaTypes)
     ;
 }

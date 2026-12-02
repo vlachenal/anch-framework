@@ -24,21 +24,8 @@
 
 #include <google/protobuf/util/json_util.h>
 
-#include "codec/format.hpp"
-
 using anch::codec::Protobuf;
 using anch::codec::ProtobufJson;
-
-namespace {
-
-  // Registered when the library is loaded: a program which uses Protobuf or ProtobufJson links this file
-  [[maybe_unused]] const bool REGISTERED = []() {
-    anch::codec::registerFormat(anch::codec::Format{"protobuf", {std::string(Protobuf::mediaType())}});
-    anch::codec::registerFormat(anch::codec::Format{"protobuf-json", {std::string(ProtobufJson::mediaType())}});
-    return true;
-  }();
-
-}
 
 std::string_view
 Protobuf::mediaType() noexcept {

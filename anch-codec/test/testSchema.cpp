@@ -18,9 +18,8 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 // Format plugins with an external schema (Protobuf, Thrift): codecs, selection in anch::codec::Available and
-// registered formats. Each plugin is tested when it is built (ANCH_CODEC_*_ENABLED from codec/all.hpp).
+// media types of Available. Each plugin is tested when it is built (ANCH_CODEC_*_ENABLED from codec/all.hpp).
 #include "codec/all.hpp"
-#include "codec/format.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -44,9 +43,9 @@ using anch::codec::Side;
 namespace {
 
   bool
-  registered(const std::string& name) {
-    const std::vector<anch::codec::Format> formats = anch::codec::formats();
-    return std::any_of(formats.begin(), formats.end(), [&name](const anch::codec::Format& format) { return format.name == name; });
+  available(std::string_view essence) {
+    const std::vector<MediaType> types = Available::mediaTypes();
+    return std::any_of(types.begin(), types.end(), [essence](const MediaType& type) { return type.essence() == essence; });
   }
 
 }
@@ -83,7 +82,7 @@ testProtobuf() {
   std::ostringstream first;
   type = Available::serialize(pet, first, {}, Side::SERVER);
   anch::ut::assertThat(type && type->essence() == "application/x-protobuf", "Protobuf codec expected without Accept");
-  anch::ut::assertThat(registered("protobuf") && registered("protobuf-json"), "protobuf formats have to be registered");
+  anch::ut::assertThat(available("application/x-protobuf"), "Protobuf codec expected in Available");
 }
 #endif
 
@@ -119,7 +118,7 @@ testThrift() {
     raised = true;
   }
   anch::ut::assertThat(raised, "Invalid Thrift structure has to raise std::invalid_argument");
-  anch::ut::assertThat(registered("thrift"), "thrift format has to be registered");
+  anch::ut::assertThat(available(anch::codec::thriftMediaType(anch::codec::ThriftProtocol::BINARY)), "Thrift codecs expected in Available");
 }
 #endif
 
