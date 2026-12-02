@@ -25,7 +25,11 @@
 #include "log/loggerFactory.hpp"
 #include "uuid.hpp"
 #ifdef ANCH_TEST_CRYPTO
-#include "crypto/hash/sha256.hpp"
+#include "crypto/digest.hpp"
+#endif
+#ifdef ANCH_TEST_CRYPTO_EXPERIMENTAL
+#include "crypto/experimental.hpp"
+#include "crypto/experimental/hash/sha256.hpp"
 #endif
 #ifdef ANCH_TEST_REST
 #include "codec/json.hpp"
@@ -86,10 +90,17 @@ main() {
   anch::log::LoggerFactory::getLogger("install-test").info("anch-log is working");
   check(true, "anch-log");
 #ifdef ANCH_TEST_CRYPTO
-  // anch-crypto
-  const anch::crypto::SHA256 sha(std::string("abc"));
-  const auto& digest = sha.digest();
-  check(digest[0] == 0xba && digest[31] == 0xad, "anch-crypto SHA-256");
+  // anch-crypto API (OpenSSL backend)
+  const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");
+  check(opensslDigest[0] == std::byte{0xba} && opensslDigest[31] == std::byte{0xad}, "anch-crypto OpenSSL SHA-256");
+#endif
+#ifdef ANCH_TEST_CRYPTO_EXPERIMENTAL
+  // anch-crypto-experimental
+  const auto experimentalDigest = anch::crypto::Digest<anch::crypto::Sha256, anch::crypto::Experimental>::of("abc");
+  check(experimentalDigest == opensslDigest, "anch-crypto experimental SHA-256");
+  // Historical implementations
+  const anch::crypto::experimental::SHA256 sha(std::string("abc"));
+  check(sha.digest()[0] == 0xba && sha.digest()[31] == 0xad, "anch-crypto historical SHA-256");
 #endif
 #ifdef ANCH_TEST_REST
   // anch-rest-server

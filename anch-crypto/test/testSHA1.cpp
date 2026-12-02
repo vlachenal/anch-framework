@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "crypto/hash/sha1.hpp"
+#include "crypto/experimental/hash/sha1.hpp"
 #include "crypto/b2t/base64.hpp"
 
 #include <iostream>
@@ -30,7 +30,7 @@
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
 
-using anch::crypto::SHA1;
+using anch::crypto::experimental::SHA1;
 
 
 void

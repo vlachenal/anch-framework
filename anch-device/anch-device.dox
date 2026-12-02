@@ -24,7 +24,7 @@ target_link_libraries(my-app PRIVATE anch::device)
  * - \ref anch::device::Network "Network" lists network interfaces (\c getifaddrs : IPv4, IPv6, MAC address,
  *   MTU, ...). Interfaces are loaded once ; \c reload refreshes them.
  * - \ref anch::device::CPU "CPU" detects CPU features at runtime (\c CPUID instruction on x86: AES-NI, MMX,
- *   SSE, ...). anch-crypto uses it to select AES-NI.
+ *   SSE, ...). The anch-crypto experimental backend uses it to select AES-NI.
  * - \c anch::device::registerMACAddressUUIDProvider registers MAC address based UUID providers in anch-uuid.
  *
  * \section device_example_sec Example

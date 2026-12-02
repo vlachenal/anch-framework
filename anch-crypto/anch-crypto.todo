@@ -1,0 +1,41 @@
+anch-crypto : API commune et backends
+=====================================
+
+Contexte (2026-12-02) : les implémentations historiques (hash, HMAC, AES, modes, base64) ne sont pas utilisables en
+production (non auditées, AES logiciel sensible aux attaques par cache, modes non authentifiés, clés std::string jamais
+effacées). L'API est séparée de l'implémentation : backend en paramètre de template (choix à la compilation, comme la
+suppression du registre des formats d'anch-codec), OpenSSL par défaut, le code historique comme backend expérimental.
+
+Principes
+- Opérations difficiles à mal utiliser plutôt que primitives : AEAD qui génère ses nonces et refuse les messages
+  modifiés, MAC vérifié en temps constant, clés non copiables effacées à la destruction.
+- Algorithmes = types (Sha256, Hmac<H>, Hkdf<H>, Aes256Gcm...) ; backend = type qui fournit Digest<A>, Mac<A>,
+  Aead<A>, Kdf<A>, random (concepts DigestBackend...) : un algorithme non fourni est refusé à la compilation.
+- Données en std::span<const std::byte> ; échec d'authentification = valeur (std::expected, bool), échec du backend =
+  CryptoError, mauvais argument = std::invalid_argument.
+
+Étapes
+1. [fait] HMAC à clé longue (C15 de ANALYSE.md), vecteurs RFC 4231 / RFC 2202.
+2. [fait] API commune et backend OpenSSL (EVP, OpenSSL >= 3.0 obligatoire, dans anch::crypto) : Digest (MD5, SHA-1, SHA-2, SHA-3), Mac (HMAC), Aead (AES-GCM, ChaCha20-Poly1305), Kdf (HKDF),
+   randomBytes, SecretKey.
+3. [fait] Backend expérimental (anch::crypto-experimental, option ANCH_CRYPTO_EXPERIMENTAL OFF par défaut (release),
+   ON dans le preset debug et ses héritiers et dans le job Ubuntu GCC 13 : testé en CI,
+   jamais backend par défaut) : hash historiques (adaptateur ami de Hash), HMAC et HKDF génériques écrits dessus,
+   AES-GCM avec l'AES historique (GHASH sans table), aléatoire du système (getentropy). Pas de SHA-3 ni de
+   ChaCha20-Poly1305 (refusés à la compilation). Tests de l'API communs aux deux backends (test/testApi.cpp).
+   Le code historique a été déplacé dans anch-crypto-experimental à l'étape 5.
+4. [fait] Tests différentiels : test/testDifferential.cpp (entrées pseudo-aléatoires à graine fixe : toutes les tailles
+   autour des blocs, découpages différents, clés HMAC de 0 à 2 blocs + 44 octets, HKDF jusqu'à 255 blocs, GCM :
+   ouverture croisée et messages modifiés refusés par les deux) et cible fuzz crypto-differential (corpus
+   fuzz/corpus/crypto-differential) ; les deux détectent une clé HMAC d'un bloc exactement hachée à tort.
+5. [fait] Ancienne API retirée d'anch::crypto (rupture directe en 0.x) : ECB, PCBC, ZeroPadding et la fonction HMAC
+   (clés std::string) supprimés ; hash, AES, CBC/CFB/OFB/CTR et paddings PKCS5/ISO 7816-4/ANSI X9.23 déplacés dans
+   anch-crypto-experimental (namespace anch::crypto::experimental, en-têtes crypto/experimental/..., décision du
+   2026-12-02 : gardés comme terrain d'étude), avec ANCH_CPU_AES / ANCH_CPU_DETECTION (anch-crypto ne dépend plus
+   d'anch-device). Fournisseurs UUID v3/v5 dans crypto/uuid.hpp, sur l'API (OpenSSL). Vecteurs RFC 4231 et RFC 2202
+   complets repris dans test/testApi.cpp (les deux backends). Exemples anch-uuid, test d'installation et benchmark
+   migrés.
+
+Questions ouvertes
+- base64 : reste dans anch-crypto pour l'instant (décision du 2026-12-02).
+- Plus tard : PBKDF2 / Argon2 (mots de passe), signatures (Ed25519), échange de clés (X25519).

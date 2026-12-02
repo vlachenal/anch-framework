@@ -14,6 +14,20 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-crypto needs OpenSSL >= 3.0 (default backend of the cryptography API): `ANCH_BUILD_CRYPTO` fails without it.
+- anch-crypto: the historical implementations move to anch-crypto-experimental (built with
+  `ANCH_CRYPTO_EXPERIMENTAL`), in the `anch::crypto::experimental` namespace and under `crypto/experimental/`
+  (`crypto/experimental/hash/sha256.hpp`, `anch::crypto::experimental::SHA256`, ...): hash functions, `AES`, the
+  `CBC`, `CFB`, `OFB` and `CTR` modes, the `PKCS5Padding`, `ISO7816_4Padding` and `ANSIX923` paddings. `anch::crypto`
+  keeps the cryptography API, base64 and the UUID providers. Use the API (`anch::crypto::Digest`, `Mac`, `Aead`) with
+  the OpenSSL backend instead.
+- anch-crypto: the `ECB` and `PCBC` modes, `ZeroPadding` and the `HMAC` function (`std::string` keys, wrong result with
+  keys longer than the hash block) are removed: use `anch::crypto::Mac<anch::crypto::Hmac<H>>` and
+  `anch::crypto::Aead`.
+- anch-crypto: `registerMD5UUIDProvider` and `registerSHA1UUIDProvider` are declared in `crypto/uuid.hpp` (instead of
+  `crypto/hash/md5.hpp` and `crypto/hash/sha1.hpp`) and compute digests with OpenSSL.
+- `ANCH_CPU_AES` and `ANCH_CPU_DETECTION` (AES-NI) only apply to anch-crypto-experimental: anch-crypto no longer
+  depends on anch-device.
 - anch-date: `anch::date::Date` (a point in time) is renamed `anch::date::DateTime` (`date/dateTime.hpp`);
   `anch::date::Date` (`date/date.hpp`) is a calendar day (0000-01-01 to 9999-12-31, always valid) which replaces
   `std::chrono::year_month_day`: RFC 3339 `full-date` (`rfc3339::parseDate`, `formatDate`), anch-json, anch-csv,
@@ -111,6 +125,18 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):
+  `Digest` (MD5, SHA-1, SHA-2, SHA-3), `Mac` (`Hmac`, constant time `verify`), `Aead` (AES-128-GCM, AES-256-GCM,
+  ChaCha20-Poly1305: `seal` generates the nonce, `open` returns `std::expected` and refuses modified messages), `Kdf`
+  (`Hkdf`), `randomBytes`, `SecretKey` (not copyable, erased when destroyed), `constantTimeEquals`, `toHex`. Backends
+  satisfy the `DigestBackend`, `MacBackend`, `AeadBackend`, `KdfBackend` and `RandomBackend` concepts: an algorithm
+  which a backend does not provide is refused at compile time.
+- anch-crypto: OpenSSL backend (`anch::crypto::OpenSSL`, default backend of the API), through the EVP API.
+- anch-crypto-experimental (target `anch::crypto-experimental`, option `ANCH_CRYPTO_EXPERIMENTAL`, OFF by default and
+  ON in the `debug` preset and the presets which inherit it): experimental
+  backend (`anch::crypto::Experimental`, never the default backend, not audited) on the historical implementations:
+  MD5, SHA-1 and SHA-2 digests, HMAC and HKDF, AES-GCM (GHASH without table nor branch on data), random bytes of the
+  operating system. It is compared with OpenSSL by differential tests and a fuzz target (`crypto-differential`).
 - `anch::date::OffsetTime` in formats (with `ANCH_DATE`): anch-json and anch-csv map it as RFC 3339 `full-time`,
   anch-val takes it as a scalar and registers the `time` format (`full-time`), anch-oas maps the `time` string format
   to it (`--no-date` maps it to `std::string`), anch-sql binds it as `full-time` (PostgreSQL `time with time zone`)

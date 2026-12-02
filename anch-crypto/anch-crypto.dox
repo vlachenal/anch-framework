@@ -4,68 +4,129 @@
  *
  * \section crypto_intro_seq Introduction
  *
- * AnCH cryptography library aims to provide facilities for cryptography.\n
- * \n
- * This library is divided in functional parts. For now parts are:
- * - hash: hash algorithms (MD5, SHA1, SHA2)
- * - b2t: binary to text algorithms (base64)
- * - encryption: cipher algorithms (AES)
- *
- * There is also some other features like HMAC which depends on hash.
+ * AnCH cryptography library provides:
+ * - a cryptography API (digests, message authentication codes, authenticated encryption, key derivation, random
+ *   bytes and secret keys) implemented by backends: \ref crypto_api_sec
+ * - name based UUID providers (versions 3 and 5) and base64: \ref crypto_uuid_sec
+ * - historical implementations, written for fun and not audited (hash functions, AES, block cipher modes and
+ *   paddings), in the experimental library: \ref crypto_concept_sec
  *
  * \section crypto_prereq_sec Prerequisites
  *
- * anch-utils (header only) and anch-uuid (MD5 and SHA1 UUID providers).\n
- * This library has been written for fun and is not audited: prefer a reviewed library (such as OpenSSL) for
- * security sensitive applications.
+ * anch-utils (header only), anch-uuid (MD5 and SHA1 UUID providers) and OpenSSL >= 3.0 (default backend of the
+ * API).\n
+ * Historical implementations have not been audited (a software AES leaks its key through cache timings, modes of
+ * operation do not authenticate data): they are only built with the experimental backend and are never used by
+ * \c anch::crypto .
  *
  * \section crypto_install_sec Installation
  *
- * CMake target \c anch::crypto, option \c ANCH_BUILD_CRYPTO:
+ * CMake target \c anch::crypto , option \c ANCH_BUILD_CRYPTO :
  * \code{.cmake}
 find_package(Anch REQUIRED)
 target_link_libraries(my-app PRIVATE anch::crypto)
 \endcode
  * See \ref install_sec "installation".
  *
- * \section crypto_concept_sec Conception
+ * \section crypto_api_sec Cryptography API
+ *
+ * The API gives operations which are hard to misuse rather than primitives: authenticated encryption generates its
+ * nonces and refuses modified messages, authentication codes are compared in constant time, keys are erased from
+ * memory. Algorithms are types ( \ref anch::crypto::Sha256 , \ref anch::crypto::Hmac ,
+ * \ref anch::crypto::Aes256Gcm , ...) and the backend is a template parameter ( \ref anch::crypto::OpenSSL by
+ * default, header \c crypto/openssl.hpp , included by the API headers):
+ * \snippet{trimleft} anch-crypto/examples/api.cpp includes
+ *
+ * \subsection crypto_api_digest_sec Digests
+ *
+ * \ref anch::crypto::Digest computes digests of hash functions: MD5 and SHA-1 (broken, for checksums and name based
+ * UUID), SHA-2 and SHA-3.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp digest
+ *
+ * \subsection crypto_api_mac_sec Message authentication codes
+ *
+ * \ref anch::crypto::Mac computes and checks message authentication codes ( \ref anch::crypto::Hmac ). The key is a
+ * \ref anch::crypto::SecretKey : it is not copyable and its bytes are erased when it is destroyed.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp mac
+ *
+ * \subsection crypto_api_aead_sec Authenticated encryption
+ *
+ * \ref anch::crypto::Aead encrypts and authenticates messages ( \ref anch::crypto::Aes128Gcm ,
+ * \ref anch::crypto::Aes256Gcm , \ref anch::crypto::ChaCha20Poly1305 ). \c seal generates a random nonce, which is
+ * included in the sealed message ; \c open returns the message or the reason why it is refused
+ * ( \ref anch::crypto::AeadError ). \c sealWithNonce and \c openWithNonce are for protocols which give the nonce: a
+ * nonce must never be used twice with the same key.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp aead
+ *
+ * \subsection crypto_api_kdf_sec Key derivation
+ *
+ * \ref anch::crypto::Kdf derives keys from a secret ( \ref anch::crypto::Hkdf ): never from a password.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp kdf
+ *
+ * \subsection crypto_api_backend_sec Backends
+ *
+ * A backend is a type which provides the implementations of the algorithms it supports: \c Digest<A> ,
+ * \c Mac<A> , \c Aead<A> , \c Kdf<A> and \c random (see the concepts \ref anch::crypto::DigestBackend ,
+ * \ref anch::crypto::MacBackend , \ref anch::crypto::AeadBackend , \ref anch::crypto::KdfBackend and
+ * \ref anch::crypto::RandomBackend ). An algorithm which a backend does not provide is refused at compile time.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp backend
+ *
+ * Backend failures throw \ref anch::crypto::CryptoError .
+ *
+ * \subsection crypto_api_experimental_sec Experimental backend
+ *
+ * \ref anch::crypto::Experimental (library \c anch::crypto-experimental , option \c ANCH_CRYPTO_EXPERIMENTAL , OFF by default and ON in the \c debug preset)
+ * puts the historical implementations behind the API: MD5, SHA-1 and SHA-2, HMAC and HKDF written on them, AES-GCM
+ * with the historical AES and random bytes of the operating system. It is not audited and is never the default
+ * backend: it is named explicitly, and compared with OpenSSL by tests.
+ * \snippet{trimleft} anch-crypto/examples/experimental.cpp experimental
+ *
+ * \section crypto_uuid_sec UUID providers and base64
+ *
+ * \ref anch::crypto::registerMD5UUIDProvider and \ref anch::crypto::registerSHA1UUIDProvider (header
+ * \c crypto/uuid.hpp ) register the name based UUID providers of \ref page_uuid "anch-uuid" (versions 3 and 5),
+ * computed with the default backend:
+ * \snippet{trimleft} anch-crypto/examples/base64.cpp uuid
+ *
+ * \ref anch::crypto::Base64 encodes and decodes base64 (RFC 4648):
+ * \snippet{trimleft} anch-crypto/examples/base64.cpp base64
+ *
+ * \section crypto_concept_sec Historical implementations
+ *
+ * The historical implementations are in the \ref anch::crypto::experimental namespace (headers
+ * \c crypto/experimental/... ) of the experimental library ( \c anch::crypto-experimental , option
+ * \c ANCH_CRYPTO_EXPERIMENTAL ). They are not audited: the experimental backend uses them behind the API, and they
+ * remain for study.
  *
  * \subsection hash_concept_sec Hashes
  *
- * Every hash implementation inherits the \ref anch::crypto::Hash class.\n
- * \ref anch::crypto::Hash "Hash" is a template class which is parameterized by its ouput and block size. These parameters are used to other algorithms based on hash like \ref anch::crypto::HMAC "HMAC".\n
- * \n
- * For now, implemented hashes are:
- * - \ref anch::crypto::MD5
- * - \ref anch::crypto::SHA1
- * - \ref anch::crypto::SHA2 : \ref anch::crypto::SHA224 and \ref anch::crypto::SHA256 which are type defintions of \c anch::crypto::SHA224_256 ; \ref anch::crypto::SHA384 and \ref anch::crypto::SHA512 which are type defintions of \c anch::crypto::SHA384_512
+ * Every hash implementation inherits the \ref anch::crypto::experimental::Hash class, a template class
+ * parameterized by its output and block sizes:
+ * - \ref anch::crypto::experimental::MD5
+ * - \ref anch::crypto::experimental::SHA1
+ * - \ref anch::crypto::experimental::SHA224 and \ref anch::crypto::experimental::SHA256 (type definitions of
+ *   \c anch::crypto::experimental::SHA224_256 ), \ref anch::crypto::experimental::SHA384 and
+ *   \ref anch::crypto::experimental::SHA512 (type definitions of \c anch::crypto::experimental::SHA384_512 )
  *
- * The \ref anch::crypto::SHA384 "SHA384" and \ref anch::crypto::SHA512 "SHA512" are optimized for 64-bits CPU. 32-bits CPU optimization isplanned for later.\n
- * \n
- * Every \ref anch::crypto::Hash "Hash" owns its context which is reset on each call.\n
- * Digest is computed on instanciation or by calling one of the \ref anch::crypto::Hash "Hash" digest methods. Data to hash can be:
+ * Digest is computed on instanciation or by calling one of the digest methods. Data to hash can be:
  * - std::basic_string
  * - uint8_t[] specifying its size
  * - std::basic_istream
  *
- * \ref anch::crypto::Hash "Hash" result will be retrieved by calling method digest (without parameter).
+ * The result is retrieved by calling method digest (without parameter).
  *
  * \subsection cipher_concept_sec Encryption
  *
- * Only \ref anch::crypto::AES is implemented for now. \n
- *
- * \ref anch::crypto::AES "AES" has only 2 methods:
- * - cipher which takes two uint8_t[16] as input and output parameters.
- * - decipher which takes two uint8_t[16] as input and output parameters.
- *
- * Secret key is expanded on instanciation and is reused for each block (on each call).\n
+ * \ref anch::crypto::experimental::AES has 2 methods, cipher and decipher, which take two uint8_t[16] as input and
+ * output parameters. The secret key is expanded on instanciation and is reused for each block. With
+ * \c ANCH_CPU_AES (or \c ANCH_CPU_DETECTION and a CPU which supports it), AES-NI instructions are used.\n
  * \n
- * Block cipher modes of operation (\c ECB , \c CBC , \c CFB , \c OFB , \c PCBC and \c CTR ) cipher and decipher
- * streams with a block cipher and a padding (\c PKCS5Padding , \c ISO7816_4Padding , \c ANSIX923 , \c ZeroPadding ).\n
+ * Block cipher modes of operation (\c CBC , \c CFB , \c OFB and \c CTR ) cipher and decipher streams with a block
+ * cipher and a padding (\c PKCS5Padding , \c ISO7816_4Padding , \c ANSIX923 ). They do not authenticate data.\n
  * \c CTR follows NIST SP 800-38A (as OpenSSL): its nonce is the initial counter block, incremented as a big endian
  * integer for each block. A nonce must never be used twice with the same key.
  *
- * \section crypto_example_sec Examples
+ * \subsection crypto_example_sec Example
  *
- * \snippet{trimleft} anch-crypto/examples/crypto.cpp example
+ * \snippet{trimleft} anch-crypto/examples/historical.cpp historical
  */

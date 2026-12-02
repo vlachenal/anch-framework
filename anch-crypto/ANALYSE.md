@@ -50,6 +50,11 @@ Correction : le compteur CTR est calculé octet par octet (voir C14) ; `addRound
 L'ancien code ne gardait que les 16 bits de poids faible de l'indice de bloc, écrits dans les 2 derniers octets du nonce dans l'ordre des octets du processeur : au-delà de 65 536 blocs (1 Mio avec AES), le flux de clé se répétait, ce qui révèle le XOR de deux portions du clair. L'indice des modes d'opération était aussi un `uint32_t` (répétition après 2^32 blocs, 64 Gio). Le format différait du CTR usuel (NIST SP 800-38A).
 Correction (changement incompatible, version 0.3) : `CTR::setCounter` ajoute l'indice au nonce, lu comme un entier gros-boutiste de la taille du bloc (modulo 2^128), comme la fonction d'incrémentation standard de NIST SP 800-38A et OpenSSL ; l'indice de bloc est un `uint64_t` dans `BlockCipherModeOfOperation` et tous les modes. Tests `nist-128` et `nist-256` (vecteurs F.5.1 et F.5.5 de SP 800-38A, compteur initial `f0…ff` qui propage la retenue sur plusieurs octets, séquentiel et 3 threads, bloc final partiel), `counter-wrap` (`ff…ff` + 1 donne `00…00`) et `no-key-stream-reuse` (blocs 0 et 65 536 différents) ; les 4 échouent avec l'ancien compteur.
 
+### C15. HMAC : clé plus longue que le bloc hachée en hexadécimal — vérifié (2026-12-02) — corrigé (2026-12-02)
+`inc/crypto/impl/hmac.hpp` : une clé plus longue que le bloc (64 octets, 128 en SHA-384/512) est remplacée par son condensat (RFC 2104). Le code écrivait `H(key)` dans un `std::ostringstream`, dont l'`operator<<` donne le condensat en hexadécimal : la clé effective était le texte hexadécimal (64 caractères en SHA-256, tronqués au bloc en SHA-512...) au lieu des octets. HMAC faux pour toutes ces clés ; les tests n'utilisaient que la clé `"key"`.
+Reproduction : cas 6 de la RFC 4231 (clé de 131 octets `0xaa`), HMAC-SHA256 : `bf9d36d9…6ce2` au lieu de `60e43159…7f54`.
+Correction : copie des octets du condensat dans le bloc de clé (`std::memcpy`) ; le tampon `new[]` / `delete[]` du premier hachage est remplacé par un `std::vector`. Tests `hmac-rfc4231-1` à `-7` (SHA-224 à SHA-512) et `hmac-rfc2202-md5` / `-sha1` (cas 1 à 7 des RFC) ; les cas 6 et 7 échouent sans la correction.
+
 ## Points positifs
 - 117 tests passent, plus un benchmark comparatif avec OpenSSL (`benchAnchOpenssl.cpp`), utile pour la future migration.
 
@@ -76,4 +81,5 @@ Tests ajoutés : `base64-dec-binary` (octets nuls, 256 valeurs), `base64-nopaddi
 Reste : `base64-enc-makefile` lit `Makefile`, absent avec d'autres générateurs que Make (n'encode alors rien, sans échec).
 
 ## À approfondir
-- [ ] Définir l'API du wrapper OpenSSL (EVP) en gardant les interfaces actuelles (`Hash`, `BlockCipher`, `HMAC`).
+- [x] Définir l'API du wrapper OpenSSL (EVP) : API commune avec backends (2026-12-02), sans garder les interfaces
+  historiques (`Hash`, `BlockCipher`, `HMAC`), qui deviennent un backend expérimental (voir `anch-crypto.todo`).

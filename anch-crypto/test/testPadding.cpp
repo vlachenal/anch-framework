@@ -17,10 +17,9 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "crypto/padding/ansiX923.hpp"
-#include "crypto/padding/pkcs5Padding.hpp"
-#include "crypto/padding/iso7816_4Padding.hpp"
-#include "crypto/padding/zeroPadding.hpp"
+#include "crypto/experimental/padding/ansiX923.hpp"
+#include "crypto/experimental/padding/pkcs5Padding.hpp"
+#include "crypto/experimental/padding/iso7816_4Padding.hpp"
 
 #include <iostream>
 #include <iomanip>
@@ -30,10 +29,9 @@
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
 
-using anch::crypto::ANSIX923;
-using anch::crypto::PKCS5Padding;
-using anch::crypto::ISO7816_4Padding;
-using anch::crypto::ZeroPadding;
+using anch::crypto::experimental::ANSIX923;
+using anch::crypto::experimental::PKCS5Padding;
+using anch::crypto::experimental::ISO7816_4Padding;
 
 
 const std::array<uint8_t,16> INIT_DATA = {{
@@ -99,22 +97,6 @@ testISO7816_4() {
   anch::ut::assertTrue(len == 10);
 }
 
-void
-testZero() {
-  std::cout << "Zero padding" << std::endl;
-  ZeroPadding::pad(data.data(),10,16);
-  std::cout << "Result: " << std::hex;
-  for(std::size_t i = 0 ; i < 16 ; i++) {
-    std::cout << "0x" << std::hex << std::setw(2) << std::setfill('0') << static_cast<uint16_t>(data[i]) << ',';
-  }
-  std::cout << std::endl;
-  for(std::size_t i = 0 ; i < 10 ; i++) {
-    anch::ut::assertTrue(data[i] == INIT_DATA[i]);
-  }
-  std::size_t len = ZeroPadding::length(data.data(),16);
-  std::cout << "Data length: " << std::dec << len << std::endl;
-  anch::ut::assertTrue(len == 10);
-}
 
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
@@ -125,6 +107,5 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("ANSIX923", testANSIX923)
     .add("PKCS7", testPKCS7)
     .add("ISO7816_4", testISO7816_4)
-    .add("zero", testZero)
     ;
 }

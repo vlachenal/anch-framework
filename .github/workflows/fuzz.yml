@@ -26,7 +26,7 @@ jobs:
       FUZZ_TIME: ${{ github.event_name == 'schedule' && '600' || '60' }}
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake pkgconf ccache clang llvm compiler-rt curl
+        run: pacman -Syu --noconfirm --needed git cmake pkgconf ccache clang llvm compiler-rt curl openssl
 
       - uses: actions/checkout@v7
 

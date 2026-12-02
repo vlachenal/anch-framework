@@ -18,15 +18,14 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "uuid.hpp"
-#include "crypto/hash/md5.hpp"
-#include "crypto/hash/sha1.hpp"
+#include "crypto/uuid.hpp"
 #include "device/uuidProvider.hpp"
 
 int
 main() {
   //! [crypto providers]
-  anch::crypto::registerMD5UUIDProvider(); // md5.hpp
-  anch::crypto::registerSHA1UUIDProvider(); // sha1.hpp
+  anch::crypto::registerMD5UUIDProvider(); // crypto/uuid.hpp
+  anch::crypto::registerSHA1UUIDProvider(); // crypto/uuid.hpp
   //! [crypto providers]
   //! [device provider]
   anch::device::registerMACAddressUUIDProvider(); // uuidProvider.hpp
