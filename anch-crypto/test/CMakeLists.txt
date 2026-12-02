@@ -183,6 +183,13 @@ if(ANCH_CRYPTO_EXPERIMENTAL_ENABLED)
   add_test(NAME experimental-random COMMAND anch-crypto-api-experimental-test -t random)
   add_test(NAME experimental-secret-key COMMAND anch-crypto-api-experimental-test -t secret-key)
   add_test(NAME experimental-bytes COMMAND anch-crypto-api-experimental-test -t bytes)
+  # Differential tests: experimental backend compared with OpenSSL
+  anch_add_executable(anch-crypto-differential-test SOURCES testDifferential.cpp
+    LIBS anch::crypto-experimental anch::ut)
+  add_test(NAME differential-digests COMMAND anch-crypto-differential-test -t digests)
+  add_test(NAME differential-hmac COMMAND anch-crypto-differential-test -t hmac)
+  add_test(NAME differential-hkdf COMMAND anch-crypto-differential-test -t hkdf)
+  add_test(NAME differential-aead COMMAND anch-crypto-differential-test -t aead)
 endif()
 # API with each backend -
 
