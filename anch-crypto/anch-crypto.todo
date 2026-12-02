@@ -23,13 +23,18 @@ Principes
    jamais backend par défaut) : hash historiques (adaptateur ami de Hash), HMAC et HKDF génériques écrits dessus,
    AES-GCM avec l'AES historique (GHASH sans table), aléatoire du système (getentropy). Pas de SHA-3 ni de
    ChaCha20-Poly1305 (refusés à la compilation). Tests de l'API communs aux deux backends (test/testApi.cpp).
-   Le code historique reste dans anch::crypto jusqu'à l'étape 5, qui le déplacera dans anch-crypto-experimental.
+   Le code historique a été déplacé dans anch-crypto-experimental à l'étape 5.
 4. [fait] Tests différentiels : test/testDifferential.cpp (entrées pseudo-aléatoires à graine fixe : toutes les tailles
    autour des blocs, découpages différents, clés HMAC de 0 à 2 blocs + 44 octets, HKDF jusqu'à 255 blocs, GCM :
    ouverture croisée et messages modifiés refusés par les deux) et cible fuzz crypto-differential (corpus
    fuzz/corpus/crypto-differential) ; les deux détectent une clé HMAC d'un bloc exactement hachée à tort.
-5. Suppression de l'ancienne API (ECB, PCBC, ZeroPadding, clés std::string, HMAC en fonction) : rupture directe en 0.x.
-   Migrer les utilisateurs (exemples anch-uuid, test d'installation, benchmark).
+5. [fait] Ancienne API retirée d'anch::crypto (rupture directe en 0.x) : ECB, PCBC, ZeroPadding et la fonction HMAC
+   (clés std::string) supprimés ; hash, AES, CBC/CFB/OFB/CTR et paddings PKCS5/ISO 7816-4/ANSI X9.23 déplacés dans
+   anch-crypto-experimental (namespace anch::crypto::experimental, en-têtes crypto/experimental/..., décision du
+   2026-12-02 : gardés comme terrain d'étude), avec ANCH_CPU_AES / ANCH_CPU_DETECTION (anch-crypto ne dépend plus
+   d'anch-device). Fournisseurs UUID v3/v5 dans crypto/uuid.hpp, sur l'API (OpenSSL). Vecteurs RFC 4231 et RFC 2202
+   complets repris dans test/testApi.cpp (les deux backends). Exemples anch-uuid, test d'installation et benchmark
+   migrés.
 
 Questions ouvertes
 - base64 : reste dans anch-crypto pour l'instant (décision du 2026-12-02).

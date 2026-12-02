@@ -242,6 +242,137 @@ testHmacVectors() {
 	   "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad");
 }
 
+/*!
+ * Bytes 0x01 to 0x19 (key of test case 4 of RFC 4231 and RFC 2202)
+ *
+ * \return the key
+ */
+std::vector<std::byte>
+incrementingKey() {
+  std::vector<std::byte> key;
+  for(unsigned int b = 0x01 ; b <= 0x19 ; ++b) {
+    key.push_back(static_cast<std::byte>(b));
+  }
+  return key;
+}
+
+/*!
+ * Check the HMAC of a test vector
+ *
+ * \tparam H the hash function
+ *
+ * \param what the test case
+ * \param key the key
+ * \param data the data
+ * \param expected the expected HMAC in hexadecimal
+ */
+template<typename H>
+void
+checkHmac(std::string_view what, std::span<const std::byte> key, std::string_view data, std::string_view expected) {
+  checkHex(what, Mac<Hmac<H>, Backend>::of(SecretKey(key), data), expected);
+}
+
+void
+testHmacRfc4231() {
+  // Test cases 1 to 7 (test case 5: complete values, the RFC gives the first 128 bits)
+  const std::vector<std::byte> case1(20, std::byte{0x0b});
+  const std::vector<std::byte> case3(20, std::byte{0xaa});
+  const std::vector<std::byte> case5(20, std::byte{0x0c});
+  const std::vector<std::byte> case6(131, std::byte{0xaa});
+  const std::span<const std::byte> jefe = asBytes("Jefe");
+  const std::vector<std::byte> incrementing = incrementingKey();
+  const std::string dd(50, '\xdd');
+  const std::string cd(50, '\xcd');
+  const std::string large = "This is a test using a larger than block-size key and a larger than block-size data."
+    " The key needs to be hashed before being used by the HMAC algorithm.";
+  struct Case {
+    std::span<const std::byte> key;
+    std::string_view data;
+    std::array<std::string_view, 4> expected; // SHA-224, SHA-256, SHA-384, SHA-512
+  };
+  const std::array<Case, 7> cases = {{
+      {case1, "Hi There", {
+	  "896fb1128abbdf196832107cd49df33f47b4b1169912ba4f53684b22",
+	  "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+	  "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6",
+	  "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"}},
+      {jefe, "what do ya want for nothing?", {
+	  "a30e01098bc6dbbf45690f3a7e9e6d0f8bbea2a39e6148008fd05e44",
+	  "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+	  "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649",
+	  "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737"}},
+      {case3, dd, {
+	  "7fb3cb3588c6c1f6ffa9694d7d6ad2649365b0c1f65d69d1ec8333ea",
+	  "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe",
+	  "88062608d3e6ad8a0aa2ace014c8a86f0aa635d947ac9febe83ef4e55966144b2a5ab39dc13814b94e3ab6e101a34f27",
+	  "fa73b0089d56a284efb0f0756c890be9b1b5dbdd8ee81a3655f83e33b2279d39bf3e848279a722c806b485a47e67c807b946a337bee8942674278859e13292fb"}},
+      {incrementing, cd, {
+	  "6c11506874013cac6a2abc1bb382627cec6a90d86efc012de7afec5a",
+	  "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b",
+	  "3e8a69b7783c25851933ab6290af6ca77a9981480850009cc5577c6e1f573b4e6801dd23c4a7d679ccf8a386c674cffb",
+	  "b0ba465637458c6990e5a8c5f61d4af7e576d97ff94b872de76f8050361ee3dba91ca5c11aa25eb4d679275cc5788063a5f19741120c4f2de2adebeb10a298dd"}},
+      {case5, "Test With Truncation", {
+	  "0e2aea68a90c8d37c988bcdb9fca6fa8099cd857c7ec4a1815cac54c",
+	  "a3b6167473100ee06e0c796c2955552bfa6f7c0a6a8aef8b93f860aab0cd20c5",
+	  "3abf34c3503b2a23a46efc619baef897f4c8e42c934ce55ccbae9740fcbc1af4ca62269e2a37cd88ba926341efe4aeea",
+	  "415fad6271580a531d4179bc891d87a650188707922a4fbb36663a1eb16da008711c5b50ddd0fc235084eb9d3364a1454fb2ef67cd1d29fe6773068ea266e96b"}},
+      {case6, "Test Using Larger Than Block-Size Key - Hash Key First", {
+	  "95e9a0db962095adaebe9b2d6f0dbce2d499f112f2d2b7273fa6870e",
+	  "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+	  "4ece084485813e9088d2c63a041bc5b44f9ef1012a2b588f3cd11f05033ac4c60c2ef6ab4030fe8296248df163f44952",
+	  "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598"}},
+      {case6, large, {
+	  "3a854166ac5d9f023f54d517d0b39dbd946770db9c2b95c9f6f565d1",
+	  "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2",
+	  "6617178e941f020d351e2f254e8fd32c602420feb0b8fb9adccebb82461e99c5a678cc31e799176d3860e6110c46523e",
+	  "e37b6a775dc87dbaa4dfa9f96e5e3ffddebd71f8867289865df5a32d20cdc944b6022cac3c4982b10d5eeb55c3e4de15134676fb6de0446065c97440fa8c6a58"}}
+    }};
+  for(std::size_t i = 0 ; i < cases.size() ; ++i) {
+    const Case& c = cases[i];
+    checkHmac<anch::crypto::Sha224>(std::format("HMAC-SHA224 case {}", i + 1), c.key, c.data, c.expected[0]);
+    checkHmac<anch::crypto::Sha256>(std::format("HMAC-SHA256 case {}", i + 1), c.key, c.data, c.expected[1]);
+    checkHmac<anch::crypto::Sha384>(std::format("HMAC-SHA384 case {}", i + 1), c.key, c.data, c.expected[2]);
+    checkHmac<anch::crypto::Sha512>(std::format("HMAC-SHA512 case {}", i + 1), c.key, c.data, c.expected[3]);
+  }
+}
+
+void
+testHmacRfc2202() {
+  // Test cases 1 to 7: keys of test cases 1, 3 and 5 have the digest size
+  const std::array<std::string_view, 7> md5 = {
+    "9294727a3638bb1c13f48ef8158bfc9d", "750c783e6ab0b503eaa86e310a5db738", "56be34521d144c88dbb8c733f0e8b3f6",
+    "697eaf0aca3a3aea3a75164746ffaa79", "56461ef2342edc00f9bab995690efd4c", "6b1ab7fe4bd7bf8f0b62e6ce61b9d0cd",
+    "6f630fad67cda0ee1fb1f562db3aa53e"
+  };
+  const std::array<std::string_view, 7> sha1 = {
+    "b617318655057264e28bc0b6fb378c8ef146be00", "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79",
+    "125d7342b9ac11cd91a39af48aa17b4f63f175d3", "4c9007f4026250c6bc8414f9bf50c86c2d7235da",
+    "4c1a03424b55e07fe7f27be1d58bb9324a9a5a04", "aa4ae5e15272d00e95705637ce8a3b55ed402112",
+    "e8e99d0f45237d786d6bbaa7965c7808bbff1a91"
+  };
+  const std::span<const std::byte> jefe = asBytes("Jefe");
+  const std::vector<std::byte> incrementing = incrementingKey();
+  const std::vector<std::byte> large(80, std::byte{0xaa});
+  const std::string dd(50, '\xdd');
+  const std::string cd(50, '\xcd');
+  auto check = [&]<typename H>(std::string_view name, std::size_t keySize, const std::array<std::string_view, 7>& expected) {
+    const std::vector<std::byte> case1(keySize, std::byte{0x0b});
+    const std::vector<std::byte> case3(keySize, std::byte{0xaa});
+    const std::vector<std::byte> case5(keySize, std::byte{0x0c});
+    checkHmac<H>(std::format("HMAC-{} case 1", name), case1, "Hi There", expected[0]);
+    checkHmac<H>(std::format("HMAC-{} case 2", name), jefe, "what do ya want for nothing?", expected[1]);
+    checkHmac<H>(std::format("HMAC-{} case 3", name), case3, dd, expected[2]);
+    checkHmac<H>(std::format("HMAC-{} case 4", name), incrementing, cd, expected[3]);
+    checkHmac<H>(std::format("HMAC-{} case 5", name), case5, "Test With Truncation", expected[4]);
+    checkHmac<H>(std::format("HMAC-{} case 6", name), large, "Test Using Larger Than Block-Size Key - Hash Key First",
+		 expected[5]);
+    checkHmac<H>(std::format("HMAC-{} case 7", name), large,
+		 "Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data", expected[6]);
+  };
+  check.operator()<anch::crypto::Md5>("MD5", 16, md5);
+  check.operator()<anch::crypto::Sha1>("SHA1", 20, sha1);
+}
+
 void
 testHmacReuse() {
   SecretKey key(asBytes("Jefe"));
@@ -486,6 +617,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("digest-vectors", testDigestVectors)
     .add("digest-update", testDigestUpdate)
     .add("hmac-vectors", testHmacVectors)
+    .add("hmac-rfc4231", testHmacRfc4231)
+    .add("hmac-rfc2202", testHmacRfc2202)
     .add("hmac-reuse", testHmacReuse)
     .add("hkdf-vectors", testHkdfVectors)
     .add("aead-vectors", testAeadVectors)

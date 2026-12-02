@@ -1,0 +1,11 @@
+/*!
+ * \namespace anch::crypto::experimental
+ *
+ * \brief Historical implementations (not audited) and experimental backend internals.
+ *
+ * It contains:
+ * - hash functions ( \ref MD5 , \ref SHA1 and \ref SHA2 )
+ * - block cipher ( \ref AES )
+ * - block cipher modes of operation ( \ref CBC , \ref OFB , \ref CFB , \ref CTR )
+ * - padding algorithms ( \ref PKCS5Padding , \ref ISO7816_4Padding , \ref ANSIX923 )
+ */

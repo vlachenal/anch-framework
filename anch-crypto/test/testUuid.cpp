@@ -21,8 +21,7 @@
 
 #include <iostream>
 
-#include "crypto/hash/md5.hpp"
-#include "crypto/hash/sha1.hpp"
+#include "crypto/uuid.hpp"
 
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"

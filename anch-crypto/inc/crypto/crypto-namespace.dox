@@ -3,11 +3,10 @@
  *
  * \brief Cryptography namespace.
  *
- * It contains classes for cryptography facilities:\n
- * - Hash functions (\ref MD5, \ref SHA1 and \ref SHA2)
- * - Cipher functions (\ref AES)
- * - Message authentication code functions (\ref HMAC)
- * - Binary to text functions (\ref Base64)
- * - Block cipher mode of operation (\ref ECB, \ref CBC, \ref PCBC, \ref OFB, \ref CFB, \ref CTR)
- * - Padding algorithms (\ref PKCS5Padding, \ref ZeroPadding, \ref ISO7816_4Padding, \ref ANSIX923)
+ * It contains:
+ * - the cryptography API: \ref Digest , \ref Mac , \ref Aead , \ref Kdf , \ref randomBytes and \ref SecretKey ,
+ *   with algorithms as types ( \ref Sha256 , \ref Hmac , \ref Hkdf , \ref Aes256Gcm , ...)
+ * - the backends: \ref OpenSSL (default) and \ref Experimental (experimental library)
+ * - name based UUID providers ( \ref registerMD5UUIDProvider , \ref registerSHA1UUIDProvider )
+ * - binary to text functions ( \ref Base64 )
  */

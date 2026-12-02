@@ -37,7 +37,7 @@ namespace anch::crypto::experimental {
   }
 
   template<typename H>
-  anch::crypto::Hash<H::getOutputSize(), H::getBlockSize()>&
+  anch::crypto::experimental::Hash<H::getOutputSize(), H::getBlockSize()>&
   HashDigest<H>::hash() {
     return _hash;
   }

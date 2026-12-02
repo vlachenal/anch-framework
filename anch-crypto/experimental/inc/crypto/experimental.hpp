@@ -28,14 +28,14 @@
 
 #include "crypto/algorithms.hpp"
 #include "crypto/backend.hpp"
-#include "crypto/cipher/aes128.hpp"
-#include "crypto/cipher/aes256.hpp"
-#include "crypto/hash/md5.hpp"
-#include "crypto/hash/sha1.hpp"
-#include "crypto/hash/sha224.hpp"
-#include "crypto/hash/sha256.hpp"
-#include "crypto/hash/sha384.hpp"
-#include "crypto/hash/sha512.hpp"
+#include "crypto/experimental/cipher/aes128.hpp"
+#include "crypto/experimental/cipher/aes256.hpp"
+#include "crypto/experimental/hash/md5.hpp"
+#include "crypto/experimental/hash/sha1.hpp"
+#include "crypto/experimental/hash/sha224.hpp"
+#include "crypto/experimental/hash/sha256.hpp"
+#include "crypto/experimental/hash/sha384.hpp"
+#include "crypto/experimental/hash/sha512.hpp"
 
 
 namespace anch::crypto::experimental {
@@ -53,56 +53,56 @@ namespace anch::crypto::experimental {
   template<>
   struct Implementation<anch::crypto::Md5> {
     /*! Implementation */
-    using type = anch::crypto::MD5;
+    using type = anch::crypto::experimental::MD5;
   };
 
   /*! SHA-1 */
   template<>
   struct Implementation<anch::crypto::Sha1> {
     /*! Implementation */
-    using type = anch::crypto::SHA1;
+    using type = anch::crypto::experimental::SHA1;
   };
 
   /*! SHA-224 */
   template<>
   struct Implementation<anch::crypto::Sha224> {
     /*! Implementation */
-    using type = anch::crypto::SHA224;
+    using type = anch::crypto::experimental::SHA224;
   };
 
   /*! SHA-256 */
   template<>
   struct Implementation<anch::crypto::Sha256> {
     /*! Implementation */
-    using type = anch::crypto::SHA256;
+    using type = anch::crypto::experimental::SHA256;
   };
 
   /*! SHA-384 */
   template<>
   struct Implementation<anch::crypto::Sha384> {
     /*! Implementation */
-    using type = anch::crypto::SHA384;
+    using type = anch::crypto::experimental::SHA384;
   };
 
   /*! SHA-512 */
   template<>
   struct Implementation<anch::crypto::Sha512> {
     /*! Implementation */
-    using type = anch::crypto::SHA512;
+    using type = anch::crypto::experimental::SHA512;
   };
 
   /*! AES-128 (GCM) */
   template<>
   struct Implementation<anch::crypto::Aes128Gcm> {
     /*! Implementation */
-    using type = anch::crypto::AES128;
+    using type = anch::crypto::experimental::AES128;
   };
 
   /*! AES-256 (GCM) */
   template<>
   struct Implementation<anch::crypto::Aes256Gcm> {
     /*! Implementation */
-    using type = anch::crypto::AES256;
+    using type = anch::crypto::experimental::AES256;
   };
 
   /*!
@@ -116,9 +116,9 @@ namespace anch::crypto::experimental {
 
   // Digests +
   /*!
-   * \brief Incremental digest of an historical hash implementation (friend of \ref anch::crypto::Hash )
+   * \brief Incremental digest of an historical hash implementation (friend of \ref anch::crypto::experimental::Hash )
    *
-   * \tparam H the hash implementation ( \ref anch::crypto::SHA256 , ...)
+   * \tparam H the hash implementation ( \ref anch::crypto::experimental::SHA256 , ...)
    *
    * \author Vincent Lachenal
    *
@@ -163,7 +163,7 @@ namespace anch::crypto::experimental {
      *
      * \return the hash
      */
-    anch::crypto::Hash<H::getOutputSize(), H::getBlockSize()>& hash();
+    anch::crypto::experimental::Hash<H::getOutputSize(), H::getBlockSize()>& hash();
     // Methods -
 
   };

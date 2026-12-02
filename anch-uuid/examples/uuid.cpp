@@ -19,7 +19,7 @@
 */
 //! [example]
 #include "uuid.hpp"
-#include "crypto/hash/sha1.hpp"
+#include "crypto/uuid.hpp"
 
 #include <iostream>
 
