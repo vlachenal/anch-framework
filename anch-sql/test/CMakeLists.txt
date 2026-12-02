@@ -100,7 +100,7 @@ if(ANCH_SQL_POSTGRESQL)
   set_tests_properties(PostgreSQL-query-manual-handling PostgreSQL-query-row-result-handling PostgreSQL-query-result-set-handling
     PostgreSQL-insert PostgreSQL-update PostgreSQL-delete PostgreSQL-query-stmt-row-result-handling PostgreSQL-insert-stmt
     PostgreSQL-update-stmt PostgreSQL-transactions PostgreSQL-stmt-operators PostgreSQL-stmt-null PostgreSQL-sql-error
-    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points PostgreSQL-stmt-result-types PostgreSQL-stmt-rows PostgreSQL-stmt-offset-times SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
+    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-connection-parameters PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points PostgreSQL-stmt-result-types PostgreSQL-stmt-rows PostgreSQL-stmt-offset-times SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
     PROPERTIES RESOURCE_LOCK anch_pgsql)
 endif()
 
