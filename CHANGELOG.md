@@ -141,6 +141,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-msg-rabbitmq (target `anch::msg-rabbitmq`, option `ANCH_MSG_RABBITMQ`, skipped when librabbitmq-c is not found):
   RabbitMQ driver (AMQP 0-9-1): durable queues with priorities and dead letter queue, fanout exchanges for topics,
   durable, shared and temporary subscriptions, acknowledgements, delivery count, expiration, properties, transactions.
+- anch-msg: anch-events adapter (`msg/events.hpp`): `EventPublisher` sends the events of an `EventBus` or an
+  `Observable` to a queue or a topic, `EventSubscriber` gives the messages of a queue or a subscription to a bus or an
+  observable ; received events have the header `x-anch-msg-source` and are not sent again. anch-msg depends on
+  anch-events.
 - anch-msg-rabbitmq: `amqps` URLs (TLS 1.2 at least, handled by librabbitmq-c) with parameters `tls-ca`, `tls-cert`,
   `tls-key`, `tls-key-password` and `tls-verify`.
 - anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):

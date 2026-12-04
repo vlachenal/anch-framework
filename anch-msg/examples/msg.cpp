@@ -119,10 +119,47 @@ factoryExample() {
 }
 //! [factory]
 
+//! [events]
+#include "msg/events.hpp"
+
+#include "events/observer.hpp"
+
+#include <future>
+
+bool
+eventsExample() {
+  using namespace std::chrono_literals;
+  anch::msg::MemoryBroker broker;   // RabbitMQ to send events to other processes
+  std::shared_ptr<anch::msg::Connection> connection = broker.connect();
+  const anch::msg::Queue queue{"notifications"};
+
+  // Events of the application bus are sent to the queue
+  anch::msg::EventPublisher<std::string, anch::codec::Text> publisher(
+    connection, queue, anch::events::EventBus<std::string>::getInstance());
+
+  // Messages of the queue are given to the observers of an observable (in another process)
+  anch::events::Observable<std::string> received;
+  struct Printer: anch::events::Observer<std::string> {
+    std::promise<std::string> body;
+    void handle(const anch::events::Event<std::string>& event) noexcept override {
+      body.set_value(event.body + " (" + event.headers.at("user") + ")");
+    }
+  } printer;
+  received.addObserver(printer);
+  anch::msg::EventSubscriber<std::string, anch::codec::Text> subscriber(connection, queue, received);
+  subscriber.start();
+
+  anch::events::EventBus<std::string>::FireEvent(std::string("welcome"), {{"user", "alice"}});
+  std::future<std::string> body = printer.body.get_future();
+  return body.wait_for(5s) == std::future_status::ready && body.get() == "welcome (alice)";
+}
+//! [events]
+
 int
 main() {
   bool ok = memoryExample();
   ok = factoryExample() && ok;
+  ok = eventsExample() && ok;
   ok = acknowledgeExample() && ok;
   ok = listenerExample() && ok;
   return ok ? 0 : 1;

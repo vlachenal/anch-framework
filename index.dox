@@ -92,7 +92,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-sql: anch-conf, anch-date, anch-utils
  * - anch-codec: anch-utils ; plugins: anch-codec-json (anch-json), anch-codec-protobuf (Protobuf), anch-codec-thrift
  *   (Thrift, Boost headers)
- * - anch-msg: anch-codec, anch-conf, anch-uuid, anch-date, anch-log ; anch-msg-rabbitmq: anch-msg, librabbitmq-c
+ * - anch-msg: anch-codec, anch-conf, anch-events, anch-uuid, anch-date, anch-log ; anch-msg-rabbitmq: anch-msg, librabbitmq-c
  * - anch-rest: anch-codec-json, anch-uuid
  * - anch-oas: anch-json
  *
