@@ -1,7 +1,7 @@
 anch-msg : proposition de conception (2026-11-21)
 =================================================
 
-À valider avant toute implémentation. Les questions ouvertes sont en fin de fichier.
+Validée le 2026-12-04 (interface commune et décisions en fin de fichier).
 
 Demande (2026-11-21) : une bibliothèque de type JMS pour gérer les notifications asynchrones. Les corps des messages
 sont sérialisés par anch-codec (voir anch-codec/anch-codec.todo), extrait d'anch-rest.
@@ -27,7 +27,7 @@ Positionnement par rapport à anch-events
 Modèle
 ------
 - Message : en-têtes, propriétés, corps.
-  - en-têtes : identifiant (anch::UUID, v7 : ordonné dans le temps), horodatage (anch::date::Date), corrélation,
+  - en-têtes : identifiant (anch::UUID, v7 : ordonné dans le temps), horodatage (anch::date::DateTime : instant), corrélation,
     destination de réponse (replyTo), type de contenu (anch::codec::MediaType), priorité, expiration, nombre de
     livraisons (redelivered) ;
   - propriétés : clé / chaîne (comme les en-têtes d'anch-events et d'anch-rest) ;
@@ -106,18 +106,244 @@ Liens avec les autres modules
     fermeture des connexions) sur signal ou à la sortie ;
   - accès à la configuration chargée par l'application (sections anch::msg).
 
+Interface commune (validée le 2026-12-04)
+----------------------------------------
+Relecture du 2026-12-04 : anch-codec est en place (Serializer / Deserializer, Codecs<...>, MediaType, Side,
+FormatCodec : anch::codec::Json), anch::UUID::randomTime() donne des UUID v7, anch::date::DateTime est l'instant
+(anch::date::Date est devenu un jour). Cette section remplace les parties « Modèle » et « Fournisseurs » là où elles
+diffèrent.
+
+1. Principe : une seule hiérarchie, API publique non virtuelle, points d'extension protégés
+
+Comme anch::sql::Connection (executeQuery public, makePrepared / sendCommit protégés et virtuels purs) : les classes
+publiques (Connection, Session, Receiver) sont abstraites ; leurs méthodes publiques sont non virtuelles et font le
+travail commun (vérification des capacités, en-têtes par défaut, codecs, compteurs, journalisation), puis appellent
+des méthodes protégées virtuelles pures que chaque pilote implémente. L'utilisateur ne voit pas les pilotes ; un
+pilote n'implémente que le transport.
+
+Le plus petit dénominateur commun des six fournisseurs envisagés est la réception tirée (pull) avec délai :
+- librabbitmq : amqp_consume_message(timeout) ; librdkafka : rd_kafka_consumer_poll(timeout) ; hiredis :
+  XREADGROUP BLOCK ; STOMP (anch-network) : lecture de trame avec délai ; mémoire : file + condition_variable ;
+- libmosquitto est à rappels (mosquitto_loop) : le pilote met les messages reçus dans une file interne, lue par
+  receive(timeout).
+Les écouteurs asynchrones ne sont donc pas implémentés par les pilotes : ils sont construits une fois dans le noyau
+(Listener, point 6) sur receive(timeout).
+
+2. Message (valeur, sans état de livraison)
+
+  namespace anch::msg {
+    class ANCH_MSG_EXPORT Message {
+      // en-têtes
+      anch::UUID _id;                                   // UUID v7 généré à l'envoi s'il est nul
+      anch::date::DateTime _timestamp;                  // instant d'envoi
+      std::optional<std::string> _correlationId;
+      std::optional<anch::msg::Destination> _replyTo;
+      std::optional<std::string> _groupKey;             // clé d'ordre : clé Kafka, JMSXGroupID d'ActiveMQ
+      anch::codec::MediaType _contentType;
+      // propriétés et corps
+      std::map<std::string, std::string> _properties;
+      std::string _body;                                // octets
+    public:
+      template<typename C, typename T> requires anch::codec::Serializer<C, T>
+      static Message of(const T& value);              // corps sérialisé (Side::CLIENT), type de contenu du codec
+      template<typename C, typename T> requires anch::codec::Deserializer<C, T>
+      void body(T& value) const;                      // vérifie _contentType, lit avec Side::SERVER (borné)
+      template<typename T, typename... Cs>
+      bool body(T& value, anch::codec::Codecs<Cs...>) const;  // choisit le codec par _contentType
+      ...
+    };
+  }
+
+Priorité, expiration et délai ne sont pas des en-têtes du message mais des options d'envoi (SendOptions, point 4) :
+JMS les place sur le producteur, et plusieurs fournisseurs ne les ont pas (capacités).
+
+3. Destinations et sources
+
+  struct Queue { std::string name; };                 // point à point
+  struct Topic { std::string name; };                 // publication / abonnement
+  using Destination = std::variant<Queue, Topic>;     // où l'on envoie
+
+  struct Subscription {                               // un abonnement à un sujet
+    Topic topic;
+    std::string name;                                 // vide : abonnement temporaire (fin avec le receveur)
+    bool shared = false;                              // plusieurs receveurs se partagent les messages
+  };
+  using Source = std::variant<Queue, Subscription>;   // d'où l'on reçoit
+
+Correspondance par fournisseur :
+- RabbitMQ : Queue = file ; Topic = échange topic ; Subscription = file liée à l'échange (nommée et durable si
+  name, exclusive et temporaire sinon ; partagée = plusieurs consommateurs sur cette file) ;
+- Kafka : Queue = sujet Kafka lu par le groupe <queue> ; Subscription = sujet lu par le groupe <name> (temporaire :
+  groupe aléatoire sans validation de position) ; parallélisme borné par le nombre de partitions ;
+- Redis Streams : Queue = flux lu par le groupe <queue> ; Subscription = groupe <name> (temporaire : XREAD sans
+  groupe) ;
+- MQTT 5 : Topic = sujet ; Queue et Subscription partagée = abonnement partagé $share/<nom>/<sujet> ; durable =
+  session persistante (identifiant de client stable, expiration de session) ;
+- STOMP : /queue/<nom>, /topic/<nom> ; durable et partagé selon les en-têtes du broker (ActiveMQ, Artemis) ;
+- mémoire : files et sujets du processus.
+
+4. Connexion, session, envoi, réception
+
+  enum class Acknowledge { AUTO, CLIENT, DUPS_OK };
+
+  class ANCH_MSG_EXPORT Connection {                  // partagée entre threads
+  public:
+    const anch::msg::Capabilities& capabilities() const noexcept;
+    std::unique_ptr<anch::msg::Session> session(anch::msg::Acknowledge mode = Acknowledge::AUTO);
+    std::unique_ptr<anch::msg::Session> transactedSession();      // si capacité TRANSACTIONS (question 5)
+    bool valid() const noexcept;
+    void close();
+  protected:
+    virtual std::unique_ptr<anch::msg::Session> makeSession(anch::msg::Acknowledge mode, bool transacted) = 0;
+    virtual bool checkConnection() const noexcept = 0;
+    virtual void doClose() = 0;
+  };
+
+  struct SendOptions {
+    bool persistent = true;
+    std::optional<uint8_t> priority;                  // 0 à 9 : capacité PRIORITY
+    std::optional<std::chrono::milliseconds> timeToLive;  // capacité EXPIRATION
+    std::optional<std::chrono::milliseconds> delay;       // capacité DELAY
+  };
+
+  class ANCH_MSG_EXPORT Session {                     // confinée à un thread (canal AMQP, consommateur Kafka, ...)
+  public:
+    void send(const anch::msg::Destination& to, anch::msg::Message& message, const SendOptions& options = {});
+    template<typename C, typename T>
+    void send(const anch::msg::Destination& to, const T& value, const SendOptions& options = {});
+    std::unique_ptr<anch::msg::Receiver> receiver(const anch::msg::Source& from);
+    void commit();                                    // session transactionnelle seulement
+    void rollback();
+    void close();
+  protected:
+    virtual void doSend(const anch::msg::Destination& to, const anch::msg::Message& message,
+                        const SendOptions& options) = 0;
+    virtual std::unique_ptr<anch::msg::Receiver> makeReceiver(const anch::msg::Source& from) = 0;
+    virtual void doCommit() = 0;
+    virtual void doRollback() = 0;
+    virtual void doClose() = 0;
+  };
+
+  class ANCH_MSG_EXPORT Delivery {                    // un message reçu, pas encore acquitté
+  public:
+    const anch::msg::Message& message() const;
+    uint32_t deliveryCount() const;                   // 1 à la première livraison ; >= 2 si inconnu mais relivré
+    void acknowledge();                               // mode CLIENT ; AUTO : fait par Receiver / Listener
+    void reject(bool requeue);                        // nouvelle livraison ou rejet (dead letter si disponible)
+  };
+
+  class ANCH_MSG_EXPORT Receiver {
+  public:
+    std::optional<anch::msg::Delivery> receive(std::chrono::milliseconds timeout);
+    std::optional<anch::msg::Delivery> receiveNoWait();
+    void close();
+  protected:
+    virtual std::optional<anch::msg::Delivery> doReceive(std::chrono::milliseconds timeout) = 0;
+    virtual void doAcknowledge(const anch::msg::Delivery& delivery) = 0;
+    virtual void doReject(const anch::msg::Delivery& delivery, bool requeue) = 0;
+    virtual void doClose() = 0;
+  };
+
+Delivery porte un jeton opaque du pilote (étiquette AMQP, partition + position Kafka, identifiant d'entrée Redis,
+identifiant d'acquittement STOMP) et revient à son Receiver pour acquitter.
+
+Acquittement par fournisseur (le noyau garde l'API par message, le pilote s'adapte) :
+- RabbitMQ, STOMP 1.2 (client-individual), Redis (XACK), mémoire : par message ;
+- Kafka : position validée cumulativement par partition : le pilote valide la plus grande position dont tous les
+  messages précédents sont acquittés ; reject(requeue) revient à la position du message (seek) : les messages
+  suivants de la partition sont relivrés aussi ;
+- MQTT : libmosquitto acquitte QoS 1 / 2 à la réception, avant traitement : pas d'acquittement après traitement
+  (capacité ACKNOWLEDGE absente : livraison au plus une fois vis-à-vis du traitement).
+
+5. Capacités
+
+  enum class Capability: uint32_t {
+    QUEUES, TOPICS, DURABLE_SUBSCRIPTIONS, SHARED_SUBSCRIPTIONS,
+    ACKNOWLEDGE,      // acquittement après traitement, message par message
+    REQUEUE,          // reject(true) : nouvelle livraison immédiate
+    DEAD_LETTER,      // reject(false) après N livraisons : file d'erreurs du fournisseur
+    DELIVERY_COUNT,   // nombre exact de livraisons (sinon seulement « relivré »)
+    PRIORITY, EXPIRATION, DELAY, PROPERTIES, TRANSACTIONS
+  };
+  class Capabilities;                                 // ensemble de Capability (std::bitset), has(Capability)
+
+Une option ou une source non supportée lève MsgException (non fatale) à l'appel : jamais d'option ignorée.
+
+Tableau (à vérifier par fournisseur au moment de l'implémenter) :
+
+                         mémoire  RabbitMQ  Kafka     MQTT 5    Redis     STOMP
+  QUEUES                 oui      oui       oui (1)   oui (2)   oui       oui
+  TOPICS                 oui      oui       oui       oui       oui       oui
+  DURABLE_SUBSCRIPTIONS  non (3)  oui       oui       oui (4)   oui       broker
+  SHARED_SUBSCRIPTIONS   oui      oui       oui       oui (2)   oui       broker
+  ACKNOWLEDGE            oui      oui       oui (5)   non       oui       oui
+  REQUEUE                oui      oui       oui (5)   non       non (6)   oui (NACK)
+  DEAD_LETTER            oui      oui (DLX) non       non       non (7)   broker
+  DELIVERY_COUNT         oui      quorum    non       non       oui       broker
+  PRIORITY               oui      oui (8)   non       non       non       broker
+  EXPIRATION             oui      oui       non       oui       non       oui
+  DELAY                  oui      plugin    non       non       non       broker
+  PROPERTIES             oui      oui       oui       oui       oui       oui
+  TRANSACTIONS           non      oui       non (9)   non       non       oui
+  (1) groupe de consommateurs, parallélisme borné par les partitions ; (2) abonnements partagés $share ; (3) pas de
+  persistance hors du processus ; (4) session persistante ; (5) cumulatif par partition, voir point 4 ; (6) nouvelle
+  livraison après un délai d'inactivité (XAUTOCLAIM) ; (7) faisable par le pilote (déplacer après N livraisons) ;
+  (8) file déclarée avec x-max-priority ; (9) transactions Kafka (exactly-once) hors première version ;
+  « broker » : dépend du broker STOMP (en-têtes d'ActiveMQ / Artemis), déclaré par configuration.
+
+6. Écouteurs (noyau, sans code de pilote)
+
+  struct ListenerOptions {
+    uint32_t threads = 1;                             // une session et un receveur par thread
+    uint32_t maxDeliveries = 5;                       // puis reject(false)
+    std::chrono::milliseconds pollTimeout{500};       // réactivité de stop()
+  };
+
+  class ANCH_MSG_EXPORT Listener {
+  public:
+    Listener(anch::msg::Connection& connection, anch::msg::Source from,
+             std::function<void(const anch::msg::Message&)> handler, ListenerOptions options = {});
+    void start();
+    void stop();                                      // finit les messages en cours, ferme les sessions
+  };
+
+Chaque thread boucle sur receive(pollTimeout) ; handler sans exception : acquittement ; exception : reject(true)
+tant que deliveryCount < maxDeliveries, puis reject(false) ; corps invalide (std::invalid_argument,
+ContentTooLarge levés par body()) : reject(false) sans nouvelle livraison. Une connexion perdue (MsgException
+fatale) : session recréée avec délai croissant. start() / stop() sont les points d'accroche pour anch-app.
+
+7. Pilotes
+
+Comme anch-sql : dlopen("libanch-msg-<driver>.so") et extern "C" create_connection(const ConnectionConfiguration&)
+(et sa variante partagée) ; ConnectionFactory lit les sections anch::msg.<nom> d'anch-conf. Le fournisseur mémoire
+est dans anch-msg (pas de dlopen). Les backends en paramètre de modèle d'anch-crypto ne conviennent pas ici : le
+fournisseur est choisi par configuration à l'exécution.
+
 Étapes
 ------
-1. anch-codec (préalable, voir anch-codec.todo).
-2. Modèle et API (Message, Destination, Connection, Context, Producer, Consumer), fournisseur mémoire, tests
-   (files, sujets, acquittements, nouvelle livraison, arrêt).
-3. Chargement des pilotes et premier fournisseur réseau ; tests d'intégration avec le broker lancé en CI (comme
-   MariaDB et PostgreSQL : .github/scripts).
+1. anch-codec (préalable, voir anch-codec.todo) : fait (PR #8, #19).
+2. Modèle et API (Message, Destination, Source, Connection, Session, Receiver, Delivery, Capabilities, Listener),
+   fournisseur mémoire, tests (files, sujets, acquittements, nouvelle livraison, arrêt).
+3. Chargement des pilotes (ConnectionFactory, dlopen) et pilote RabbitMQ (librabbitmq-c) ; tests d'intégration avec
+   RabbitMQ lancé en CI (comme MariaDB et PostgreSQL : .github/scripts).
 4. Autres fournisseurs selon les besoins ; adaptateur anch-events.
 5. Documentation : page anch-msg.dox avec exemples (anch-msg/examples, exécutés avec le fournisseur mémoire).
 
-Questions ouvertes
-------------------
+Décisions (2026-12-04)
+----------------------
+Propositions retenues ; la section « Interface commune » fait foi.
+1. API générique à fournisseurs interchangeables, de type JMS.
+2. Fournisseur mémoire, puis RabbitMQ (librabbitmq-c) en premier fournisseur réseau.
+3. Style JMS 2.0 simplifié : Connection partagée, Session confinée à un thread (le Context proposé au départ), sans
+   classes Producer / Consumer (SendOptions, Receiver).
+4. Réception synchrone (Receiver) et écouteurs (Listener du noyau, threads fournis par le Listener).
+5. Acquittements dans la première version ; transactions locales comme capacité optionnelle (RabbitMQ, STOMP).
+6. Corps en octets, codec choisi à la lecture (Message::body, Codecs<...>).
+7. Pilotes chargés par dlopen comme anch-sql ; fournisseur mémoire dans anch-msg.
+8. anch-events : adaptateur EventBus vers un sujet, plus tard (étape 4).
+
+Questions initiales (2026-11-21)
+--------------------------------
 1. Périmètre : API générique à fournisseurs interchangeables, de type JMS (proposé), ou API d'abord fidèle à un broker
    précis (plus simple, moins portable) ?
 2. Fournisseurs de la première version : mémoire seule, puis lequel en premier (RabbitMQ proposé, le plus proche de
