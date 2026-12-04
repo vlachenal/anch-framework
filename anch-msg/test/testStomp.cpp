@@ -192,27 +192,29 @@ namespace {
   }
 
   /*!
-   * Find a message in the dead letter queue (shared by the tests of ActiveMQ)
+   * Find a message in the dead letter queue and acknowledge it. The dead letter queue of ActiveMQ is shared by the
+   * tests run in parallel: messages of other tests are not acknowledged (given back when the receiver is closed).
    *
-   * \param session the session
+   * \param connection the connection
    * \param body the message body
    *
    * \return \c true when found
    */
   bool
-  deadLetter(Session& session, std::string_view body) {
-    std::unique_ptr<Receiver> receiver = session.receiver(Queue{deadLetterQueue()});
-    bool found = false;
-    while(std::optional<Delivery> delivery = receiver->receive(found ? 200ms : 3s)) {
-      if(delivery->message().getBody() == body) {
-	found = true;
-      }
-      if(!delivery->isSettled()) {
+  deadLetter(Connection& connection, std::string_view body) {
+    std::unique_ptr<Session> session = connection.session(Acknowledge::CLIENT);
+    std::unique_ptr<Receiver> receiver = session->receiver(Queue{deadLetterQueue()});
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while(std::chrono::steady_clock::now() < deadline) {
+      std::optional<Delivery> delivery = receiver->receive(200ms);
+      if(delivery && delivery->message().getBody() == body) {
 	delivery->acknowledge();
+	receiver->close();
+	return true;
       }
     }
     receiver->close();
-    return found;
+    return false;
   }
 
 }
@@ -400,7 +402,7 @@ testAcknowledge() {
   delivery.reject(false);
   expectNone(*receiver);
   receiver->close();
-  anch::ut::assertThat(deadLetter(*session, body), "Rejected message should be in the dead letter queue");
+  anch::ut::assertThat(deadLetter(*connection, body), "Rejected message should be in the dead letter queue");
 }
 
 void
@@ -469,7 +471,7 @@ testListener() {
   std::unique_ptr<Session> session = connection->session();
   session->send<Text>(Queue{name("retried")}, std::string("retry"));
   session->send<Text>(Queue{name("failing")}, body);
-  const bool dead = deadLetter(*session, body);
+  const bool dead = deadLetter(*connection, body);
   const auto deadline = std::chrono::steady_clock::now() + 10s;
   while(!processed && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(10ms);
