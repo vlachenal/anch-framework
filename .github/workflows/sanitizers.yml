@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Install dependencies
         # thrift, boost (Thrift C++ headers), protobuf and grpc: anch-rest RPC libraries
-        run: pacman -Syu --noconfirm --needed git cmake pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 

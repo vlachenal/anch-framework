@@ -58,7 +58,7 @@ hashSHA1(const std::string& path) {
 
 void
 beforeAll() {
-  initHash = hashSHA1("Makefile");
+  initHash = hashSHA1("COPYING");
 }
 
 void
@@ -68,10 +68,10 @@ testISO7816_4sequential128() {
 
   std::cout << "Enter in CBC sequential with AES128 and ISO7816_4 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes128.ISO7816_4.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes128.ISO7816_4.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES128,ISO7816_4Padding> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    raboof");
@@ -82,9 +82,9 @@ testISO7816_4sequential128() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes128.ISO7816_4.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes128.ISO7816_4.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes128.ISO7816_4.decipher");
+  std::cout << "Decipher COPYING.cbc.aes128.ISO7816_4.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes128.ISO7816_4.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes128.ISO7816_4.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -94,7 +94,7 @@ testISO7816_4sequential128() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes128.ISO7816_4.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes128.ISO7816_4.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES128 and ISO7816_4 padding tests" << std::endl;
@@ -107,10 +107,10 @@ testISO7816_4parallel128() {
 
   std::cout << "Enter in CBC with parallel AES128 and ISO7816_4 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes128.ISO7816_4.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes128.ISO7816_4.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES128,ISO7816_4Padding> cbc(IV,3);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    raboof");
@@ -121,9 +121,9 @@ testISO7816_4parallel128() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes128.ISO7816_4.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes128.ISO7816_4.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes128.ISO7816_4.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes128.ISO7816_4.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes128.ISO7816_4.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes128.ISO7816_4.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -133,7 +133,7 @@ testISO7816_4parallel128() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes128.ISO7816_4.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes128.ISO7816_4.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES128 and ISO7816_4 padding tests" << std::endl;
@@ -145,10 +145,10 @@ void testPKCS7sequential128() {
 
   std::cout << "Enter in CBC sequential with AES128 and PKCS#7 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes128.pkcs5.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes128.pkcs5.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES128,PKCS5Padding> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    raboof");
@@ -159,9 +159,9 @@ void testPKCS7sequential128() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes128.pkcs5.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes128.pkcs5.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes128.pkcs5.decipher");
+  std::cout << "Decipher COPYING.cbc.aes128.pkcs5.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes128.pkcs5.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes128.pkcs5.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -171,7 +171,7 @@ void testPKCS7sequential128() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes128.pkcs5.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes128.pkcs5.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES128 and PKCS#7 padding tests" << std::endl;
@@ -183,10 +183,10 @@ void testPKCS7parallel128() {
 
   std::cout << "Enter in CBC with parallel AES128 and PKCS#7 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes128.pkcs5.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes128.pkcs5.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES128,PKCS5Padding> cbc(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    raboof");
@@ -197,9 +197,9 @@ void testPKCS7parallel128() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes128.pkcs5.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes128.pkcs5.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes128.pkcs5.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes128.pkcs5.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes128.pkcs5.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes128.pkcs5.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -209,7 +209,7 @@ void testPKCS7parallel128() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes128.pkcs5.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes128.pkcs5.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES128 and PKCS#7 padding tests" << std::endl;
@@ -223,10 +223,10 @@ void testANSIX923sequential128() {
 
   std::cout << "Enter in CBC sequential with AES128 and ANSIX923 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes128.ANSIX923.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes128.ANSIX923.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES128,ANSIX923> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    raboof");
@@ -237,9 +237,9 @@ void testANSIX923sequential128() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes128.ANSIX923.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes128.ANSIX923.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes128.ANSIX923.decipher");
+  std::cout << "Decipher COPYING.cbc.aes128.ANSIX923.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes128.ANSIX923.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes128.ANSIX923.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -249,7 +249,7 @@ void testANSIX923sequential128() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes128.ANSIX923.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes128.ANSIX923.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES128 and ANSIX923 padding tests" << std::endl;
@@ -261,10 +261,10 @@ void testANSIX923parallel128() {
 
   std::cout << "Enter in CBC with parallel AES128 and ANSIX923 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes128.ANSIX923.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes128.ANSIX923.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES128,ANSIX923> cbc(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    raboof");
@@ -275,9 +275,9 @@ void testANSIX923parallel128() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes128.ANSIX923.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes128.ANSIX923.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes128.ANSIX923.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes128.ANSIX923.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes128.ANSIX923.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes128.ANSIX923.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -287,7 +287,7 @@ void testANSIX923parallel128() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes128.ANSIX923.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes128.ANSIX923.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES128 and ANSIX923 padding tests" << std::endl;
@@ -299,10 +299,10 @@ void testISO7816_4sequential192() {
 
   std::cout << "Enter in CBC sequential with AES192 and ISO7816_4 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes192.ISO7816_4.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes192.ISO7816_4.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES192,ISO7816_4Padding> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -313,9 +313,9 @@ void testISO7816_4sequential192() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes192.ISO7816_4.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes192.ISO7816_4.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes192.ISO7816_4.decipher");
+  std::cout << "Decipher COPYING.cbc.aes192.ISO7816_4.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes192.ISO7816_4.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes192.ISO7816_4.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -325,7 +325,7 @@ void testISO7816_4sequential192() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes192.ISO7816_4.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes192.ISO7816_4.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES192 and ISO7816_4 padding tests" << std::endl;
@@ -337,10 +337,10 @@ void testISO7816_4parallel192() {
 
   std::cout << "Enter in CBC with parallel AES192 and ISO7816_4 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes192.ISO7816_4.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes192.ISO7816_4.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES192,ISO7816_4Padding> cbc(IV,3);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -351,9 +351,9 @@ void testISO7816_4parallel192() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes192.ISO7816_4.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes192.ISO7816_4.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes192.ISO7816_4.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes192.ISO7816_4.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes192.ISO7816_4.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes192.ISO7816_4.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -363,7 +363,7 @@ void testISO7816_4parallel192() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes192.ISO7816_4.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes192.ISO7816_4.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES192 and ISO7816_4 padding tests" << std::endl;
@@ -375,10 +375,10 @@ void testPKCS7sequential192() {
 
   std::cout << "Enter in CBC sequential with AES192 and PKCS#7 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes192.pkcs5.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes192.pkcs5.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES192,PKCS5Padding> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -389,9 +389,9 @@ void testPKCS7sequential192() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes192.pkcs5.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes192.pkcs5.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes192.pkcs5.decipher");
+  std::cout << "Decipher COPYING.cbc.aes192.pkcs5.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes192.pkcs5.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes192.pkcs5.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -401,7 +401,7 @@ void testPKCS7sequential192() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes192.pkcs5.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes192.pkcs5.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES192 and PKCS#7 padding tests" << std::endl;
@@ -413,10 +413,10 @@ void testPKCS7parallel192() {
 
   std::cout << "Enter in CBC with parallel AES192 and PKCS#7 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes192.pkcs5.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes192.pkcs5.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES192,PKCS5Padding> cbc(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -427,9 +427,9 @@ void testPKCS7parallel192() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes192.pkcs5.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes192.pkcs5.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes192.pkcs5.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes192.pkcs5.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes192.pkcs5.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes192.pkcs5.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -439,7 +439,7 @@ void testPKCS7parallel192() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes192.pkcs5.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes192.pkcs5.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES192 and PKCS#7 padding tests" << std::endl;
@@ -453,10 +453,10 @@ void testANSIX923sequential192() {
 
   std::cout << "Enter in CBC sequential with AES192 and ANSIX923 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes192.ANSIX923.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes192.ANSIX923.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES192,ANSIX923> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -467,9 +467,9 @@ void testANSIX923sequential192() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes192.ANSIX923.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes192.ANSIX923.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes192.ANSIX923.decipher");
+  std::cout << "Decipher COPYING.cbc.aes192.ANSIX923.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes192.ANSIX923.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes192.ANSIX923.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -479,7 +479,7 @@ void testANSIX923sequential192() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes192.ANSIX923.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes192.ANSIX923.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES192 and ANSIX923 padding tests" << std::endl;
@@ -491,10 +491,10 @@ void testANSIX923parallel192() {
 
   std::cout << "Enter in CBC with parallel AES192 and ANSIX923 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes192.ANSIX923.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes192.ANSIX923.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES192,ANSIX923> cbc(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -505,9 +505,9 @@ void testANSIX923parallel192() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes192.ANSIX923.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes192.ANSIX923.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes192.ANSIX923.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes192.ANSIX923.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes192.ANSIX923.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes192.ANSIX923.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -517,7 +517,7 @@ void testANSIX923parallel192() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes192.ANSIX923.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes192.ANSIX923.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES192 and ANSIX923 padding tests" << std::endl;
@@ -529,10 +529,10 @@ void testISO7816_4sequential256() {
 
   std::cout << "Enter in CBC sequential with AES256 and ISO7816_4 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes256.ISO7816_4.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes256.ISO7816_4.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES256,ISO7816_4Padding> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -543,9 +543,9 @@ void testISO7816_4sequential256() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes256.ISO7816_4.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes256.ISO7816_4.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes256.ISO7816_4.decipher");
+  std::cout << "Decipher COPYING.cbc.aes256.ISO7816_4.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes256.ISO7816_4.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes256.ISO7816_4.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -555,7 +555,7 @@ void testISO7816_4sequential256() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes256.ISO7816_4.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes256.ISO7816_4.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES256 and ISO7816_4 padding tests" << std::endl;
@@ -567,10 +567,10 @@ void testISO7816_4parallel256() {
 
   std::cout << "Enter in CBC with parallel AES256 and ISO7816_4 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes256.ISO7816_4.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes256.ISO7816_4.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES256,ISO7816_4Padding> cbc(IV,3);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -581,9 +581,9 @@ void testISO7816_4parallel256() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes256.ISO7816_4.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes256.ISO7816_4.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes256.ISO7816_4.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes256.ISO7816_4.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes256.ISO7816_4.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes256.ISO7816_4.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -593,7 +593,7 @@ void testISO7816_4parallel256() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes256.ISO7816_4.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes256.ISO7816_4.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES256 and ISO7816_4 padding tests" << std::endl;
@@ -605,10 +605,10 @@ void testPKCS7sequential256() {
 
   std::cout << "Enter in CBC sequential with AES256 and PKCS#7 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes256.pkcs5.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes256.pkcs5.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES256,PKCS5Padding> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -619,9 +619,9 @@ void testPKCS7sequential256() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes256.pkcs5.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes256.pkcs5.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes256.pkcs5.decipher");
+  std::cout << "Decipher COPYING.cbc.aes256.pkcs5.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes256.pkcs5.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes256.pkcs5.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -631,7 +631,7 @@ void testPKCS7sequential256() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes256.pkcs5.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes256.pkcs5.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES256 and PKCS#7 padding tests" << std::endl;
@@ -643,10 +643,10 @@ void testPKCS7parallel256() {
 
   std::cout << "Enter in CBC with parallel AES256 and PKCS#7 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes256.pkcs5.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes256.pkcs5.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES256,PKCS5Padding> cbc(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -657,9 +657,9 @@ void testPKCS7parallel256() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes256.pkcs5.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes256.pkcs5.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes256.pkcs5.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes256.pkcs5.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes256.pkcs5.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes256.pkcs5.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -669,7 +669,7 @@ void testPKCS7parallel256() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes256.pkcs5.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes256.pkcs5.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES256 and PKCS#7 padding tests" << std::endl;
@@ -683,10 +683,10 @@ void testANSIX923sequential256() {
 
   std::cout << "Enter in CBC sequential with AES256 and ANSIX923 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes256.ANSIX923.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes256.ANSIX923.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES256,ANSIX923> cbc(IV);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -697,9 +697,9 @@ void testANSIX923sequential256() {
   delete input;
   std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes256.ANSIX923.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes256.ANSIX923.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes256.ANSIX923.decipher");
+  std::cout << "Decipher COPYING.cbc.aes256.ANSIX923.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes256.ANSIX923.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes256.ANSIX923.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -709,7 +709,7 @@ void testANSIX923sequential256() {
   delete input;
   std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes256.ANSIX923.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes256.ANSIX923.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with sequential AES256 and ANSIX923 padding tests" << std::endl;
@@ -721,10 +721,10 @@ void testANSIX923parallel256() {
 
   std::cout << "Enter in CBC with parallel AES256 and ANSIX923 padding tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cbcOutCipher("Makefile.cbc.aes256.ANSIX923.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cbcOutCipher("COPYING.cbc.aes256.ANSIX923.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CBC<AES256,ANSIX923> cbc(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -735,9 +735,9 @@ void testANSIX923parallel256() {
   delete input;
   std::cout << "CBC parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cbc.aes256.ANSIX923.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cbc.aes256.ANSIX923.async.cipher", std::ifstream::binary);
-  std::ofstream cbcOutDecipher("Makefile.cbc.aes256.ANSIX923.async.decipher");
+  std::cout << "Decipher COPYING.cbc.aes256.ANSIX923.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cbc.aes256.ANSIX923.async.cipher", std::ifstream::binary);
+  std::ofstream cbcOutDecipher("COPYING.cbc.aes256.ANSIX923.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -747,7 +747,7 @@ void testANSIX923parallel256() {
   delete input;
   std::cout << "CBC parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cbc.aes256.ANSIX923.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cbc.aes256.ANSIX923.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CBC with parallel AES256 and ANSIX923 padding tests" << std::endl;

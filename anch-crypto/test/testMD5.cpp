@@ -320,11 +320,11 @@ testMillionA() {
 }
 
 void
-testMakefile() {
+testFile() {
   std::chrono::time_point<std::chrono::high_resolution_clock> start, end;
 
-  std::cout << "Hash file Makefile" << std::endl;
-  std::ifstream file("Makefile");
+  std::cout << "Hash file COPYING" << std::endl;
+  std::ifstream file("COPYING");
   start = std::chrono::high_resolution_clock::now();
   MD5 hash(file);
   file.close();
@@ -332,7 +332,7 @@ testMakefile() {
   end = std::chrono::high_resolution_clock::now();
   std::chrono::microseconds anchDuration = std::chrono::duration_cast<std::chrono::microseconds>(end.time_since_epoch()) - std::chrono::duration_cast<std::chrono::microseconds>(start.time_since_epoch());
 
-  std::ifstream fileBis("Makefile");
+  std::ifstream fileBis("COPYING");
   std::ostringstream msg;
   start = std::chrono::high_resolution_clock::now();
   char buffer[1024];
@@ -409,7 +409,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .description("Test AnCH MD5 library")
     .add("md5-str", testMD5string)
     .add("md5-1Ma", testMillionA)
-    .add("md5-makefile", testMakefile)
+    .add("md5-file", testFile)
     .add("md5-chunks", testChunks)
     ;
 }

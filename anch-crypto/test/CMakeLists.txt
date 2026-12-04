@@ -1,5 +1,8 @@
 set_property(DIRECTORY PROPERTY LABELS crypto)
 
+# Input of file tests (hash, base64, ciphers): a source file, independent of the CMake generator
+anch_copy_test_files(${anch-framework_SOURCE_DIR}/COPYING)
+
 # API (OpenSSL backend), UUID providers and base64 +
 set(test_libs anch::crypto anch::uuid anch::ut)
 anch_add_executable(anch-base64-test SOURCES testBase64.cpp LIBS ${test_libs})
@@ -18,7 +21,7 @@ add_test(NAME base64-dec-foo COMMAND anch-base64-test -t base64-dec-foo)
 add_test(NAME base64-dec-foob COMMAND anch-base64-test -t base64-dec-foob)
 add_test(NAME base64-dec-fooba COMMAND anch-base64-test -t base64-dec-fooba)
 add_test(NAME base64-dec-foobar COMMAND anch-base64-test -t base64-dec-foobar)
-add_test(NAME base64-enc-makefile COMMAND anch-base64-test -t base64-enc-makefile)
+add_test(NAME base64-enc-file COMMAND anch-base64-test -t base64-enc-file)
 add_test(NAME base64-dec-binary COMMAND anch-base64-test -t base64-dec-binary)
 add_test(NAME base64-nopadding COMMAND anch-base64-test -t base64-nopadding)
 add_test(NAME base64-dec-invalid COMMAND anch-base64-test -t base64-dec-invalid)
@@ -75,7 +78,7 @@ if(ANCH_CRYPTO_EXPERIMENTAL_ENABLED)
   anch_add_executable(anch-aes-cfb-test SOURCES testAesCfb.cpp LIBS ${experimental_test_libs})
   add_test(NAME md5-exorciste COMMAND anch-md5-test --test md5-str)
   add_test(NAME md5-1Ma COMMAND anch-md5-test --test md5-1Ma)
-  add_test(NAME md5-makefile COMMAND anch-md5-test --test md5-makefile)
+  add_test(NAME md5-file COMMAND anch-md5-test --test md5-file)
   add_test(NAME md5-chunks COMMAND anch-md5-test -t md5-chunks)
   add_test(NAME sha1-abc COMMAND anch-sha1-test --test sha1-abc)
   add_test(NAME sha1-plop COMMAND anch-sha1-test --test sha1-plop)

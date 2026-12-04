@@ -51,7 +51,7 @@ hashSHA1(const std::string& path) {
 
 void
 beforeAll() {
-  initHash = hashSHA1("Makefile");
+  initHash = hashSHA1("COPYING");
 }
 
 
@@ -62,10 +62,10 @@ testAesOfb128() {
 
   std::cout << "Enter in OFB sequential with AES128 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ofbOutCipher("Makefile.ofb.aes128.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ofbOutCipher("COPYING.ofb.aes128.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   OFB<AES128> ofb(IV);
   start = std::chrono::high_resolution_clock::now();
   ofb.cipher(*input, ofbOutCipher, "foobar    raboof");
@@ -76,9 +76,9 @@ testAesOfb128() {
   delete input;
   std::cout << "OFB sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ofb.aes128.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ofb.aes128.cipher", std::ifstream::binary);
-  std::ofstream ofbOutDecipher("Makefile.ofb.aes128.decipher");
+  std::cout << "Decipher COPYING.ofb.aes128.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ofb.aes128.cipher", std::ifstream::binary);
+  std::ofstream ofbOutDecipher("COPYING.ofb.aes128.decipher");
   start = std::chrono::high_resolution_clock::now();
   ofb.decipher(*input, ofbOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -88,7 +88,7 @@ testAesOfb128() {
   delete input;
   std::cout << "OFB sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ofb.aes128.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ofb.aes128.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit OFB with sequential AES128 tests" << std::endl;
@@ -101,10 +101,10 @@ testAesOfb192() {
 
   std::cout << "Enter in OFB sequential with AES192 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ofbOutCipher("Makefile.ofb.aes192.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ofbOutCipher("COPYING.ofb.aes192.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   OFB<AES192> ofb(IV);
   start = std::chrono::high_resolution_clock::now();
   ofb.cipher(*input, ofbOutCipher, "foobar    rabooffoobar    raboof");
@@ -115,9 +115,9 @@ testAesOfb192() {
   delete input;
   std::cout << "OFB sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ofb.aes192.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ofb.aes192.cipher", std::ifstream::binary);
-  std::ofstream ofbOutDecipher("Makefile.ofb.aes192.decipher");
+  std::cout << "Decipher COPYING.ofb.aes192.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ofb.aes192.cipher", std::ifstream::binary);
+  std::ofstream ofbOutDecipher("COPYING.ofb.aes192.decipher");
   start = std::chrono::high_resolution_clock::now();
   ofb.decipher(*input, ofbOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -127,7 +127,7 @@ testAesOfb192() {
   delete input;
   std::cout << "OFB sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ofb.aes192.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ofb.aes192.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit OFB with sequential AES192 tests" << std::endl;
@@ -140,10 +140,10 @@ testAesOfb256() {
 
   std::cout << "Enter in OFB sequential with AES256 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ofbOutCipher("Makefile.ofb.aes256.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ofbOutCipher("COPYING.ofb.aes256.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   OFB<AES256> ofb(IV);
   start = std::chrono::high_resolution_clock::now();
   ofb.cipher(*input, ofbOutCipher, "foobar    rabooffoobar    raboof");
@@ -154,9 +154,9 @@ testAesOfb256() {
   delete input;
   std::cout << "OFB sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ofb.aes256.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ofb.aes256.cipher", std::ifstream::binary);
-  std::ofstream ofbOutDecipher("Makefile.ofb.aes256.decipher");
+  std::cout << "Decipher COPYING.ofb.aes256.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ofb.aes256.cipher", std::ifstream::binary);
+  std::ofstream ofbOutDecipher("COPYING.ofb.aes256.decipher");
   start = std::chrono::high_resolution_clock::now();
   ofb.decipher(*input, ofbOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -166,7 +166,7 @@ testAesOfb256() {
   delete input;
   std::cout << "OFB sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ofb.aes256.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ofb.aes256.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit OFB with sequential AES256 tests" << std::endl;

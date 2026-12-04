@@ -11,12 +11,11 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-Builds are run by `make` (CMake "Unix Makefiles" generator): GCC compiles one source file per process, parallel builds come from `make` jobs. To use every processor:
+Presets use the Ninja generator (`ninja` package, `ninja-build` on Debian and Ubuntu): builds use every processor by default. Build directories configured with another generator (`build/<preset>`) have to be removed before. To limit parallelism:
 
 ```sh
-cmake --build --preset release -j "$(nproc)"          # make -j<n>
-cmake --build --preset release -- -j12 -l12           # make options after '--' (-l: load limit, not supported by CMake)
-export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"          # in a shell profile: every 'cmake --build' is parallel
+cmake --build --preset release -j 4                   # ninja -j4
+cmake --build --preset release -- -l12                # ninja options after '--' (-l: load limit, not supported by CMake)
 ```
 
 Test presets already run tests in parallel (`"jobs": 0`: parallelism without limit ; `ctest --preset release -j "$(nproc)"` limits it to the number of processors).
