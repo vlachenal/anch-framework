@@ -448,6 +448,127 @@ restent séparés : l'adaptateur est dans anch-msg (msg/events.hpp), anch-msg d�
 Écart de l'implémentation : un abonnement temporaire est créé par le thread du Listener, après start() : les
 événements envoyés avant sont perdus (documenté : abonnement durable quand les premiers événements comptent).
 
+Pilote STOMP (validé le 2026-12-04)
+-----------------------------------
+But : un pilote sans dépendance externe (STOMP 1.2 sur anch-network), pour les brokers qui parlent STOMP : RabbitMQ
+(greffon rabbitmq_stomp, testé en CI), ActiveMQ, Artemis.
+
+1. Bibliothèque anch-msg-stomp (anch-msg/stomp, cible anch::msg-stomp, libanch-msg-stomp.so, pilote STOMP chargé
+   par ConnectionFactory), option ANCH_MSG_STOMP (ON, dépend d'anch-network, toujours construite).
+2. Protocole :
+   - trames STOMP 1.2 : commande, en-têtes échappés (\\ \n \c \r), corps borné par content-length (toujours envoyé)
+     ou par NUL ; analyseur séparé du transport (testable et fuzzable : cible fuzz/stomp-frame) ;
+   - une connexion TCP par session (Session confinée à un thread, comme RabbitMQ) : CONNECT (accept-version:1.2,
+     host = vhost, login / passcode de l'URL), CONNECTED ; DISCONNECT avec reçu à la fermeture ;
+   - lecture avec délai (Socket::setReceiveTimeout) ; les MESSAGE des autres abonnements de la session sont mis en
+     tampon par identifiant d'abonnement (comme les consommateurs du pilote RabbitMQ) ;
+   - trame ERROR : erreur fatale (MsgException fatale, session inutilisable : le broker ferme la connexion) ;
+   - reçus (receipt) : SUBSCRIBE, UNSUBSCRIBE, DISCONNECT, et SEND quand receipts=true (défaut) : l'envoi attend la
+     confirmation du broker (RabbitMQ confirme les messages persistants après leur écriture) ;
+   - battements de cœur : heart-beat 0,0 par défaut, paramètre heartbeat (ms) ; envoyés seulement quand la session est
+     utilisée (pas de thread), comme librabbitmq-c.
+3. Paramètres : url stomp://user:password@host:61613/vhost (stomp+ssl refusé, voir 6), broker (rabbitmq par
+   défaut, generic), prefetch (10), receipts (true), heartbeat (0), persistent (true), dead-letter-queue
+   (anch.msg.dead-letter), queue-expires.
+4. Correspondances (broker=rabbitmq, en-têtes du greffon) :
+   - Queue -> /queue/<nom> avec x-max-priority=9, x-dead-letter-exchange="" et x-dead-letter-routing-key=<file
+     d'erreurs>, x-expires (mêmes files que le pilote AMQP : les deux pilotes peuvent partager un broker) ;
+   - Topic -> /exchange/<sujet> en fanout ? : /topic/<nom> utilise amq.topic (clé de routage), différent des échanges
+     fanout du pilote AMQP ; proposition : /topic/<nom> (natif STOMP), les deux pilotes ne partagent alors pas les
+     sujets (à documenter) ;
+   - abonnement temporaire -> SUBSCRIBE /topic/<nom> (file auto-delete) ; durable -> durable:true,
+     auto-delete:false, x-queue-name:<sujet>.<abonnement> ; unsubscribe -> UNSUBSCRIBE avec les mêmes en-têtes ;
+     partagé -> même x-queue-name pour plusieurs receveurs (à vérifier sur le broker) ; non partagé : la
+     documentation ne décrit pas de consommateur exclusif : à vérifier (sinon capacité SHARED seulement déclarée) ;
+   - acquittement : ack:client-individual, ACK / NACK (requeue:false -> file d'erreurs) ; reject(true) republie avec
+     x-anch-deliveries comme le pilote AMQP (le greffon ne donne au mieux que redelivered) ;
+   - priority, expiration (relative en ms ? à vérifier), persistent, content-type, correlation-id, reply-to,
+     propriétés en en-têtes ; identifiant : amqp-message-id (message-id est réservé au broker) ;
+   - transactions BEGIN / COMMIT / ABORT : non décrites par la documentation RabbitMQ : à vérifier, sinon capacité
+     TRANSACTIONS absente ;
+   - broker=generic : STOMP 1.2 seul (/queue/, /topic/, client-individual, NACK sans garantie de file d'erreurs,
+     transactions, propriétés) ; capacités réduites déclarées en conséquence.
+   Les points « à vérifier » sont tranchés par les tests sur le broker, et les capacités déclarées suivent.
+5. Tests : mêmes cas que RabbitMQ (fichier de tests commun paramétré par l'URL et le pilote si possible), label
+   stomp ; greffon activé en CI (rabbitmq-plugins enable --offline rabbitmq_stomp avant le démarrage) et en local
+   (sudo, par l'utilisateur) ; tests de l'analyseur de trames sans broker ; cible de fuzz.
+6. TLS : anch-network n'a pas de TLS ; stomp+ssl refusé dans cette étape. Une couche TLS du framework (anch-crypto
+   ou anch-network, sur OpenSSL) serait un sujet à part, utile aussi à anch-network et anch-rest.
+
+Décisions (2026-12-04) :
+- Q1 : brokers rabbitmq, activemq (ActiveMQ Classic), artemis et generic dans cette étape (paramètre broker) ;
+  conventions d'ActiveMQ et d'Artemis (abonnements durables : client-id + activemq.subscriptionName /
+  durable-subscription-name, destination-type d'Artemis, expiration absolue « expires », files d'erreurs du broker)
+  vérifiées par des essais sur les brokers avant d'écrire les correspondances ; capacités déclarées par broker ;
+- Q2 : sujets /topic/<nom> natifs (RabbitMQ : amq.topic, non partagés avec les échanges fanout du pilote AMQP,
+  documenté) ;
+- Q3 : reçus sur SEND par défaut (receipts=true) ;
+- Q4 : TLS hors de cette étape (stomp+ssl refusé) ; couche TLS du framework : sujet à part.
+- CI : ActiveMQ et Artemis en conteneurs de service GitHub (images apache/activemq-classic et
+  apache/activemq-artemis) dans tous les jobs Arch qui lancent RabbitMQ (build GCC et Clang, sanitizers, coverage) ;
+  greffon rabbitmq_stomp activé par start-databases.sh ;
+- tests ActiveMQ / Artemis enregistrés seulement quand ANCH_TEST_ACTIVEMQ_URL / ANCH_TEST_ARTEMIS_URL sont définies
+  à la configuration CMake (la CI les définit) ; tests STOMP RabbitMQ toujours enregistrés (comme les tests AMQP).
+
+Essais sur les brokers (2026-12-05, ActiveMQ Classic 6.2.0 et Artemis 2.44.0 en conteneurs, sonde STOMP) :
+- communs : amqp-message-id, correlation-id, reply-to, content-type, persistent et en-têtes libres conservés ;
+  expiration absolue « expires » (ms depuis l'époque) ; redelivered:true après une reconnexion sans acquittement ;
+  transactions BEGIN / SEND / ABORT / COMMIT respectées ;
+- ActiveMQ : /queue/<nom>, /topic/<nom> ; priorité ignorée par défaut (politique prioritizedMessages du broker) ;
+  NACK -> ActiveMQ.DLQ immédiatement (en-tête original-destination) ; abonnement durable = client-id du CONNECT +
+  activemq.subscriptionName ; un client-id ne peut être connecté qu'une fois (second CONNECT : ERROR) ;
+  suppression : UNSUBSCRIBE du consommateur, puis UNSUBSCRIBE avec activemq.subscriptionName ; pas d'abonnement
+  partagé (les topics virtuels sont hors périmètre) ;
+- Artemis : pas de préfixe sur l'accepteur par défaut : /queue/x est pris littéralement comme adresse ; noms simples
+  avec destination-type (SEND) et subscription-type (SUBSCRIBE) ANYCAST / MULTICAST (sans eux, adresse créée en
+  MULTICAST et messages perdus) ; priorités respectées ; NACK supprime le message (ni relivré, ni en DLQ) ;
+  expirés vers ExpiryQueue ; abonnement durable = client-id + durable-subscription-name ; le même client-id peut
+  être connecté plusieurs fois : deux receveurs du même abonnement durable se partagent les messages (abonnement
+  partagé), rien n'empêche un second receveur d'un abonnement non partagé ; renvoie l'en-tête « receipt » de
+  l'envoi dans les MESSAGE (à filtrer).
+
+RabbitMQ 4.3.6 (greffon rabbitmq_stomp, mêmes essais) : priorités respectées ; expiration relative en ms ;
+NACK requeue:false -> file d'erreurs (DLX de la file) ; redelivered ; transactions respectées ; durable:true +
+auto-delete:false + x-queue-name : abonnement durable, deux receveurs du même x-queue-name se partagent les
+messages (partagé), UNSUBSCRIBE avec les mêmes en-têtes supprime la file ; exclusive:true rend la file exclusive
+(supprimée à la déconnexion) : pas d'exclusivité d'un abonnement non partagé ; les arguments de file envoyés et
+« receipt » sont renvoyés dans les MESSAGE (à filtrer). ActiveMQ et Artemis : UNSUBSCRIBE durable possible depuis
+une nouvelle connexion du même client-id, sans SUBSCRIBE préalable.
+
+Correspondances retenues :
+- abonnements durables d'activemq et artemis : connexion STOMP propre au receveur, client-id dérivé de
+  l'abonnement (<préfixe client-id>.<sujet>.<abonnement>) : reprise par une autre session ou un autre processus,
+  exclusivité d'ActiveMQ ; leurs acquittements ne font pas partie des transactions de la session (documenté) ;
+  unsubscribe : connexion temporaire avec ce client-id ;
+- reject(false) : rabbitmq NACK requeue:false (DLX des files) ; activemq NACK (ActiveMQ.DLQ) ; artemis et generic :
+  SEND vers dead-letter-queue puis ACK (paramètre dead-letter-queue, DLQ par défaut pour artemis) ;
+- reject(true) : relivraison locale : le message reste non acquitté chez le broker et retourne en fin du tampon du
+  receveur avec son nombre de livraisons + 1 (tous les brokers) ; renvoyer le message est impossible pour un
+  abonnement d'ActiveMQ / Artemis (pas de cible propre à un abonné) et NACK n'y relivre pas (ActiveMQ : DLQ,
+  Artemis : suppression) ; à la fermeture du receveur ou en cas d'arrêt, le broker relivre (redelivered:true) ;
+- capacités : rabbitmq : tout sauf DELAY ; activemq : sans SHARED,
+  PRIORITY ni DELAY ; artemis : sans DELAY ; generic : QUEUES, TOPICS, ACKNOWLEDGE, REQUEUE, DEAD_LETTER (par le
+  pilote), DELIVERY_COUNT, PROPERTIES, TRANSACTIONS.
+
+Écarts constatés à l'implémentation (2026-12-05) :
+- paramètre heartbeat abandonné : heart-beat 0,0 seulement (pas de thread, une session inactive enverrait ses
+  battements trop tard) ;
+- RabbitMQ garde les messages non acquittés d'un abonnement fermé jusqu'à la fermeture de la connexion (NACK refusé
+  après UNSUBSCRIBE, NACK avant : relivrés au même abonnement) : chaque receveur RabbitMQ a sa propre connexion
+  STOMP, sauf en session transactionnelle (acquittements dans la transaction : relivrés à la fermeture de la
+  session, documenté) ;
+- la file d'erreurs RabbitMQ est déclarée une fois par connexion anch-msg, par une connexion STOMP temporaire
+  (SUBSCRIBE : un message de la file livré entre-temps est rendu à la fermeture), sans x-expires ; les arguments de
+  file sont envoyés à chaque SEND / SUBSCRIBE (file expirée déclarée à nouveau) ;
+- sans priorité, RabbitMQ et Artemis reçoivent priority:4 (un message sans priorité a la plus basse dans une file à
+  priorités RabbitMQ) ;
+- reply-to : destination STOMP (/queue/, /topic/, nom simple pour Artemis) pour les autres clients et
+  x-anch-reply-to (queue:nom, topic:nom) pour AnCH ;
+- SEND d'une transaction sans reçu (RabbitMQ ne les confirme qu'au COMMIT, dont le reçu est attendu) ;
+- Artemis ne compte pas une livraison rendue par un receveur fermé (deliveryCount inchangé) ;
+- l'analyseur refuse un \r nu dans la commande et les en-têtes (trouvé par la cible fuzz stomp-frame : relecture
+  différente).
+
 Décisions (2026-12-04) : propositions retenues pour les quatre questions.
 - Q1 : dans anch-msg, dépendance à anch-events (et non bibliothèque anch-msg-events à part) ;
 - Q2 : erreur d'envoi tracée, événement perdu, gestionnaire d'erreur facultatif (pas de nouvel essai) ;

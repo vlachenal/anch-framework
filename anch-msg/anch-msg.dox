@@ -5,7 +5,7 @@
  * \section msg_intro_sec Introduction
  *
  * AnCH messaging library sends and receives messages through named destinations, with the same API whatever the
- * provider: in the process (memory provider), or through a broker (RabbitMQ). Its model is inspired by
+ * provider: in the process (memory provider), or through a broker (RabbitMQ, or STOMP brokers). Its model is inspired by
  * JMS 2.0. Message bodies are written and read with anch-codec codecs (see \ref page_codec ).
  *
  * anch-msg is built with \c ANCH_BUILD_MSG (\c ON by default), with anch-codec:
@@ -89,6 +89,31 @@ prefetch=20
  *   \c tls-key , \c tls-key-password and \c tls-verify ;
  * - capabilities: everything but \c DELAY (the delayed messages plugin does not work with RabbitMQ 4.3 ; delays of
  *   quorum queues, from RabbitMQ 4.4, are planned).
+ *
+ * \section msg_stomp_sec STOMP
+ *
+ * The STOMP 1.2 driver (target \c anch::msg-stomp , library \c libanch-msg-stomp.so , option \c ANCH_MSG_STOMP ,
+ * without external dependency: anch-network) works with RabbitMQ (plugin \c rabbitmq_stomp ), ActiveMQ Classic,
+ * ActiveMQ Artemis, and other brokers with STOMP 1.2 only (\c broker parameter). Its parameters are described in
+ * \ref anch::msg::stomp::connect "connect":
+ * \code{.ini}
+[anch::msg.orders]
+driver=STOMP
+url=stomp://admin:admin\@localhost:61613/
+broker=activemq
+\endcode
+ * - destinations follow the broker conventions: \c /queue/ and \c /topic/ prefixes (RabbitMQ, ActiveMQ, generic),
+ *   plain names with routing types for Artemis. RabbitMQ topics are \c amq.topic routes: they are not shared with
+ *   the AMQP driver ones (fanout exchanges) ;
+ * - each sending waits for the broker receipt (parameter \c receipts ), except in transactions (receipt of the
+ *   commit) ;
+ * - a message rejected with new delivery is delivered again by its receiver ; a message rejected without new
+ *   delivery goes to the dead letter queue (RabbitMQ: \c NACK and dead letter exchange, ActiveMQ: \c NACK and
+ *   \c ActiveMQ.DLQ , Artemis and generic: sent to the dead letter queue, then acknowledged) ;
+ * - capabilities (\ref anch::msg::stomp::capabilities "capabilities"): RabbitMQ and Artemis: everything but
+ *   \c DELAY ; ActiveMQ: neither \c SHARED_SUBSCRIPTIONS , \c PRIORITY nor \c DELAY ; generic: queues, topics,
+ *   acknowledgements, delivery count, dead letter queue, properties and transactions ;
+ * - TLS is not supported yet.
  *
  * \section msg_events_sec anch-events adapter
  *

@@ -50,6 +50,8 @@ chown -R rabbitmq:rabbitmq /var/lib/rabbitmq /var/log/rabbitmq
 # TLS listener on port 5671 (anch-msg amqps tests)
 sh "${root}/.github/scripts/rabbitmq-tls.sh" /etc/rabbitmq/tls
 cat /etc/rabbitmq/tls/rabbitmq.conf >> /etc/rabbitmq/rabbitmq.conf
+# STOMP plugin on port 61613 (anch-msg STOMP driver tests)
+as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmq-plugins enable --offline rabbitmq_stomp
 as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmq-server -detached
 # The detached node registers itself after a while: wait for it, then for the end of its startup
 for _ in $(seq 60); do

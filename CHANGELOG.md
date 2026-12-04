@@ -147,6 +147,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   anch-events.
 - anch-msg-rabbitmq: `amqps` URLs (TLS 1.2 at least, handled by librabbitmq-c) with parameters `tls-ca`, `tls-cert`,
   `tls-key`, `tls-key-password` and `tls-verify`.
+- anch-msg-stomp (target `anch::msg-stomp`, option `ANCH_MSG_STOMP`, ON by default, without external dependency):
+  STOMP 1.2 driver (`driver=STOMP`) for RabbitMQ (plugin `rabbitmq_stomp`), ActiveMQ Classic, ActiveMQ Artemis and
+  generic brokers (`broker` parameter): queues, topics, durable subscriptions, shared subscriptions (RabbitMQ,
+  Artemis), acknowledgements, dead letter queue, delivery count, priorities (RabbitMQ, Artemis), expiration,
+  properties, transactions, sendings confirmed by receipts. STOMP frames are encoded and parsed by
+  `anch::msg::stomp::Frame` and `FrameParser` (`msg/stompFrame.hpp`, fuzz target `stomp-frame`).
 - anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):
   `Digest` (MD5, SHA-1, SHA-2, SHA-3), `Mac` (`Hmac`, constant time `verify`), `Aead` (AES-128-GCM, AES-256-GCM,
   ChaCha20-Poly1305: `seal` generates the nonce, `open` returns `std::expected` and refuses modified messages), `Kdf`

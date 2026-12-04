@@ -55,6 +55,7 @@ option(ANCH_CODEC_CSV "Build anch-codec CSV plugin (anch-codec-csv, needs anch-c
 option(ANCH_CODEC_PROTOBUF "Build anch-codec Protocol Buffers plugin (disabled when Protobuf is not found)" ON)
 option(ANCH_CODEC_THRIFT "Build anch-codec Apache Thrift plugin (disabled when Thrift or Boost is not found)" ON)
 option(ANCH_MSG_RABBITMQ "Build anch-msg RabbitMQ driver (disabled when librabbitmq-c is not found)" ON)
+option(ANCH_MSG_STOMP "Build anch-msg STOMP driver (RabbitMQ, ActiveMQ, Artemis)" ON)
 option(ANCH_REST_SERVER_LIB "Build anch-rest server library" ON)
 option(ANCH_REST_CLIENT_LIB "Build anch-rest client library" ON)
 option(ANCH_REST_CURL "Build anch-rest libcurl transport (disabled when libcurl is not found)" ON)

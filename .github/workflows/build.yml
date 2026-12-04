@@ -29,6 +29,18 @@ jobs:
             packages: clang
     container:
       image: archlinux:base-devel
+    # STOMP brokers of the anch-msg STOMP driver tests (RabbitMQ is started by start-databases.sh)
+    services:
+      activemq:
+        image: apache/activemq-classic
+      artemis:
+        image: apache/activemq-artemis
+        env:
+          ARTEMIS_USER: anch
+          ARTEMIS_PASSWORD: anch
+    env:
+      ANCH_TEST_ACTIVEMQ_URL: stomp://admin:admin@activemq:61613/
+      ANCH_TEST_ARTEMIS_URL: stomp://anch:anch@artemis:61613/
     steps:
       - name: Install dependencies
         run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c rabbitmq ${{ matrix.packages }}
@@ -114,7 +126,8 @@ jobs:
           ccache --show-stats
 
       - name: Test
-        run: ctest --preset no-db -j "$(nproc)"
+        # Without RabbitMQ broker: anch-msg STOMP driver tests with RabbitMQ are excluded
+        run: ctest --preset no-db -j "$(nproc)" -LE rabbitmq
 
       - name: Upload test logs
         if: failure()
