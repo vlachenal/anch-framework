@@ -53,7 +53,7 @@ hashSHA1(const std::string& path) {
 
 void
 beforeAll() {
-  initHash = hashSHA1("Makefile");
+  initHash = hashSHA1("COPYING");
 }
 
 void testAesCtrSequential128() {
@@ -62,10 +62,10 @@ void testAesCtrSequential128() {
 
   std::cout << "Enter in CTR sequential with AES128 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ctrOutCipher("Makefile.ctr.aes128.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ctrOutCipher("COPYING.ctr.aes128.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CTR<AES128> ctr(IV);
   start = std::chrono::high_resolution_clock::now();
   ctr.cipher(*input, ctrOutCipher, "foobar    raboof");
@@ -76,9 +76,9 @@ void testAesCtrSequential128() {
   delete input;
   std::cout << "CTR sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ctr.aes128.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ctr.aes128.cipher", std::ifstream::binary);
-  std::ofstream ctrOutDecipher("Makefile.ctr.aes128.decipher");
+  std::cout << "Decipher COPYING.ctr.aes128.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ctr.aes128.cipher", std::ifstream::binary);
+  std::ofstream ctrOutDecipher("COPYING.ctr.aes128.decipher");
   start = std::chrono::high_resolution_clock::now();
   ctr.decipher(*input, ctrOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -88,7 +88,7 @@ void testAesCtrSequential128() {
   delete input;
   std::cout << "CTR sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ctr.aes128.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ctr.aes128.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CTR with sequential AES128 tests" << std::endl;
@@ -100,10 +100,10 @@ void testAesCtrParallel128() {
 
   std::cout << "Enter in CTR with parallel AES128 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ctrOutCipher("Makefile.ctr.aes128.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ctrOutCipher("COPYING.ctr.aes128.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CTR<AES128> ctr(IV,4);
   start = std::chrono::high_resolution_clock::now();
   ctr.cipher(*input, ctrOutCipher, "foobar    raboof");
@@ -114,9 +114,9 @@ void testAesCtrParallel128() {
   delete input;
   std::cout << "CTR parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ctr.aes128.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ctr.aes128.async.cipher", std::ifstream::binary);
-  std::ofstream ctrOutDecipher("Makefile.ctr.aes128.async.decipher");
+  std::cout << "Decipher COPYING.ctr.aes128.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ctr.aes128.async.cipher", std::ifstream::binary);
+  std::ofstream ctrOutDecipher("COPYING.ctr.aes128.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   ctr.decipher(*input, ctrOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -126,7 +126,7 @@ void testAesCtrParallel128() {
   delete input;
   std::cout << "CTR parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ctr.aes128.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ctr.aes128.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CTR with parallel AES128 tests" << std::endl;
@@ -138,10 +138,10 @@ void testAesCtrSequential256() {
 
   std::cout << "Enter in CTR sequential with AES256 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ctrOutCipher("Makefile.ctr.aes256.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ctrOutCipher("COPYING.ctr.aes256.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CTR<AES256> ctr(IV);
   start = std::chrono::high_resolution_clock::now();
   ctr.cipher(*input, ctrOutCipher, "foobar    rabooffoobar    raboof");
@@ -152,9 +152,9 @@ void testAesCtrSequential256() {
   delete input;
   std::cout << "CTR sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ctr.aes256.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ctr.aes256.cipher", std::ifstream::binary);
-  std::ofstream ctrOutDecipher("Makefile.ctr.aes256.decipher");
+  std::cout << "Decipher COPYING.ctr.aes256.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ctr.aes256.cipher", std::ifstream::binary);
+  std::ofstream ctrOutDecipher("COPYING.ctr.aes256.decipher");
   start = std::chrono::high_resolution_clock::now();
   ctr.decipher(*input, ctrOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -164,7 +164,7 @@ void testAesCtrSequential256() {
   delete input;
   std::cout << "CTR sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ctr.aes256.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ctr.aes256.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CTR with sequential AES256 tests" << std::endl;
@@ -176,10 +176,10 @@ void testAesCtrParallel256() {
 
   std::cout << "Enter in CTR with parallel AES256 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ctrOutCipher("Makefile.ctr.aes256.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ctrOutCipher("COPYING.ctr.aes256.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CTR<AES256> ctr(IV,4);
   start = std::chrono::high_resolution_clock::now();
   ctr.cipher(*input, ctrOutCipher, "foobar    rabooffoobar    raboof");
@@ -190,9 +190,9 @@ void testAesCtrParallel256() {
   delete input;
   std::cout << "CTR parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ctr.aes256.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ctr.aes256.async.cipher", std::ifstream::binary);
-  std::ofstream ctrOutDecipher("Makefile.ctr.aes256.async.decipher");
+  std::cout << "Decipher COPYING.ctr.aes256.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ctr.aes256.async.cipher", std::ifstream::binary);
+  std::ofstream ctrOutDecipher("COPYING.ctr.aes256.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   ctr.decipher(*input, ctrOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -202,7 +202,7 @@ void testAesCtrParallel256() {
   delete input;
   std::cout << "CTR parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ctr.aes256.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ctr.aes256.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CTR with parallel AES256 tests" << std::endl;
@@ -214,10 +214,10 @@ void testAesCtrSequential192() {
 
   std::cout << "Enter in CTR sequential with AES192 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ctrOutCipher("Makefile.ctr.aes192.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ctrOutCipher("COPYING.ctr.aes192.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CTR<AES192> ctr(IV);
   start = std::chrono::high_resolution_clock::now();
   ctr.cipher(*input, ctrOutCipher, "foobar    rabooffoobar    raboof");
@@ -228,9 +228,9 @@ void testAesCtrSequential192() {
   delete input;
   std::cout << "CTR sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ctr.aes192.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ctr.aes192.cipher", std::ifstream::binary);
-  std::ofstream ctrOutDecipher("Makefile.ctr.aes192.decipher");
+  std::cout << "Decipher COPYING.ctr.aes192.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ctr.aes192.cipher", std::ifstream::binary);
+  std::ofstream ctrOutDecipher("COPYING.ctr.aes192.decipher");
   start = std::chrono::high_resolution_clock::now();
   ctr.decipher(*input, ctrOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -240,7 +240,7 @@ void testAesCtrSequential192() {
   delete input;
   std::cout << "CTR sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ctr.aes192.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ctr.aes192.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CTR with sequential AES192 tests" << std::endl;
@@ -252,10 +252,10 @@ void testAesCtrParallel192() {
 
   std::cout << "Enter in CTR with parallel AES192 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream ctrOutCipher("Makefile.ctr.aes192.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream ctrOutCipher("COPYING.ctr.aes192.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CTR<AES192> ctr(IV,4);
   start = std::chrono::high_resolution_clock::now();
   ctr.cipher(*input, ctrOutCipher, "foobar    rabooffoobar    raboof");
@@ -266,9 +266,9 @@ void testAesCtrParallel192() {
   delete input;
   std::cout << "CTR parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.ctr.aes192.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.ctr.aes192.async.cipher", std::ifstream::binary);
-  std::ofstream ctrOutDecipher("Makefile.ctr.aes192.async.decipher");
+  std::cout << "Decipher COPYING.ctr.aes192.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.ctr.aes192.async.cipher", std::ifstream::binary);
+  std::ofstream ctrOutDecipher("COPYING.ctr.aes192.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   ctr.decipher(*input, ctrOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -278,7 +278,7 @@ void testAesCtrParallel192() {
   delete input;
   std::cout << "CTR parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.ctr.aes192.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.ctr.aes192.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CTR with parallel AES192 tests" << std::endl;

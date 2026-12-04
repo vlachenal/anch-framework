@@ -142,9 +142,9 @@ testDecFoobar() {
 }
 
 void
-testEncMakefile() {
-  std::cout << "Encode Makefile" << std::endl;
-  std::ifstream file("Makefile");
+testEncFile() {
+  std::cout << "Encode COPYING" << std::endl;
+  std::ifstream file("COPYING");
   Base64::encode(file, std::cout);
   std::cout << std::endl;
   std::cout << "You can check result manually using base64 command" << std::endl;
@@ -233,7 +233,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("base64-dec-foob", testDecFoob)
     .add("base64-dec-fooba", testDecFooba)
     .add("base64-dec-foobar", testDecFoobar)
-    .add("base64-enc-makefile", testEncMakefile)
+    .add("base64-enc-file", testEncFile)
     .add("base64-dec-binary", testDecBinary)
     .add("base64-nopadding", testNoPadding)
     .add("base64-dec-invalid", testDecInvalid)

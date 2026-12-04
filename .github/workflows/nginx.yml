@@ -40,7 +40,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake pkgconf curl openssl procps-ng
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf curl openssl procps-ng
 
       - uses: actions/checkout@v7
 

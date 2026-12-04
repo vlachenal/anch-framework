@@ -259,6 +259,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - `Release` builds use an explicit optimization level, `ANCH_OPTIMIZATION_LEVEL` (`3` by default, `1` to `3`),
   instead of CMake default flags. New `asan-clang` preset: Clang in `Release` with `-O2`, AddressSanitizer and
   UndefinedBehaviorSanitizer (also run by the CI).
+- CMake presets use the Ninja generator (`ninja` has to be installed): builds are parallel by default and
+  incremental builds are faster. Build directories configured with Makefiles (`build/<preset>`) have to be removed.
+  anch-crypto file tests read `COPYING` instead of the generated `Makefile` (`base64-enc-file`, `md5-file`).
 
 ### Fixed
 

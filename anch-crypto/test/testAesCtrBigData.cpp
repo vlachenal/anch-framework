@@ -64,7 +64,7 @@ main(void) {
     //OPENSSL_config(NULL);
 
     std::ifstream* input = new std::ifstream("/home/winz/toto.avi", std::ifstream::binary);
-    std::ofstream cbcOutCipher("Makefile.OpenSSL.cbc.aes256.pkcs5.bigdata.cipher", std::ofstream::binary);
+    std::ofstream cbcOutCipher("COPYING.OpenSSL.cbc.aes256.pkcs5.bigdata.cipher", std::ofstream::binary);
 
     std::cout << "Cipher /home/winz/toto.avi" << std::endl;
 
@@ -152,7 +152,7 @@ main(void) {
     std::cout << "Enter in CBC sequential with AES256 tests" << std::endl;
 
     std::ifstream* input = new std::ifstream("/home/winz/toto.avi", std::ifstream::binary);
-    std::ofstream ctrOutCipher("Makefile.AnCH.cbc.aes256.pkcs5.bigdata.cipher", std::ofstream::binary);
+    std::ofstream ctrOutCipher("COPYING.AnCH.cbc.aes256.pkcs5.bigdata.cipher", std::ofstream::binary);
 
     std::cout << "Cipher big data" << std::endl;
     CBC<AES256,PKCS5Padding> ctr(iv);
@@ -174,7 +174,7 @@ main(void) {
     std::cout << "Enter in CTR with parallel AES256 tests" << std::endl;
 
     // std::ifstream* input = new std::ifstream("/home/winz/toto.avi", std::ifstream::binary);
-    // std::ofstream ctrOutCipher("Makefile.ctr.aes256.bigdata.async.cipher", std::ofstream::binary);
+    // std::ofstream ctrOutCipher("COPYING.ctr.aes256.bigdata.async.cipher", std::ofstream::binary);
 
     // std::cout << "Cipher bigdata" << std::endl;
     // CTR<AES256> ctr(iv,2);

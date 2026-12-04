@@ -51,7 +51,7 @@ hashSHA1(const std::string& path) {
 
 void
 beforeAll() {
-  initHash = hashSHA1("Makefile");
+  initHash = hashSHA1("COPYING");
 }
 
 
@@ -61,10 +61,10 @@ void testSequential128() {
 
   std::cout << "Enter in CFB sequential with AES128 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cfbOutCipher("Makefile.cfb.aes128.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cfbOutCipher("COPYING.cfb.aes128.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CFB<AES128> cfb(IV);
   start = std::chrono::high_resolution_clock::now();
   cfb.cipher(*input, cfbOutCipher, "foobar    raboof");
@@ -75,9 +75,9 @@ void testSequential128() {
   delete input;
   std::cout << "CFB sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cfb.aes128.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cfb.aes128.cipher", std::ifstream::binary);
-  std::ofstream cfbOutDecipher("Makefile.cfb.aes128.decipher");
+  std::cout << "Decipher COPYING.cfb.aes128.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cfb.aes128.cipher", std::ifstream::binary);
+  std::ofstream cfbOutDecipher("COPYING.cfb.aes128.decipher");
   start = std::chrono::high_resolution_clock::now();
   cfb.decipher(*input, cfbOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -87,7 +87,7 @@ void testSequential128() {
   delete input;
   std::cout << "CFB sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cfb.aes128.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cfb.aes128.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CFB with sequential AES128 tests" << std::endl;
@@ -99,10 +99,10 @@ void testParallel128() {
 
   std::cout << "Enter in CFB with parallel AES128 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cfbOutCipher("Makefile.cfb.aes128.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cfbOutCipher("COPYING.cfb.aes128.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CFB<AES128> cfb(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cfb.cipher(*input, cfbOutCipher, "foobar    raboof");
@@ -113,9 +113,9 @@ void testParallel128() {
   delete input;
   std::cout << "CFB parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cfb.aes128.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cfb.aes128.async.cipher", std::ifstream::binary);
-  std::ofstream cfbOutDecipher("Makefile.cfb.aes128.async.decipher");
+  std::cout << "Decipher COPYING.cfb.aes128.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cfb.aes128.async.cipher", std::ifstream::binary);
+  std::ofstream cfbOutDecipher("COPYING.cfb.aes128.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cfb.decipher(*input, cfbOutDecipher, "foobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -125,7 +125,7 @@ void testParallel128() {
   delete input;
   std::cout << "CFB parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cfb.aes128.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cfb.aes128.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CFB with parallel AES128 tests" << std::endl;
@@ -137,10 +137,10 @@ void testSequential192() {
 
   std::cout << "Enter in CFB sequential with AES192 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cfbOutCipher("Makefile.cfb.aes192.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cfbOutCipher("COPYING.cfb.aes192.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CFB<AES192> cfb(IV);
   start = std::chrono::high_resolution_clock::now();
   cfb.cipher(*input, cfbOutCipher, "foobar    rabooffoobar    raboof");
@@ -151,9 +151,9 @@ void testSequential192() {
   delete input;
   std::cout << "CFB sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cfb.aes192.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cfb.aes192.cipher", std::ifstream::binary);
-  std::ofstream cfbOutDecipher("Makefile.cfb.aes192.decipher");
+  std::cout << "Decipher COPYING.cfb.aes192.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cfb.aes192.cipher", std::ifstream::binary);
+  std::ofstream cfbOutDecipher("COPYING.cfb.aes192.decipher");
   start = std::chrono::high_resolution_clock::now();
   cfb.decipher(*input, cfbOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -163,7 +163,7 @@ void testSequential192() {
   delete input;
   std::cout << "CFB sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cfb.aes192.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cfb.aes192.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CFB with sequential AES192 tests" << std::endl;
@@ -175,10 +175,10 @@ void testParallel192() {
 
   std::cout << "Enter in CFB with parallel AES192 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cfbOutCipher("Makefile.cfb.aes192.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cfbOutCipher("COPYING.cfb.aes192.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CFB<AES192> cfb(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cfb.cipher(*input, cfbOutCipher, "foobar    rabooffoobar    raboof");
@@ -189,9 +189,9 @@ void testParallel192() {
   delete input;
   std::cout << "CFB parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cfb.aes192.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cfb.aes192.async.cipher", std::ifstream::binary);
-  std::ofstream cfbOutDecipher("Makefile.cfb.aes192.async.decipher");
+  std::cout << "Decipher COPYING.cfb.aes192.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cfb.aes192.async.cipher", std::ifstream::binary);
+  std::ofstream cfbOutDecipher("COPYING.cfb.aes192.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cfb.decipher(*input, cfbOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -201,7 +201,7 @@ void testParallel192() {
   delete input;
   std::cout << "CFB parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cfb.aes192.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cfb.aes192.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CFB with parallel AES192 tests" << std::endl;
@@ -213,10 +213,10 @@ void testSequential256() {
 
   std::cout << "Enter in CFB sequential with AES256 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cfbOutCipher("Makefile.cfb.aes256.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cfbOutCipher("COPYING.cfb.aes256.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CFB<AES256> cfb(IV);
   start = std::chrono::high_resolution_clock::now();
   cfb.cipher(*input, cfbOutCipher, "foobar    rabooffoobar    raboof");
@@ -227,9 +227,9 @@ void testSequential256() {
   delete input;
   std::cout << "CFB sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cfb.aes256.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cfb.aes256.cipher", std::ifstream::binary);
-  std::ofstream cfbOutDecipher("Makefile.cfb.aes256.decipher");
+  std::cout << "Decipher COPYING.cfb.aes256.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cfb.aes256.cipher", std::ifstream::binary);
+  std::ofstream cfbOutDecipher("COPYING.cfb.aes256.decipher");
   start = std::chrono::high_resolution_clock::now();
   cfb.decipher(*input, cfbOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -239,7 +239,7 @@ void testSequential256() {
   delete input;
   std::cout << "CFB sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cfb.aes256.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cfb.aes256.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CFB with sequential AES256 tests" << std::endl;
@@ -251,10 +251,10 @@ void testParallel256() {
 
   std::cout << "Enter in CFB with parallel AES256 tests" << std::endl;
 
-  std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-  std::ofstream cfbOutCipher("Makefile.cfb.aes256.async.cipher", std::ofstream::binary);
+  std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+  std::ofstream cfbOutCipher("COPYING.cfb.aes256.async.cipher", std::ofstream::binary);
 
-  std::cout << "Cipher Makefile" << std::endl;
+  std::cout << "Cipher COPYING" << std::endl;
   CFB<AES256> cfb(IV,2);
   start = std::chrono::high_resolution_clock::now();
   cfb.cipher(*input, cfbOutCipher, "foobar    rabooffoobar    raboof");
@@ -265,9 +265,9 @@ void testParallel256() {
   delete input;
   std::cout << "CFB parallel cipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::cout << "Decipher Makefile.cfb.aes256.async.cipher" << std::endl;
-  input = new std::ifstream("Makefile.cfb.aes256.async.cipher", std::ifstream::binary);
-  std::ofstream cfbOutDecipher("Makefile.cfb.aes256.async.decipher");
+  std::cout << "Decipher COPYING.cfb.aes256.async.cipher" << std::endl;
+  input = new std::ifstream("COPYING.cfb.aes256.async.cipher", std::ifstream::binary);
+  std::ofstream cfbOutDecipher("COPYING.cfb.aes256.async.decipher");
   start = std::chrono::high_resolution_clock::now();
   cfb.decipher(*input, cfbOutDecipher, "foobar    rabooffoobar    raboof");
   end = std::chrono::high_resolution_clock::now();
@@ -277,7 +277,7 @@ void testParallel256() {
   delete input;
   std::cout << "CFB parallel decipher duration: " << duration.count() << " µs" << std::endl;
 
-  std::array<uint8_t,20> resHash = hashSHA1("Makefile.cfb.aes256.async.decipher");
+  std::array<uint8_t,20> resHash = hashSHA1("COPYING.cfb.aes256.async.decipher");
   anch::ut::assertTrue(initHash == resHash);
 
   std::cout << "Exit CFB with parallel AES256 tests" << std::endl;

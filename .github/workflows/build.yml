@@ -31,7 +31,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 
@@ -84,7 +84,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev tzdata
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev tzdata
 
       - uses: actions/checkout@v7
 
@@ -137,11 +137,13 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake pkgconf openssl sqlite mariadb postgresql curl thrift boost protobuf grpc
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf openssl sqlite mariadb postgresql curl thrift boost protobuf grpc
 
       - uses: actions/checkout@v7
 
       - name: Install and build consumer
+        env:
+          CMAKE_GENERATOR: Ninja
         run: |
           shared=$([ "${{ matrix.libraries }}" = shared ] && echo ON || echo OFF)
           sh cmake/install-test/run-install-test.sh /tmp/anch-install -DBUILD_SHARED_LIBS=${shared}

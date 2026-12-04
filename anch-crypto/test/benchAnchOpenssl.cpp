@@ -63,10 +63,10 @@ main(void) {
     OpenSSL_add_all_algorithms();
     //OPENSSL_config(NULL);
 
-    std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-    std::ofstream cbcOutCipher("Makefile.OpenSSL.cbc.aes256.PKCS5.cipher", std::ofstream::binary);
+    std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+    std::ofstream cbcOutCipher("COPYING.OpenSSL.cbc.aes256.PKCS5.cipher", std::ofstream::binary);
 
-    std::cout << "Cipher Makefile" << std::endl;
+    std::cout << "Cipher COPYING" << std::endl;
 
     start = std::chrono::high_resolution_clock::now();
     // Cipher with OpenSSL
@@ -123,9 +123,9 @@ main(void) {
     EVP_cleanup();
     ERR_free_strings();
 
-    std::cout << "Decipher Makefile.OpenSSL.cbc.aes256.PKCS5.cipher" << std::endl;
-    input = new std::ifstream("Makefile.OpenSSL.cbc.aes256.PKCS5.cipher", std::ifstream::binary);
-    std::ofstream cbcOutDecipher("Makefile.OpenSSL.cbc.aes256.PKCS5.decipher");
+    std::cout << "Decipher COPYING.OpenSSL.cbc.aes256.PKCS5.cipher" << std::endl;
+    input = new std::ifstream("COPYING.OpenSSL.cbc.aes256.PKCS5.cipher", std::ifstream::binary);
+    std::ofstream cbcOutDecipher("COPYING.OpenSSL.cbc.aes256.PKCS5.decipher");
     std::ostringstream inCipherStream;
     inCipherStream << input->rdbuf();
     std::string cipherText = inCipherStream.str();
@@ -181,22 +181,22 @@ main(void) {
     EVP_cleanup();
     ERR_free_strings();
 
-    std::cout << "Compute Makefile hash using SHA1" << std::endl;
-    input = new std::ifstream("Makefile", std::ifstream::binary);
+    std::cout << "Compute COPYING hash using SHA1" << std::endl;
+    input = new std::ifstream("COPYING", std::ifstream::binary);
     SHA1 hash(*input);
     std::array<uint8_t,20> initHash = hash.digest();
     input->close();
     delete input;
 
-    std::cout << "Compute Makefile.OpenSSL.cbc.aes256.PKCS5.decipher hash using SHA1" << std::endl;
-    input = new std::ifstream("Makefile.OpenSSL.cbc.aes256.PKCS5.decipher", std::ifstream::binary);
+    std::cout << "Compute COPYING.OpenSSL.cbc.aes256.PKCS5.decipher hash using SHA1" << std::endl;
+    input = new std::ifstream("COPYING.OpenSSL.cbc.aes256.PKCS5.decipher", std::ifstream::binary);
     SHA1 cipherHash(*input);
     std::array<uint8_t,20> resHash = cipherHash.digest();
     input->close();
     delete input;
 
     if(initHash != resHash) {
-      std::cerr << "Makefiles are differents" << std::endl;
+      std::cerr << "COPYINGs are differents" << std::endl;
       return 1;
     }
 
@@ -208,10 +208,10 @@ main(void) {
   {
     std::cout << "Enter in AnCH CBC sequential with AES256 and PKCS5 padding tests" << std::endl;
 
-    std::ifstream* input = new std::ifstream("Makefile", std::ifstream::binary);
-    std::ofstream cbcOutCipher("Makefile.AnCH.cbc.aes256.PKCS5.cipher", std::ofstream::binary);
+    std::ifstream* input = new std::ifstream("COPYING", std::ifstream::binary);
+    std::ofstream cbcOutCipher("COPYING.AnCH.cbc.aes256.PKCS5.cipher", std::ofstream::binary);
 
-    std::cout << "Cipher Makefile" << std::endl;
+    std::cout << "Cipher COPYING" << std::endl;
     start = std::chrono::high_resolution_clock::now();
     CBC<AES256,PKCS5Padding> cbc(iv);
     cbc.cipher(*input, cbcOutCipher, "foobar    rabooffoobar    raboof");
@@ -222,9 +222,9 @@ main(void) {
     delete input;
     std::cout << "CBC sequential cipher duration: " << duration.count() << " µs" << std::endl;
 
-    std::cout << "Decipher Makefile.AnCH.cbc.aes256.PKCS5.cipher" << std::endl;
-    input = new std::ifstream("Makefile.AnCH.cbc.aes256.PKCS5.cipher", std::ifstream::binary);
-    std::ofstream cbcOutDecipher("Makefile.AnCH.cbc.aes256.PKCS5.decipher");
+    std::cout << "Decipher COPYING.AnCH.cbc.aes256.PKCS5.cipher" << std::endl;
+    input = new std::ifstream("COPYING.AnCH.cbc.aes256.PKCS5.cipher", std::ifstream::binary);
+    std::ofstream cbcOutDecipher("COPYING.AnCH.cbc.aes256.PKCS5.decipher");
     start = std::chrono::high_resolution_clock::now();
     cbc.decipher(*input, cbcOutDecipher, "foobar    rabooffoobar    raboof");
     end = std::chrono::high_resolution_clock::now();
@@ -234,22 +234,22 @@ main(void) {
     delete input;
     std::cout << "CBC sequential decipher duration: " << duration.count() << " µs" << std::endl;
 
-    std::cout << "Compute Makefile hash using SHA1" << std::endl;
-    input = new std::ifstream("Makefile", std::ifstream::binary);
+    std::cout << "Compute COPYING hash using SHA1" << std::endl;
+    input = new std::ifstream("COPYING", std::ifstream::binary);
     SHA1 hash(*input);
     std::array<uint8_t,20> initHash = hash.digest();
     input->close();
     delete input;
 
-    std::cout << "Compute Makefile.AnCH.cbc.aes256.PKCS5.decipher hash using SHA1" << std::endl;
-    input = new std::ifstream("Makefile.AnCH.cbc.aes256.PKCS5.decipher", std::ifstream::binary);
+    std::cout << "Compute COPYING.AnCH.cbc.aes256.PKCS5.decipher hash using SHA1" << std::endl;
+    input = new std::ifstream("COPYING.AnCH.cbc.aes256.PKCS5.decipher", std::ifstream::binary);
     SHA1 cipherHash(*input);
     std::array<uint8_t,20> resHash = cipherHash.digest();
     input->close();
     delete input;
 
     if(initHash != resHash) {
-      std::cerr << "Makefiles are differents" << std::endl;
+      std::cerr << "COPYINGs are differents" << std::endl;
       return 1;
     }
 

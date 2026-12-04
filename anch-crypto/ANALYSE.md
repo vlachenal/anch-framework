@@ -78,7 +78,7 @@ Correction : l'encodage d'un groupe renvoie le nombre de caractères écrits, é
 Correction : blocs de 1023 octets (multiple de 3). Le décodage d'un flux lit des blocs de 1024 caractères (multiple de 4) et n'est pas concerné, tant que les données ne contiennent ni espace ni saut de ligne (non pris en charge).
 
 Tests ajoutés : `base64-dec-binary` (octets nuls, 256 valeurs), `base64-nopadding` (longueurs 0 à 31, alphabets standard et URL, tampon de taille exacte pour ASan), `base64-dec-invalid`, `base64-stream`. 123/123 tests anch-crypto en release et sous ASan / UBSan.
-Reste : `base64-enc-makefile` lit `Makefile`, absent avec d'autres générateurs que Make (n'encode alors rien, sans échec).
+`base64-enc-makefile` lisait `Makefile`, absent avec d'autres générateurs que Make (n'encodait alors rien, sans échec) : les tests de fichiers lisent `COPYING`, copié dans le répertoire des tests (`base64-enc-file`, `md5-file`, 2026-12-04).
 
 ## À approfondir
 - [x] Définir l'API du wrapper OpenSSL (EVP) : API commune avec backends (2026-12-02), sans garder les interfaces

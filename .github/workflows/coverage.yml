@@ -21,7 +21,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake pkgconf ccache clang llvm compiler-rt openssl sqlite mariadb postgresql curl thrift boost protobuf grpc
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache clang llvm compiler-rt openssl sqlite mariadb postgresql curl thrift boost protobuf grpc
 
       - uses: actions/checkout@v7
 
