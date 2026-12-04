@@ -200,7 +200,6 @@ Correspondance par fournisseur :
   };
 
   struct SendOptions {
-    bool persistent = true;
     std::optional<uint8_t> priority;                  // 0 à 9 : capacité PRIORITY
     std::optional<std::chrono::milliseconds> timeToLive;  // capacité EXPIRATION
     std::optional<std::chrono::milliseconds> delay;       // capacité DELAY
@@ -274,7 +273,7 @@ Tableau (à vérifier par fournisseur au moment de l'implémenter) :
                          mémoire  RabbitMQ  Kafka     MQTT 5    Redis     STOMP
   QUEUES                 oui      oui       oui (1)   oui (2)   oui       oui
   TOPICS                 oui      oui       oui       oui       oui       oui
-  DURABLE_SUBSCRIPTIONS  non (3)  oui       oui       oui (4)   oui       broker
+  DURABLE_SUBSCRIPTIONS  oui (3)  oui       oui       oui (4)   oui       broker
   SHARED_SUBSCRIPTIONS   oui      oui       oui       oui (2)   oui       broker
   ACKNOWLEDGE            oui      oui       oui (5)   non       oui       oui
   REQUEUE                oui      oui       oui (5)   non       non (6)   oui (NACK)
@@ -285,8 +284,8 @@ Tableau (à vérifier par fournisseur au moment de l'implémenter) :
   DELAY                  oui      plugin    non       non       non       broker
   PROPERTIES             oui      oui       oui       oui       oui       oui
   TRANSACTIONS           non      oui       non (9)   non       non       oui
-  (1) groupe de consommateurs, parallélisme borné par les partitions ; (2) abonnements partagés $share ; (3) pas de
-  persistance hors du processus ; (4) session persistante ; (5) cumulatif par partition, voir point 4 ; (6) nouvelle
+  (1) groupe de consommateurs, parallélisme borné par les partitions ; (2) abonnements partagés $share ; (3) durables
+  tant que le broker vit, pas de persistance hors du processus ; (4) session persistante ; (5) cumulatif par partition, voir point 4 ; (6) nouvelle
   livraison après un délai d'inactivité (XAUTOCLAIM) ; (7) faisable par le pilote (déplacer après N livraisons) ;
   (8) file déclarée avec x-max-priority ; (9) transactions Kafka (exactly-once) hors première version ;
   « broker » : dépend du broker STOMP (en-têtes d'ActiveMQ / Artemis), déclaré par configuration.
@@ -323,11 +322,25 @@ fournisseur est choisi par configuration à l'exécution.
 ------
 1. anch-codec (préalable, voir anch-codec.todo) : fait (PR #8, #19).
 2. Modèle et API (Message, Destination, Source, Connection, Session, Receiver, Delivery, Capabilities, Listener),
-   fournisseur mémoire, tests (files, sujets, acquittements, nouvelle livraison, arrêt).
+   fournisseur mémoire, tests (files, sujets, acquittements, nouvelle livraison, arrêt) : fait (2026-12-04), page
+   anch-msg.dox et exemple anch-msg/examples/msg.cpp.
 3. Chargement des pilotes (ConnectionFactory, dlopen) et pilote RabbitMQ (librabbitmq-c) ; tests d'intégration avec
    RabbitMQ lancé en CI (comme MariaDB et PostgreSQL : .github/scripts).
 4. Autres fournisseurs selon les besoins ; adaptateur anch-events.
 5. Documentation : page anch-msg.dox avec exemples (anch-msg/examples, exécutés avec le fournisseur mémoire).
+
+Écarts de l'implémentation (étape 2, 2026-12-04)
+-------------------------------------------------
+- SendOptions n'a pas d'option de persistance : un fournisseur sans persistance (mémoire) aurait refusé l'option
+  par défaut ; la persistance relève de la configuration du fournisseur (RabbitMQ : messages persistants).
+- Un abonnement nommé est durable (capacité DURABLE_SUBSCRIPTIONS), partagé ou non ; le fournisseur mémoire garde
+  ses abonnements nommés tant que le broker vit.
+- Message::body lève InvalidBody (dérivée de std::invalid_argument) : les écouteurs rejettent ces messages sans
+  nouvelle livraison, sans confondre avec les autres std::invalid_argument du traitement.
+- Session::unsubscribe supprime un abonnement durable (absent de la proposition).
+- En mode AUTO / DUPS_OK, Receiver::receive acquitte avant de rendre le message (comme JMS) ; Listener utilise une
+  session CLIENT pour acquitter après traitement (AUTO si le fournisseur n'a pas ACKNOWLEDGE).
+- Connexions : std::shared_ptr (le Listener garde sa connexion) ; MemoryBroker::connect() crée une connexion.
 
 Décisions (2026-12-04)
 ----------------------

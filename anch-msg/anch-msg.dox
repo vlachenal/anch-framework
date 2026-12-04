@@ -1,0 +1,72 @@
+/*! \page page_msg AnCH messaging library documentation
+ *
+ * \tableofcontents
+ *
+ * \section msg_intro_sec Introduction
+ *
+ * AnCH messaging library sends and receives messages through named destinations, with the same API whatever the
+ * provider: in the process (memory provider), or through a broker (RabbitMQ, planned). Its model is inspired by
+ * JMS 2.0. Message bodies are written and read with anch-codec codecs (see \ref page_codec ).
+ *
+ * anch-msg is built with \c ANCH_BUILD_MSG (\c ON by default), with anch-codec:
+ * \code{.cmake}
+find_package(Anch REQUIRED)
+target_link_libraries(my-app PRIVATE anch::msg)
+\endcode
+ *
+ * anch-events notifies observers of the process, typed at compilation, without serialization nor acknowledgement ;
+ * anch-msg uses destinations named at runtime, serialized messages, acknowledgements and new deliveries.
+ *
+ * \section msg_model_sec Model
+ *
+ * - \ref anch::msg::Message "Message": headers (identifier (UUID v7), timestamp, correlation identifier, reply
+ *   destination, ordering key, content type), properties and body (bytes). A message is a value, without delivery
+ *   state.
+ * - Destinations: a \ref anch::msg::Queue "Queue" (each message is received by one receiver) or a
+ *   \ref anch::msg::Topic "Topic" (each message is received by every subscription). A
+ *   \ref anch::msg::Subscription "Subscription" is temporary (without name), durable (named: it keeps messages while
+ *   it has no receiver) and may be shared by several receivers.
+ * - \ref anch::msg::Connection "Connection": connection to a provider, shared by threads.
+ * - \ref anch::msg::Session "Session": sends messages and creates receivers, in one thread.
+ * - \ref anch::msg::Receiver "Receiver": pulls messages from a queue or a subscription ; a received message is a
+ *   \ref anch::msg::Delivery "Delivery", acknowledged or rejected.
+ * - \ref anch::msg::Listener "Listener": threads which give received messages to a handler.
+ *
+ * \snippet{trimleft} anch-msg/examples/msg.cpp memory
+ *
+ * \section msg_ack_sec Acknowledgements
+ *
+ * Delivery is at least once: a message which is not acknowledged is delivered again, so that processing has to be
+ * idempotent (the message identifier detects duplicates). With the \c AUTO acknowledgement mode
+ * (\ref anch::msg::Acknowledge "Acknowledge"), \ref anch::msg::Receiver::receive "receive" acknowledges the message ;
+ * with \c CLIENT , the application acknowledges or rejects each delivery:
+ * \snippet{trimleft} anch-msg/examples/msg.cpp acknowledge
+ *
+ * \section msg_listener_sec Listeners
+ *
+ * A \ref anch::msg::Listener "Listener" processes messages in its threads, each with its own session. A message is
+ * acknowledged when the handler returns, delivered again when it raises an exception (until
+ * \ref anch::msg::ListenerOptions::maxDeliveries "maxDeliveries"), and rejected at once when its body is invalid
+ * (\ref anch::msg::InvalidBody "InvalidBody"). \ref anch::msg::Listener::stop "stop" finishes the messages being
+ * processed:
+ * \snippet{trimleft} anch-msg/examples/msg.cpp listener
+ *
+ * \section msg_capabilities_sec Capabilities
+ *
+ * Providers do not have the same features: each connection declares its \ref anch::msg::Capabilities "capabilities"
+ * (\ref anch::msg::Capability "Capability": priorities, expiration, delay, durable or shared subscriptions,
+ * transactions, ...). Using an absent capability raises an \ref anch::msg::MsgException "MsgException": an option is
+ * never silently ignored.
+ *
+ * \section msg_providers_sec Providers
+ *
+ * Public methods of \ref anch::msg::Connection "Connection", \ref anch::msg::Session "Session" and
+ * \ref anch::msg::Receiver "Receiver" are not virtual: they check capabilities and states, then call protected
+ * methods (\c doSend , \c doReceive , ...) implemented by providers. Reception is pulled with a timeout by every
+ * provider ; listeners are built on it.
+ *
+ * The memory provider (\ref anch::msg::MemoryBroker "MemoryBroker") is part of the library: queues and topics of the
+ * process, every capability but transactions, dead letter queue
+ * \ref anch::msg::MemoryBroker::DEAD_LETTER_QUEUE "anch.msg.dead-letter". It is used for tests and for asynchronous
+ * processing inside an application.
+ */

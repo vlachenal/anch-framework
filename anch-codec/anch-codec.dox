@@ -10,7 +10,7 @@
  *
  * \section codec_libs_sec Libraries
  *
- * anch-codec is built with anch-rest (since 0.3, codecs were part of anch-rest in 0.2). The core has no format
+ * anch-codec is built with anch-rest or anch-msg (since 0.3, codecs were part of anch-rest in 0.2). The core has no format
  * dependency ; each format is a plugin library built according to its option. Plugins with external dependencies
  * are skipped with a CMake status message when their dependencies are not found.
  *
