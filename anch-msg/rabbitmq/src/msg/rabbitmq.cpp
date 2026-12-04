@@ -25,7 +25,10 @@
 
 #include <rabbitmq-c/amqp.h>
 #include <rabbitmq-c/framing.h>
+#include <rabbitmq-c/ssl_socket.h>
 #include <rabbitmq-c/tcp_socket.h>
+
+#include "log/loggerFactory.hpp"
 
 #include <chrono>
 #include <deque>
@@ -140,6 +143,18 @@ namespace anch::msg::rabbitmq::detail {
     std::string deadLetterQueue;
     /*! Unused queues expiration */
     std::optional<int64_t> queueExpires;
+    /*! \c true for amqps */
+    bool tls;
+    /*! Trusted authorities file (system store when empty) */
+    std::string tlsCa;
+    /*! Client certificate file (mutual authentication) */
+    std::string tlsCert;
+    /*! Client key file (mutual authentication) */
+    std::string tlsKey;
+    /*! Client key password */
+    std::optional<std::string> tlsKeyPassword;
+    /*! \c true to check the broker certificate and host name */
+    bool tlsVerify;
 
     /*!
      * Read settings
@@ -157,9 +172,6 @@ namespace anch::msg::rabbitmq::detail {
       if(amqp_parse_url(buffer.data(), &info) != AMQP_STATUS_OK) {
 	throw MsgException("Messaging configuration " + configuration.name + ": invalid URL " + url);
       }
-      if(info.ssl) {
-	throw MsgException("Messaging configuration " + configuration.name + ": amqps is not supported yet");
-      }
       settings.host = info.host;
       settings.port = info.port;
       settings.user = info.user;
@@ -175,6 +187,35 @@ namespace anch::msg::rabbitmq::detail {
       settings.deadLetterQueue = configuration.parameter("dead-letter-queue").value_or("anch.msg.dead-letter");
       if(configuration.parameter("queue-expires")) {
 	settings.queueExpires = integer(configuration, "queue-expires", 0, INT32_MAX);
+      }
+      settings.tls = (info.ssl != 0);
+      settings.tlsCa = configuration.parameter("tls-ca").value_or("");
+      settings.tlsCert = configuration.parameter("tls-cert").value_or("");
+      settings.tlsKey = configuration.parameter("tls-key").value_or("");
+      if(std::optional<std::string_view> password = configuration.parameter("tls-key-password")) {
+	settings.tlsKeyPassword = std::string(*password);
+      }
+      const std::string verify(configuration.parameter("tls-verify").value_or("true"));
+      if(verify != "true" && verify != "false") {
+	throw MsgException("Messaging configuration " + configuration.name + ": invalid tls-verify '" + verify + "'");
+      }
+      settings.tlsVerify = (verify == "true");
+      if(!settings.tls) {
+	for(const auto& [key, value] : configuration.parameters) {
+	  if(key.starts_with("tls-")) {
+	    throw MsgException("Messaging configuration " + configuration.name + ": " + key + " needs an amqps URL");
+	  }
+	}
+      }
+      if(settings.tlsCert.empty() != settings.tlsKey.empty()) {
+	throw MsgException("Messaging configuration " + configuration.name + ": tls-cert and tls-key go together");
+      }
+      if(settings.tlsKeyPassword && settings.tlsKey.empty()) {
+	throw MsgException("Messaging configuration " + configuration.name + ": tls-key-password needs tls-key");
+      }
+      if(settings.tls && !settings.tlsVerify) {
+	anch::log::LoggerFactory::getLogger("anch::msg::rabbitmq")
+	  .warn("Messaging configuration ", configuration.name, ": broker certificate is not checked (tls-verify=false)");
       }
       return settings;
     }
@@ -335,7 +376,7 @@ namespace anch::msg::rabbitmq::detail {
 	throw MsgException("Unable to allocate AMQP connection", true);
       }
       try {
-	amqp_socket_t* socket = amqp_tcp_socket_new(_state);
+	amqp_socket_t* socket = _settings.tls ? tlsSocket() : amqp_tcp_socket_new(_state);
 	if(socket == NULL) {
 	  throw MsgException("Unable to create AMQP socket", true);
 	}
@@ -360,6 +401,37 @@ namespace anch::msg::rabbitmq::detail {
 	_state = NULL;
 	throw;
       }
+    }
+
+    /*!
+     * Create and configure a TLS socket
+     *
+     * \return the socket
+     *
+     * \throw anch::msg::MsgException when the certificates can not be loaded
+     */
+    amqp_socket_t* tlsSocket() {
+      amqp_socket_t* socket = amqp_ssl_socket_new(_state);
+      if(socket == NULL) {
+	throw MsgException("Unable to create AMQP TLS socket", true);
+      }
+      checkStatus(amqp_ssl_socket_set_ssl_versions(socket, AMQP_TLSv1_2, AMQP_TLSvLATEST), "TLS versions");
+      if(_settings.tlsCa.empty()) {
+	checkStatus(amqp_ssl_socket_enable_default_verify_paths(socket), "Loading system trusted authorities");
+      } else {
+	checkStatus(amqp_ssl_socket_set_cacert(socket, _settings.tlsCa.data()),
+		    "Loading trusted authorities " + _settings.tlsCa);
+      }
+      if(!_settings.tlsKey.empty()) {
+	if(_settings.tlsKeyPassword) {
+	  amqp_ssl_socket_set_key_passwd(socket, _settings.tlsKeyPassword->data());
+	}
+	checkStatus(amqp_ssl_socket_set_key(socket, _settings.tlsCert.data(), _settings.tlsKey.data()),
+		    "Loading client certificate " + _settings.tlsCert);
+      }
+      amqp_ssl_socket_set_verify_peer(socket, _settings.tlsVerify ? 1 : 0);
+      amqp_ssl_socket_set_verify_hostname(socket, _settings.tlsVerify ? 1 : 0);
+      return socket;
     }
 
     /*!
