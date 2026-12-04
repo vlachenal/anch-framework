@@ -357,9 +357,51 @@ fournisseur est choisi par configuration à l'exécution.
 - RabbitMQ : sujets = échanges fanout ; abonnement durable = file <sujet>.<abonnement> ; non partagé = consommateur
   exclusif (un second receveur rend la session inutilisable : erreur fatale de canal) ; messages expirés et rejetés
   vers la file d'erreurs (DLX), contrairement au fournisseur mémoire qui abandonne les messages expirés.
-- RabbitMQ : horodatage en nanosecondes dans l'en-tête x-anch-timestamp (timestamp AMQP en secondes) ; amqps pas
-  encore pris en charge (refusé) ; DELAY absent (greffon du broker).
+- RabbitMQ : horodatage en nanosecondes dans l'en-tête x-anch-timestamp (timestamp AMQP en secondes) ; amqps ajouté
+  ensuite (voir « Compléments RabbitMQ ») ; DELAY absent.
 - librabbitmq-c trouvée par pkg-config : le paquet CMake d'Arch Linux référence une bibliothèque statique absente.
+
+Compléments RabbitMQ (validés le 2026-12-04)
+--------------------------------------------
+1. amqps (TLS, amqp_ssl_socket de librabbitmq-c, OpenSSL) :
+   - URL amqps://... (port 5671 par défaut, donné par amqp_parse_url) ;
+   - paramètres :
+     - tls-ca : fichier des autorités de confiance (défaut : magasin du système,
+       amqp_ssl_socket_enable_default_verify_paths) ;
+     - tls-cert et tls-key : certificat et clé du client, pour l'authentification mutuelle (facultatifs, ensemble) ;
+       tls-key-password : mot de passe de la clé (facultatif) ;
+     - tls-verify : true par défaut (vérification du certificat et du nom d'hôte du broker) ; false seulement pour
+       les tests ou les certificats auto-signés sans autorité, avec un avertissement dans les traces ;
+   - TLS 1.2 au minimum (amqp_ssl_socket_set_ssl_versions) ;
+   - authentification toujours PLAIN (utilisateur / mot de passe de l'URL) ; EXTERNAL (certificat client comme
+     identité, greffon rabbitmq_auth_mechanism_ssl) hors périmètre ;
+   - paramètres tls-* refusés avec une URL amqp:// (erreur de configuration plutôt qu'ignorés).
+   - aucun appel direct à OpenSSL dans anch-msg : librabbitmq-c gère TLS (handshake, vérification, lecture /
+     écriture chiffrées, initialisation automatique d'OpenSSL depuis la 0.13) derrière amqp_ssl_socket_*, qui ne
+     prend que des chemins de fichiers et des options ; OpenSSL reste une dépendance de librabbitmq-c, pas
+     d'anch-msg. Étendre anch-crypto n'apporterait rien ici : amqp_socket_t est opaque (seules les sockets TCP et SSL
+     de la bibliothèque existent), une couche TLS d'anch-crypto ne pourrait pas y être branchée. Une couche TLS
+     propre au framework ne servirait qu'à un pilote sur anch-network (STOMP).
+2. Tests :
+   - script .github/scripts/rabbitmq-tls.sh <répertoire> : crée avec openssl une autorité, un certificat serveur
+     (localhost) et un certificat client, et écrit le fragment de configuration RabbitMQ (listeners.ssl.default = 5671,
+     ssl_options.cacertfile / certfile / keyfile, verify_peer sans fail_if_no_peer_cert) ;
+   - CI : start-databases.sh l'appelle avant de démarrer le broker (RABBITMQ_CONFIG_FILE) ;
+   - en local : même script, puis copie de la configuration dans /etc/rabbitmq et redémarrage du service (sudo, par
+     l'utilisateur) ;
+   - tests msg-rabbitmq-tls-* (label rabbitmq) : envoi / réception en amqps vérifié par l'autorité, certificat refusé
+     sans tls-ca (autorité inconnue), nom d'hôte refusé (127.0.0.1 hors du certificat), authentification mutuelle,
+     paramètres tls-* refusés en amqp:// ; URL et répertoire des certificats par ANCH_TEST_RABBITMQ_TLS_URL et
+     ANCH_TEST_RABBITMQ_TLS_DIR (défauts : amqps://guest:guest@localhost:5671/ et le répertoire du script en CI).
+   Le compte guest n'est accepté que depuis localhost : les tests restent locaux.
+3. DELAY : pas dans cette étape.
+   - le greffon rabbitmq_delayed_message_exchange est archivé et incompatible avec RabbitMQ 4.3 (il repose sur Mnesia,
+     retiré en 4.3) ;
+   - RabbitMQ 4.4 apporte le délai natif des files quorum : à reprendre avec un paramètre queue-type=quorum, qui
+     apporterait aussi le compte exact des livraisons (x-delivery-count) ; limites des files quorum à étudier alors
+     (deux niveaux de priorité seulement, pas de x-max-priority, files exclusives impossibles) ;
+   - alternative écartée : TTL + DLX, une file d'attente par valeur de délai (le TTL par message n'expire qu'en tête
+     de file), et une par sujet : trop de files.
 
 Décisions (2026-12-04)
 ----------------------

@@ -51,7 +51,8 @@ using anch::codec::Text;
 using namespace std::chrono_literals;
 
 // Integration tests with a RabbitMQ broker: URL from ANCH_TEST_RABBITMQ_URL (amqp://guest:guest@localhost:5672/ by
-// default). Each test process uses its own queues and dead letter queue (random prefix), deleted by the broker one
+// default) ; TLS tests: URL from ANCH_TEST_RABBITMQ_TLS_URL (amqps://guest:guest@localhost:5671/ by default),
+// certificates created by .github/scripts/rabbitmq-tls.sh in ANCH_TEST_RABBITMQ_TLS_DIR (/etc/rabbitmq/tls by default). Each test process uses its own queues and dead letter queue (random prefix), deleted by the broker one
 // minute after their last use.
 
 namespace {
@@ -191,7 +192,6 @@ testConnect() {
   anch::ut::assertThat(!connection->capabilities().has(Capability::DELAY), "RabbitMQ has no delay");
   expectError([]() { ConnectionFactory::connect(configuration("amqp://guest:guest@localhost:1/")); },
 	      "Connection to a closed port");
-  expectError([]() { ConnectionFactory::connect(configuration("amqps://guest:guest@localhost/")); }, "amqps URL");
   expectError([]() { ConnectionFactory::connect(configuration("amqp://unknown:unknown@localhost:5672/")); },
 	      "Invalid credentials");
   std::unique_ptr<Session> session = connection->session();
@@ -425,6 +425,129 @@ testListener() {
   anch::ut::assertThat(failures == 3, "Failing message should be delivered 3 times ; found {}", failures.load());
 }
 
+// TLS +
+namespace {
+
+  /*!
+   * Environment variable or default value
+   *
+   * \param name the variable name
+   * \param defaultValue the default value
+   *
+   * \return the value
+   */
+  std::string
+  env(const char* name, const char* defaultValue) {
+    const char* value = std::getenv(name);
+    return (value == NULL) ? defaultValue : value;
+  }
+
+  /*!
+   * TLS test file (created by .github/scripts/rabbitmq-tls.sh)
+   *
+   * \param file the file name
+   *
+   * \return the file path
+   */
+  std::string
+  tlsFile(std::string_view file) {
+    return env("ANCH_TEST_RABBITMQ_TLS_DIR", "/etc/rabbitmq/tls") + '/' + std::string(file);
+  }
+
+  /*!
+   * amqps connection configuration
+   *
+   * \param parameters the TLS parameters
+   * \param url the URL (environment or default when empty)
+   *
+   * \return the configuration
+   */
+  ConnectionConfiguration
+  tlsConfiguration(std::map<std::string, std::string, std::less<>> parameters, std::string url = std::string()) {
+    ConnectionConfiguration config = configuration(url.empty()
+						   ? env("ANCH_TEST_RABBITMQ_TLS_URL", "amqps://guest:guest@localhost:5671/")
+						   : url);
+    config.parameters.merge(parameters);
+    return config;
+  }
+
+  /*!
+   * Send and receive a message through a connection
+   *
+   * \param connection the connection
+   * \param queue the queue name
+   */
+  void
+  roundTrip(const std::shared_ptr<Connection>& connection, std::string_view queue) {
+    std::unique_ptr<Session> session = connection->session();
+    session->send<Text>(Queue{name(queue)}, std::string("secret"));
+    std::unique_ptr<Receiver> receiver = session->receiver(Queue{name(queue)});
+    const std::string body = text(expect(*receiver).message());
+    anch::ut::assertThat(body == "secret", "Unexpected message {}", body);
+  }
+
+}
+
+void
+testTlsAuthority() {
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({{"tls-ca", tlsFile("ca.pem")}})), "tls");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({})); },
+	      "Broker certificate signed by an authority which is not in the system store");
+}
+
+void
+testTlsHostname() {
+  std::string url = env("ANCH_TEST_RABBITMQ_TLS_URL", "amqps://guest:guest@localhost:5671/");
+  const std::size_t host = url.find("@localhost");
+  anch::ut::assertThat(host != std::string::npos, "TLS test URL host has to be localhost: {}", url);
+  url.replace(host + 1, 9, "127.0.0.1");
+  expectError([&url]() { ConnectionFactory::connect(tlsConfiguration({{"tls-ca", tlsFile("ca.pem")}}, url)); },
+	      "Host name which is not in the broker certificate");
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({{"tls-verify", "false"}}, url)), "tls-unverified");
+}
+
+void
+testTlsClientCertificate() {
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({
+	  {"tls-ca", tlsFile("ca.pem")},
+	  {"tls-cert", tlsFile("client.pem")},
+	  {"tls-key", tlsFile("client.key")}
+	})), "tls-client");
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({
+	  {"tls-ca", tlsFile("ca.pem")},
+	  {"tls-cert", tlsFile("client.pem")},
+	  {"tls-key", tlsFile("client-protected.key")},
+	  {"tls-key-password", "anch"}
+	})), "tls-client");
+  expectError([]() {
+    ConnectionFactory::connect(tlsConfiguration({
+	  {"tls-ca", tlsFile("ca.pem")},
+	  {"tls-cert", tlsFile("client.pem")},
+	  {"tls-key", tlsFile("client-protected.key")},
+	  {"tls-key-password", "wrong"}
+	}));
+  }, "Wrong key password");
+  expectError([]() {
+    ConnectionFactory::connect(tlsConfiguration({{"tls-ca", tlsFile("missing.pem")}}));
+  }, "Missing authorities file");
+}
+
+void
+testTlsConfiguration() {
+  expectError([]() {
+    ConnectionConfiguration config = configuration();
+    config.parameters.emplace("tls-ca", tlsFile("ca.pem"));
+    ConnectionFactory::connect(config);
+  }, "TLS parameter with an amqp URL");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-cert", tlsFile("client.pem")}})); },
+	      "Certificate without key");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-key-password", "anch"}})); },
+	      "Key password without key");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-verify", "maybe"}})); },
+	      "Invalid tls-verify");
+}
+// TLS -
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -439,5 +562,9 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("msg-rabbitmq-priority-expiration", testPriorityExpiration)
     .add("msg-rabbitmq-transaction", testTransaction)
     .add("msg-rabbitmq-listener", testListener)
+    .add("msg-rabbitmq-tls-authority", testTlsAuthority)
+    .add("msg-rabbitmq-tls-hostname", testTlsHostname)
+    .add("msg-rabbitmq-tls-client-certificate", testTlsClientCertificate)
+    .add("msg-rabbitmq-tls-configuration", testTlsConfiguration)
     ;
 }

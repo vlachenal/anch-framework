@@ -25,12 +25,14 @@ add_test(NAME msg-factory-memory COMMAND anch-msg-factory-test -t msg-factory-me
 add_test(NAME msg-factory-registered-driver COMMAND anch-msg-factory-test -t msg-factory-registered-driver)
 add_test(NAME msg-factory-library COMMAND anch-msg-factory-test -t msg-factory-library)
 
-# RabbitMQ driver: needs a running broker (ANCH_TEST_RABBITMQ_URL, amqp://guest:guest@localhost:5672/ by default) +
+# RabbitMQ driver: needs a running broker (ANCH_TEST_RABBITMQ_URL, amqp://guest:guest@localhost:5672/ by default) ;
+# TLS tests need its TLS listener (.github/scripts/rabbitmq-tls.sh) +
 if(ANCH_MSG_RABBITMQ_ENABLED)
   # The driver is loaded with dlopen by the connections factory
   anch_add_executable(anch-msg-rabbitmq-test SOURCES testRabbitMQ.cpp LIBS anch::msg anch::ut)
   add_dependencies(anch-msg-rabbitmq-test anch-msg-rabbitmq)
-  set(rabbitmq_tests connect queue competing topic shared acknowledge priority-expiration transaction listener)
+  set(rabbitmq_tests connect queue competing topic shared acknowledge priority-expiration transaction listener
+    tls-authority tls-hostname tls-client-certificate tls-configuration)
   foreach(test IN LISTS rabbitmq_tests)
     add_test(NAME msg-rabbitmq-${test} COMMAND anch-msg-rabbitmq-test -t msg-rabbitmq-${test})
     set_tests_properties(msg-rabbitmq-${test} PROPERTIES

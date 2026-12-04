@@ -85,7 +85,10 @@ prefetch=20
  *   \c \<topic\>.\<subscription\> bound to its topic, a temporary subscription an exclusive queue ;
  * - a message rejected with new delivery is published again at the end of its queue with its delivery count ;
  *   expired and rejected messages go to the dead letter queue ;
- * - capabilities: everything but \c DELAY (needs a broker plugin).
+ * - \c amqps URLs use TLS (1.2 at least, handled by librabbitmq-c), with parameters \c tls-ca , \c tls-cert ,
+ *   \c tls-key , \c tls-key-password and \c tls-verify ;
+ * - capabilities: everything but \c DELAY (the delayed messages plugin does not work with RabbitMQ 4.3 ; delays of
+ *   quorum queues, from RabbitMQ 4.4, are planned).
  *
  * \section msg_providers_sec Providers
  *

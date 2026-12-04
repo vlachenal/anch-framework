@@ -141,6 +141,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-msg-rabbitmq (target `anch::msg-rabbitmq`, option `ANCH_MSG_RABBITMQ`, skipped when librabbitmq-c is not found):
   RabbitMQ driver (AMQP 0-9-1): durable queues with priorities and dead letter queue, fanout exchanges for topics,
   durable, shared and temporary subscriptions, acknowledgements, delivery count, expiration, properties, transactions.
+- anch-msg-rabbitmq: `amqps` URLs (TLS 1.2 at least, handled by librabbitmq-c) with parameters `tls-ca`, `tls-cert`,
+  `tls-key`, `tls-key-password` and `tls-verify`.
 - anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):
   `Digest` (MD5, SHA-1, SHA-2, SHA-3), `Mac` (`Hmac`, constant time `verify`), `Aead` (AES-128-GCM, AES-256-GCM,
   ChaCha20-Poly1305: `seal` generates the nonce, `open` returns `std::expected` and refuses modified messages), `Kdf`

@@ -33,13 +33,22 @@ namespace anch::msg::rabbitmq {
    * Connect to a RabbitMQ broker (AMQP 0-9-1, librabbitmq-c)
    *
    * Parameters of the configuration:
-   * - \c url : broker URL, \c amqp://guest:guest\@localhost:5672/ by default (\c amqps is not supported yet) ;
+   * - \c url : broker URL, \c amqp://guest:guest\@localhost:5672/ by default ; \c amqps:// for TLS (port 5671 by
+   *   default) ;
    * - \c prefetch : unacknowledged messages sent in advance to each session, 10 by default ;
    * - \c heartbeat : heartbeat interval in seconds, 0 (disabled) by default ;
    * - \c persistent : \c true (default) to store messages on disk ;
    * - \c dead-letter-queue : queue of rejected messages, \c anch.msg.dead-letter by default ;
    * - \c queue-expires : delay in milliseconds after which an unused queue is deleted (\c x-expires ), none by
-   *   default.
+   *   default ;
+   * - TLS parameters (\c amqps URL only):
+   *   - \c tls-ca : trusted authorities file (PEM), system trusted authorities by default ;
+   *   - \c tls-cert and \c tls-key : client certificate and key files (PEM), for mutual authentication ;
+   *   - \c tls-key-password : client key password ;
+   *   - \c tls-verify : \c true (default) to check the broker certificate and host name ; \c false is logged as a
+   *     warning.
+   *
+   * TLS (1.2 at least) is handled by librabbitmq-c (OpenSSL). Authentication uses the user and password of the URL.
    *
    * Each session has its own AMQP connection and channel (librabbitmq-c connections are not thread safe). Queues
    * and exchanges are declared at their first use: durable queues with priorities (0 to 9) and the dead letter
