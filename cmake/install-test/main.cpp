@@ -31,6 +31,13 @@
 #include "crypto/experimental.hpp"
 #include "crypto/experimental/hash/sha256.hpp"
 #endif
+#ifdef ANCH_TEST_MSG
+#include "msg/connection.hpp"
+#include "msg/memoryBroker.hpp"
+#include "codec/text.hpp"
+
+#include <chrono>
+#endif
 #ifdef ANCH_TEST_REST
 #include "codec/json.hpp"
 
@@ -109,6 +116,21 @@ main() {
   anch::rest::Request request(anch::rest::Method::GET, "/pets/4a1b5c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d");
   const anch::rest::Response response = api.handle(request);
   check(anch::rest::code(response.getStatus()) == 200 && response.content() == json, "anch-rest-server: " + response.content());
+#endif
+#ifdef ANCH_TEST_MSG
+  // anch-msg (memory provider)
+  {
+    anch::msg::MemoryBroker broker;
+    std::unique_ptr<anch::msg::Session> session = broker.connect()->session();
+    session->send<anch::codec::Text>(anch::msg::Queue{"install"}, std::string("message"));
+    std::unique_ptr<anch::msg::Receiver> receiver = session->receiver(anch::msg::Queue{"install"});
+    std::optional<anch::msg::Delivery> delivery = receiver->receive(std::chrono::seconds(1));
+    std::string text;
+    if(delivery) {
+      delivery->message().body<anch::codec::Text>(text);
+    }
+    check(text == "message", "anch-msg: '" + text + "'");
+  }
 #endif
   std::cout << failures << " failure(s)" << std::endl;
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

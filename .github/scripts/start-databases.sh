@@ -1,6 +1,7 @@
 #!/bin/sh
-# Start MariaDB and PostgreSQL in the CI container (no systemd) and create anch-sql test databases.
-# Tests connect to localhost: MariaDB through /run/mysqld/mysqld.sock, PostgreSQL through TCP.
+# Start MariaDB, PostgreSQL and RabbitMQ in the CI container (no systemd) and create anch-sql test databases.
+# Tests connect to localhost: MariaDB through /run/mysqld/mysqld.sock, PostgreSQL and RabbitMQ (guest account,
+# anch-msg tests) through TCP.
 # Usage: start-databases.sh <repository root>
 set -eu
 
@@ -37,3 +38,20 @@ as_postgres psql -q -c "CREATE USER anch PASSWORD 'anch'"
 as_postgres createdb -O anch anch_test
 PGPASSWORD=anch psql -q -h localhost -U anch -d anch_test -v ON_ERROR_STOP=1 -f "${root}/anch-sql/test/postgresql_init.sql"
 # PostgreSQL -
+
+# RabbitMQ +
+# Started as rabbitmq without PAM (as PostgreSQL), node name independent of the container host name
+as_rabbitmq() {
+  (cd /var/lib/rabbitmq && setpriv --reuid=rabbitmq --regid=rabbitmq --init-groups \
+    env HOME=/var/lib/rabbitmq RABBITMQ_NODENAME=rabbit@localhost "$@")
+}
+mkdir -p /var/lib/rabbitmq /var/log/rabbitmq
+chown -R rabbitmq:rabbitmq /var/lib/rabbitmq /var/log/rabbitmq
+as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmq-server -detached
+# The detached node registers itself after a while: wait for it, then for the end of its startup
+for _ in $(seq 60); do
+  as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmq-diagnostics -q ping > /dev/null 2>&1 && break
+  sleep 1
+done
+as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmqctl --timeout 120 await_startup
+# RabbitMQ -

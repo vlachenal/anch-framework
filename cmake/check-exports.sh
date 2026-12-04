@@ -6,8 +6,9 @@
 # AnCH libraries are built with hidden symbols visibility (see anch_add_library in cmake/AnchHelpers.cmake).
 # This script fails when:
 # - a library exports a symbol outside the anch namespace which is not an expected entry point (SQL drivers
-#   'create_connection' functions loaded with dlsym, nginx application, anch-ut main). Instantiations of the C++
-#   standard library and of third party libraries templates (default visibility) are ignored;
+#   'create_connection' functions and messaging drivers 'anch_msg_create_connection' loaded with dlsym, nginx
+#   application, anch-ut main). Instantiations of the C++ standard library and of third party libraries templates
+#   (default visibility) are ignored;
 # - a library does not export any anch symbol (hidden visibility without export macro).
 #
 # Symbols are classified with their mangled names (Itanium C++ ABI): demangled names of templates are not reliable
@@ -27,7 +28,7 @@ for lib in "${libdir}"/*.so; do
     {
       sym = $3
       # Entry points declared outside the anch namespace
-      if(sym ~ /^(create_connection|create_shared_connection|delete_connection|anch_rest_application|main)$/) next
+      if(sym ~ /^(create_connection|create_shared_connection|delete_connection|anch_msg_create_connection|anch_rest_application|main)$/) next
       # AddressSanitizer ODR indicators
       if(sym ~ /^__odr_asan\./) next
       # Global placement new and delete (inline functions emitted without optimization)

@@ -34,6 +34,7 @@
  * | \ref page_sql "anch-sql" | SQL abstraction layer and connection pools for MySQL/MariaDB, PostgreSQL and SQLite |
  * | \ref page_csv "anch-csv" | CSV records reading and writing (RFC 4180), as streams |
  * | \ref page_codec "anch-codec" | Codecs (media types, negotiation) and format plugins: JSON, Protocol Buffers, Thrift |
+ * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ |
  * | \ref page_rest "anch-rest" | REST API declaration (nginx module), HTTP client (libcurl), Protobuf / gRPC / Connect and Thrift RPC |
  * | \ref page_oas "anch-oas" | OpenAPI 3.0 models generator (\c anch-oas-gen ) |
  *
@@ -51,6 +52,7 @@
  * - anch-rest nginx module: nginx sources (built with \c --with-threads )
  * - anch-rest Protobuf codecs and RPC: Protobuf (and gRPC for the gRPC server), built when they are found
  * - anch-rest Thrift codecs and RPC: Thrift and Boost headers, built when they are found
+ * - anch-msg RabbitMQ driver: librabbitmq-c, built when it is found
  *
  * \section install_sec Installation
  *
@@ -63,7 +65,7 @@ cmake --install build/release --prefix /usr/local
 \endcode
  *
  * Main options: \c ANCH_BUILD_TESTS , \c BUILD_SHARED_LIBS , optional libraries (\c ANCH_BUILD_CRYPTO ,
- * \c ANCH_BUILD_SQL , \c ANCH_BUILD_OAS , \c ANCH_BUILD_REST ) and features (\c ANCH_UUID , \c ANCH_DATE ,
+ * \c ANCH_BUILD_SQL , \c ANCH_BUILD_OAS , \c ANCH_BUILD_REST , \c ANCH_BUILD_MSG ) and features (\c ANCH_UUID , \c ANCH_DATE ,
  * \c ANCH_SQL_MYSQL , \c ANCH_SQL_POSTGRESQL , \c ANCH_SQL_SQLITE3 , \c ANCH_REST_CURL , \c ANCH_REST_NGINX ,
  * \c ANCH_LOG_MIN_LEVEL , ...).\n
  * \n
@@ -90,6 +92,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-sql: anch-conf, anch-date, anch-utils
  * - anch-codec: anch-utils ; plugins: anch-codec-json (anch-json), anch-codec-protobuf (Protobuf), anch-codec-thrift
  *   (Thrift, Boost headers)
+ * - anch-msg: anch-codec, anch-conf, anch-uuid, anch-date, anch-log ; anch-msg-rabbitmq: anch-msg, librabbitmq-c
  * - anch-rest: anch-codec-json, anch-uuid
  * - anch-oas: anch-json
  *

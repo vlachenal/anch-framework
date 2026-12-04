@@ -21,7 +21,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache clang llvm compiler-rt openssl sqlite mariadb postgresql curl thrift boost protobuf grpc
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache clang llvm compiler-rt openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c rabbitmq
 
       - uses: actions/checkout@v7
 
@@ -38,7 +38,7 @@ jobs:
           key: ccache-v2-coverage-${{ github.sha }}
           restore-keys: ccache-v2-coverage-
 
-      - name: Start MariaDB and PostgreSQL
+      - name: Start MariaDB, PostgreSQL and RabbitMQ
         run: sh .github/scripts/start-databases.sh .
 
       - name: Build
