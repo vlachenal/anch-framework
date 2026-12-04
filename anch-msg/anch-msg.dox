@@ -5,7 +5,7 @@
  * \section msg_intro_sec Introduction
  *
  * AnCH messaging library sends and receives messages through named destinations, with the same API whatever the
- * provider: in the process (memory provider), or through a broker (RabbitMQ, planned). Its model is inspired by
+ * provider: in the process (memory provider), or through a broker (RabbitMQ). Its model is inspired by
  * JMS 2.0. Message bodies are written and read with anch-codec codecs (see \ref page_codec ).
  *
  * anch-msg is built with \c ANCH_BUILD_MSG (\c ON by default), with anch-codec:
@@ -57,6 +57,35 @@ target_link_libraries(my-app PRIVATE anch::msg)
  * (\ref anch::msg::Capability "Capability": priorities, expiration, delay, durable or shared subscriptions,
  * transactions, ...). Using an absent capability raises an \ref anch::msg::MsgException "MsgException": an option is
  * never silently ignored.
+ *
+ * \section msg_factory_sec Connections factory
+ *
+ * \ref anch::msg::ConnectionFactory "ConnectionFactory" creates connections from the \c anch::msg.\<name\> sections of
+ * the configuration (anch-conf): each section has a \c driver , other keys are driver parameters:
+ * \code{.ini}
+[anch::msg.events]
+driver=RabbitMQ
+url=amqp://guest:guest@localhost:5672/
+prefetch=20
+\endcode
+ * The \c memory driver is part of the library (one \ref anch::msg::MemoryBroker "MemoryBroker" per \c broker
+ * parameter) ; drivers linked with the application are registered with
+ * \ref anch::msg::ConnectionFactory::registerDriver "registerDriver" ; other drivers are loaded from the
+ * \c libanch-msg-\<driver\>.so library (\c dlopen ):
+ * \snippet{trimleft} anch-msg/examples/msg.cpp factory
+ *
+ * \section msg_rabbitmq_sec RabbitMQ
+ *
+ * The RabbitMQ driver (target \c anch::msg-rabbitmq , library \c libanch-msg-rabbitmq.so , option
+ * \c ANCH_MSG_RABBITMQ ) uses librabbitmq-c (AMQP 0-9-1) ; it is skipped with a CMake status message when
+ * librabbitmq-c is not found. Its parameters are described in \ref anch::msg::rabbitmq::connect "connect":
+ * - each session has its own AMQP connection and channel ;
+ * - queues are declared at their first use (durable, priorities 0 to 9, dead letter queue
+ *   \c anch.msg.dead-letter ), topics are fanout exchanges, a durable subscription is a queue
+ *   \c \<topic\>.\<subscription\> bound to its topic, a temporary subscription an exclusive queue ;
+ * - a message rejected with new delivery is published again at the end of its queue with its delivery count ;
+ *   expired and rejected messages go to the dead letter queue ;
+ * - capabilities: everything but \c DELAY (needs a broker plugin).
  *
  * \section msg_providers_sec Providers
  *

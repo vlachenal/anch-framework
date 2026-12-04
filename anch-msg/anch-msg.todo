@@ -325,7 +325,7 @@ fournisseur est choisi par configuration à l'exécution.
    fournisseur mémoire, tests (files, sujets, acquittements, nouvelle livraison, arrêt) : fait (2026-12-04), page
    anch-msg.dox et exemple anch-msg/examples/msg.cpp.
 3. Chargement des pilotes (ConnectionFactory, dlopen) et pilote RabbitMQ (librabbitmq-c) ; tests d'intégration avec
-   RabbitMQ lancé en CI (comme MariaDB et PostgreSQL : .github/scripts).
+   RabbitMQ lancé en CI (comme MariaDB et PostgreSQL : .github/scripts) : fait (2026-12-04).
 4. Autres fournisseurs selon les besoins ; adaptateur anch-events.
 5. Documentation : page anch-msg.dox avec exemples (anch-msg/examples, exécutés avec le fournisseur mémoire).
 
@@ -341,6 +341,25 @@ fournisseur est choisi par configuration à l'exécution.
 - En mode AUTO / DUPS_OK, Receiver::receive acquitte avant de rendre le message (comme JMS) ; Listener utilise une
   session CLIENT pour acquitter après traitement (AUTO si le fournisseur n'a pas ACKNOWLEDGE).
 - Connexions : std::shared_ptr (le Listener garde sa connexion) ; MemoryBroker::connect() crée une connexion.
+
+Écarts de l'implémentation (étape 3, 2026-12-04)
+-------------------------------------------------
+- ConnectionFactory est un objet (pas un singleton) : fromConfiguration() lit anch::msg ; pilotes enregistrés par
+  registerDriver (liés à l'application, bibliothèques statiques), sinon dlopen("libanch-msg-<pilote>.so") et
+  anch_msg_create_connection (nom distinct du create_connection des pilotes SQL) ; pilote memory : un MemoryBroker
+  par paramètre broker.
+- RabbitMQ : une connexion AMQP et un canal par session (librabbitmq-c n'est pas thread-safe) ; les receveurs d'une
+  session partagent le canal (messages des autres consommateurs mis en tampon) ; la connexion vérifie l'accès au
+  broker à sa création.
+- RabbitMQ : reject(true) republie le message en fin de file avec son nombre de livraisons (en-tête
+  x-anch-deliveries) puis l'acquitte : les files classiques ne comptent pas les livraisons (seulement
+  « redelivered »), le Listener aurait relivré sans fin ; l'ordre n'est donc pas conservé.
+- RabbitMQ : sujets = échanges fanout ; abonnement durable = file <sujet>.<abonnement> ; non partagé = consommateur
+  exclusif (un second receveur rend la session inutilisable : erreur fatale de canal) ; messages expirés et rejetés
+  vers la file d'erreurs (DLX), contrairement au fournisseur mémoire qui abandonne les messages expirés.
+- RabbitMQ : horodatage en nanosecondes dans l'en-tête x-anch-timestamp (timestamp AMQP en secondes) ; amqps pas
+  encore pris en charge (refusé) ; DELAY absent (greffon du broker).
+- librabbitmq-c trouvée par pkg-config : le paquet CMake d'Arch Linux référence une bibliothèque statique absente.
 
 Décisions (2026-12-04)
 ----------------------

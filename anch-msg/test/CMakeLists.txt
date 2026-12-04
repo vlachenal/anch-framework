@@ -1,5 +1,7 @@
 set_property(DIRECTORY PROPERTY LABELS msg)
 
+anch_copy_test_files(msg.ini)
+
 anch_add_executable(anch-msg-memory-test SOURCES testMemory.cpp LIBS anch::msg anch::ut)
 
 add_test(NAME msg-message-codec COMMAND anch-msg-memory-test -t msg-message-codec)
@@ -17,3 +19,23 @@ add_test(NAME msg-capabilities COMMAND anch-msg-memory-test -t msg-capabilities)
 add_test(NAME msg-listener COMMAND anch-msg-memory-test -t msg-listener)
 add_test(NAME msg-listener-retry COMMAND anch-msg-memory-test -t msg-listener-retry)
 add_test(NAME msg-listener-dead-letter COMMAND anch-msg-memory-test -t msg-listener-dead-letter)
+
+anch_add_executable(anch-msg-factory-test SOURCES testFactory.cpp LIBS anch::msg anch::ini anch::ut)
+add_test(NAME msg-factory-memory COMMAND anch-msg-factory-test -t msg-factory-memory)
+add_test(NAME msg-factory-registered-driver COMMAND anch-msg-factory-test -t msg-factory-registered-driver)
+add_test(NAME msg-factory-library COMMAND anch-msg-factory-test -t msg-factory-library)
+
+# RabbitMQ driver: needs a running broker (ANCH_TEST_RABBITMQ_URL, amqp://guest:guest@localhost:5672/ by default) +
+if(ANCH_MSG_RABBITMQ_ENABLED)
+  # The driver is loaded with dlopen by the connections factory
+  anch_add_executable(anch-msg-rabbitmq-test SOURCES testRabbitMQ.cpp LIBS anch::msg anch::ut)
+  add_dependencies(anch-msg-rabbitmq-test anch-msg-rabbitmq)
+  set(rabbitmq_tests connect queue competing topic shared acknowledge priority-expiration transaction listener)
+  foreach(test IN LISTS rabbitmq_tests)
+    add_test(NAME msg-rabbitmq-${test} COMMAND anch-msg-rabbitmq-test -t msg-rabbitmq-${test})
+    set_tests_properties(msg-rabbitmq-${test} PROPERTIES
+      LABELS "msg;rabbitmq"
+      ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-msg-rabbitmq>")
+  endforeach()
+endif()
+# RabbitMQ driver -

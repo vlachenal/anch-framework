@@ -99,9 +99,30 @@ listenerExample() {
 }
 //! [listener]
 
+//! [factory]
+#include "msg/connectionFactory.hpp"
+
+bool
+factoryExample() {
+  using namespace std::chrono_literals;
+  // Usually read from the anch::msg.<name> sections of the configuration: ConnectionFactory::fromConfiguration()
+  anch::msg::ConnectionFactory factory;
+  factory.add(anch::msg::ConnectionConfiguration{"events", "memory", {{"broker", "application"}}});
+  // With RabbitMQ: {"events", "RabbitMQ", {{"url", "amqp://guest:guest@localhost:5672/"}}}
+
+  std::shared_ptr<anch::msg::Connection> producer = factory.connect("events");
+  std::shared_ptr<anch::msg::Connection> consumer = factory.connect("events");   // same broker
+  std::unique_ptr<anch::msg::Session> receiving = consumer->session();
+  std::unique_ptr<anch::msg::Receiver> receiver = receiving->receiver(anch::msg::Queue{"events"});
+  producer->session()->send<anch::codec::Text>(anch::msg::Queue{"events"}, std::string("started"));
+  return receiver->receive(1s).has_value();
+}
+//! [factory]
+
 int
 main() {
   bool ok = memoryExample();
+  ok = factoryExample() && ok;
   ok = acknowledgeExample() && ok;
   ok = listenerExample() && ok;
   return ok ? 0 : 1;

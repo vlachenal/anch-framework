@@ -31,7 +31,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c rabbitmq ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 
@@ -48,7 +48,7 @@ jobs:
           key: ccache-v2-${{ matrix.preset }}-${{ github.sha }}
           restore-keys: ccache-v2-${{ matrix.preset }}-
 
-      - name: Start MariaDB and PostgreSQL
+      - name: Start MariaDB, PostgreSQL and RabbitMQ
         run: sh .github/scripts/start-databases.sh .
 
       - name: Configure
@@ -137,7 +137,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf openssl sqlite mariadb postgresql curl thrift boost protobuf grpc
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c
 
       - uses: actions/checkout@v7
 

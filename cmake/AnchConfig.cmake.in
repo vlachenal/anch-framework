@@ -30,6 +30,12 @@ if(@ANCH_BUILD_REST@ AND @ANCH_REST_CURL_ENABLED@)
   find_dependency(CURL)
 endif()
 
+# anch-msg-rabbitmq links librabbitmq-c (needed by static libraries)
+if(@ANCH_BUILD_MSG@ AND @ANCH_MSG_RABBITMQ_ENABLED@)
+  find_dependency(PkgConfig)
+  pkg_search_module(RabbitMQ REQUIRED IMPORTED_TARGET librabbitmq)
+endif()
+
 # anch-codec Protobuf and Thrift plugins and anch-rest gRPC library public headers include these libraries headers
 if(@ANCH_CODEC_PROTOBUF_ENABLED@)
   find_dependency(Protobuf CONFIG)

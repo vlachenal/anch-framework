@@ -15,3 +15,12 @@
  *
  * \brief Implementation details of providers.
  */
+
+/*!
+ * \namespace anch::msg::rabbitmq
+ *
+ * \brief RabbitMQ provider (library anch-msg-rabbitmq, librabbitmq-c).
+ *
+ * Usually loaded by \ref anch::msg::ConnectionFactory "ConnectionFactory" (driver \c RabbitMQ ) ;
+ * \ref anch::msg::rabbitmq::connect "connect" creates a connection when the library is linked.
+ */
