@@ -403,6 +403,58 @@ Compléments RabbitMQ (validés le 2026-12-04)
    - alternative écartée : TTL + DLX, une file d'attente par valeur de délai (le TTL par message n'expire qu'en tête
      de file), et une par sujet : trop de files.
 
+Adaptateur anch-events (validé le 2026-12-04)
+---------------------------------------------
+But : relier les événements typés d'un processus (EventBus<T>, Observable<T>) à une destination nommée, pour les
+diffuser à d'autres processus (RabbitMQ) ou les découpler dans un processus (fournisseur mémoire). Les deux modules
+restent séparés : l'adaptateur est dans anch-msg (msg/events.hpp), anch-msg dépend d'anch-events (en-têtes seuls).
+
+1. Sortant : EventPublisher<T, C> (C : codec de sérialisation de T, anch-codec)
+     anch::msg::EventPublisher<Order, anch::codec::Json> publisher(connection, Topic{"orders"});
+     anch::events::EventBus<Order>::AddObserver(publisher);   // ou observable.addObserver(publisher)
+   - Observer<T> : handle(Event<T>) sérialise event.body avec C, copie event.headers dans les propriétés du message
+     et l'envoie à la destination (Queue ou Topic) avec des SendOptions fixées à la construction ;
+   - le constructeur prend un EventBus<T>& ou un Observable<T>& facultatif pour s'y abonner lui-même, le destructeur
+     se désabonne (comme EventHandler) ; sans source, l'application appelle addObserver ;
+   - une session dédiée, protégée par un mutex (Observable notifie depuis le thread appelant, éventuellement
+     plusieurs) ; partie non template (session, mutex, traces, reprise) dans une classe exportée
+     detail::EventSender, la partie template ne fait que sérialiser ;
+   - handle est noexcept (Observer) : une erreur d'envoi est tracée (anch-log, logger anch::msg::EventPublisher) et
+     l'événement est perdu (au plus une fois, comme anch-events) ; une erreur fatale ferme la session, recréée au
+     prochain événement ; gestionnaire d'erreur facultatif std::function<void(const Event<T>&, std::exception_ptr)>
+     pour compter ou stocker les échecs ;
+   - EventBus : l'envoi se fait dans le thread du bus (envoi synchrone, retarde les autres observateurs du bus).
+2. Entrant : EventSubscriber<T, Cs...> (Cs : codecs de désérialisation acceptés, choisis par le type de contenu)
+     anch::msg::EventSubscriber<Order, anch::codec::Json> subscriber(connection, Subscription{Topic{"orders"}},
+                                                             anch::events::EventBus<Order>::getInstance());
+     subscriber.start();
+   - un Listener (threads, relivraisons, file d'erreurs) dont le gestionnaire désérialise le corps (InvalidBody :
+     file d'erreurs), copie les propriétés dans event.headers et appelle EventBus<T>::fireEvent ou
+     Observable<T>::notifyObservers ;
+   - acquittement après fireEvent (le bus met l'événement en file : traitement asynchrone, observateurs noexcept)
+     ou après notifyObservers (synchrone) ; ListenerOptions transmises ;
+   - start / stop / isRunning comme Listener.
+3. En-têtes et métadonnées :
+   - Event::headers <-> propriétés du message, telles quelles ;
+   - à la réception, ajout de l'en-tête x-anch-msg-source (toString de la source) ;
+   - l'EventPublisher ignore les événements portant x-anch-msg-source (option forwardReceived, false par défaut) :
+     évite la boucle sans fin d'un bus abonné et publié sur le même sujet (bus -> sujet -> bus -> sujet ...) ;
+   - identifiant, corrélation et horodatage du message ne sont pas copiés (Event n'a que des en-têtes texte) ;
+     option possible plus tard.
+4. Tests (fournisseur mémoire, sans broker) : EventBus -> sujet -> EventBus d'un autre type d'abonné, Observable
+   synchrone, en-têtes, boucle évitée, corps invalide en file d'erreurs, erreur d'envoi tracée et session recréée
+   (capacité refusée ou connexion fermée), plusieurs threads notifiant un Observable ; exemple documenté (snippet).
+
+Écart de l'implémentation : un abonnement temporaire est créé par le thread du Listener, après start() : les
+événements envoyés avant sont perdus (documenté : abonnement durable quand les premiers événements comptent).
+
+Décisions (2026-12-04) : propositions retenues pour les quatre questions.
+- Q1 : dans anch-msg, dépendance à anch-events (et non bibliothèque anch-msg-events à part) ;
+- Q2 : erreur d'envoi tracée, événement perdu, gestionnaire d'erreur facultatif (pas de nouvel essai) ;
+- Q3 : en-tête x-anch-msg-source et forwardReceived=false contre les boucles ;
+- Q4 : seulement les propriétés du message dans les en-têtes de l'événement (pas d'identifiant, de corrélation ni
+  d'horodatage).
+
 Décisions (2026-12-04)
 ----------------------
 Propositions retenues ; la section « Interface commune » fait foi.

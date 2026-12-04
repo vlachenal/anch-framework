@@ -1,7 +1,7 @@
 # AnCH messaging: JMS-like messaging API (queues, topics, acknowledgements, listeners) with interchangeable providers
 # (in-process memory provider in the library ; network providers as drivers, see anch-msg.todo)
 anch_add_library(anch-msg
-  PUBLIC_DEPS anch::codec anch::conf anch::uuid anch::date Threads::Threads
+  PUBLIC_DEPS anch::codec anch::conf anch::events anch::uuid anch::date Threads::Threads
   PRIVATE_DEPS anch::log ${CMAKE_DL_LIBS})
 
 # RabbitMQ driver (librabbitmq-c), loaded by ConnectionFactory (libanch-msg-rabbitmq.so) or linked +

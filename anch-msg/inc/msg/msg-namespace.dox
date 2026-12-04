@@ -6,7 +6,8 @@
  * It contains messages (\ref anch::msg::Message "Message"), destinations (\ref anch::msg::Queue "Queue",
  * \ref anch::msg::Topic "Topic", \ref anch::msg::Subscription "Subscription"), the providers interface
  * (\ref anch::msg::Connection "Connection", \ref anch::msg::Session "Session", \ref anch::msg::Receiver "Receiver"),
- * listeners (\ref anch::msg::Listener "Listener") and the memory provider (\ref anch::msg::MemoryBroker "MemoryBroker").
+ * listeners (\ref anch::msg::Listener "Listener"), the anch-events adapter (\ref anch::msg::EventPublisher
+ * "EventPublisher", \ref anch::msg::EventSubscriber "EventSubscriber") and the memory provider (\ref anch::msg::MemoryBroker "MemoryBroker").
  * See \ref page_msg "AnCH messaging library documentation".
  */
 

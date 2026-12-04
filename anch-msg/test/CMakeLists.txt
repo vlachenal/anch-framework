@@ -25,6 +25,13 @@ add_test(NAME msg-factory-memory COMMAND anch-msg-factory-test -t msg-factory-me
 add_test(NAME msg-factory-registered-driver COMMAND anch-msg-factory-test -t msg-factory-registered-driver)
 add_test(NAME msg-factory-library COMMAND anch-msg-factory-test -t msg-factory-library)
 
+# anch-events adapter +
+anch_add_executable(anch-msg-events-test SOURCES testEvents.cpp LIBS anch::msg anch::ut)
+foreach(test IN ITEMS bus-to-observable observable-to-bus loop invalid-body send-error threads)
+  add_test(NAME msg-events-${test} COMMAND anch-msg-events-test -t msg-events-${test})
+endforeach()
+# anch-events adapter -
+
 # RabbitMQ driver: needs a running broker (ANCH_TEST_RABBITMQ_URL, amqp://guest:guest@localhost:5672/ by default) ;
 # TLS tests need its TLS listener (.github/scripts/rabbitmq-tls.sh) +
 if(ANCH_MSG_RABBITMQ_ENABLED)

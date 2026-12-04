@@ -90,6 +90,22 @@ prefetch=20
  * - capabilities: everything but \c DELAY (the delayed messages plugin does not work with RabbitMQ 4.3 ; delays of
  *   quorum queues, from RabbitMQ 4.4, are planned).
  *
+ * \section msg_events_sec anch-events adapter
+ *
+ * \ref anch::msg::EventPublisher "EventPublisher" sends the events of an anch-events
+ * \ref anch::events::EventBus "EventBus" or \ref anch::events::Observable "Observable" to a queue or a topic (body
+ * serialized by a codec, headers as message properties) ; \ref anch::msg::EventSubscriber "EventSubscriber" gives the
+ * messages of a queue or a subscription to a bus or an observable, through a \ref anch::msg::Listener "Listener":
+ * \snippet{trimleft} anch-msg/examples/msg.cpp events
+ *
+ * - events are sent at most once: a sending error is logged (logger \c anch::msg::EventPublisher ), given to the
+ *   error handler (\ref anch::msg::EventPublisher::onError "onError") and the event is lost ;
+ * - received events have the header \ref anch::msg::EVENT_SOURCE_HEADER "x-anch-msg-source" ; publishers do not send
+ *   them again (unless \ref anch::msg::EventPublisherOptions::forwardReceived "forwardReceived"): a bus published to
+ *   and subscribed to the same topic does not loop ;
+ * - a temporary subscription is created by the listener thread, after \ref anch::msg::EventSubscriber::start "start":
+ *   use a durable subscription when the first events must not be lost.
+ *
  * \section msg_providers_sec Providers
  *
  * Public methods of \ref anch::msg::Connection "Connection", \ref anch::msg::Session "Session" and
