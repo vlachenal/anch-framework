@@ -48,3 +48,46 @@ if(ANCH_MSG_RABBITMQ_ENABLED)
   endforeach()
 endif()
 # RabbitMQ driver -
+
+# STOMP driver: frames without broker ; integration tests with RabbitMQ (plugin rabbitmq_stomp,
+# ANCH_TEST_STOMP_URL at test time, stomp://guest:guest@localhost:61613/ by default), and with ActiveMQ / Artemis
+# when ANCH_TEST_ACTIVEMQ_URL / ANCH_TEST_ARTEMIS_URL (CMake or environment variables) are set at configuration
+# time +
+if(ANCH_MSG_STOMP)
+  anch_add_executable(anch-msg-stomp-frame-test SOURCES testStompFrame.cpp LIBS anch::msg-stomp anch::ut)
+  foreach(test IN ITEMS round-trip incremental invalid)
+    add_test(NAME msg-stomp-frame-${test} COMMAND anch-msg-stomp-frame-test -t msg-stomp-frame-${test})
+  endforeach()
+
+  # The driver is loaded with dlopen by the connections factory
+  anch_add_executable(anch-msg-stomp-test SOURCES testStomp.cpp LIBS anch::msg anch::ut)
+  add_dependencies(anch-msg-stomp-test anch-msg-stomp)
+  set(stomp_brokers rabbitmq)
+  set(stomp_url_rabbitmq "$ENV{ANCH_TEST_STOMP_URL}")
+  if(NOT stomp_url_rabbitmq)
+    set(stomp_url_rabbitmq "stomp://guest:guest@localhost:61613/")
+  endif()
+  foreach(broker IN ITEMS ACTIVEMQ ARTEMIS)
+    if(NOT ANCH_TEST_${broker}_URL AND DEFINED ENV{ANCH_TEST_${broker}_URL})
+      set(ANCH_TEST_${broker}_URL "$ENV{ANCH_TEST_${broker}_URL}")
+    endif()
+  endforeach()
+  if(ANCH_TEST_ACTIVEMQ_URL)
+    list(APPEND stomp_brokers activemq)
+    set(stomp_url_activemq "${ANCH_TEST_ACTIVEMQ_URL}")
+  endif()
+  if(ANCH_TEST_ARTEMIS_URL)
+    list(APPEND stomp_brokers artemis)
+    set(stomp_url_artemis "${ANCH_TEST_ARTEMIS_URL}")
+  endif()
+  set(stomp_tests connect queue competing topic shared acknowledge priority-expiration transaction listener)
+  foreach(broker IN LISTS stomp_brokers)
+    foreach(test IN LISTS stomp_tests)
+      add_test(NAME msg-stomp-${broker}-${test} COMMAND anch-msg-stomp-test -t msg-stomp-${test})
+      set_tests_properties(msg-stomp-${broker}-${test} PROPERTIES
+	LABELS "msg;stomp;${broker}"
+	ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-msg-stomp>;ANCH_TEST_STOMP_BROKER=${broker};ANCH_TEST_STOMP_URL=${stomp_url_${broker}}")
+    endforeach()
+  endforeach()
+endif()
+# STOMP driver -

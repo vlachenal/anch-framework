@@ -34,6 +34,18 @@ jobs:
       image: archlinux:base-devel
       # LeakSanitizer needs ptrace
       options: --cap-add SYS_PTRACE
+    # STOMP brokers of the anch-msg STOMP driver tests (RabbitMQ is started by start-databases.sh)
+    services:
+      activemq:
+        image: apache/activemq-classic
+      artemis:
+        image: apache/activemq-artemis
+        env:
+          ARTEMIS_USER: anch
+          ARTEMIS_PASSWORD: anch
+    env:
+      ANCH_TEST_ACTIVEMQ_URL: stomp://admin:admin@activemq:61613/
+      ANCH_TEST_ARTEMIS_URL: stomp://anch:anch@artemis:61613/
     steps:
       - name: Install dependencies
         # thrift, boost (Thrift C++ headers), protobuf and grpc: anch-rest RPC libraries

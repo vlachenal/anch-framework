@@ -25,3 +25,12 @@
  * Usually loaded by \ref anch::msg::ConnectionFactory "ConnectionFactory" (driver \c RabbitMQ ) ;
  * \ref anch::msg::rabbitmq::connect "connect" creates a connection when the library is linked.
  */
+
+/*!
+ * \namespace anch::msg::stomp
+ *
+ * \brief STOMP 1.2 provider (library anch-msg-stomp, anch-network): RabbitMQ, ActiveMQ Classic, ActiveMQ Artemis.
+ *
+ * Usually loaded by \ref anch::msg::ConnectionFactory "ConnectionFactory" (driver \c STOMP ) ;
+ * \ref anch::msg::stomp::connect "connect" creates a connection when the library is linked.
+ */
