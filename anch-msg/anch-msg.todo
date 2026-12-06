@@ -576,6 +576,129 @@ Décisions (2026-12-04) : propositions retenues pour les quatre questions.
 - Q4 : seulement les propriétés du message dans les en-têtes de l'événement (pas d'identifiant, de corrélation ni
   d'horodatage).
 
+Pilote Kafka (validé le 2026-12-06)
+-----------------------------------
+But : un pilote pour Apache Kafka (librdkafka, client C officiel), pour les flux d'événements à fort volume et les
+applications qui ont déjà un cluster Kafka.
+
+Constats (librdkafka 2.15.1 d'Arch, en-tête relu le 2026-12-06 ; Ubuntu 24.04 : librdkafka-dev 2.3.0) :
+- producteur thread-safe (une instance par connexion suffit) ; consommateur : une instance par groupe, à n'utiliser
+  que depuis un thread à la fois (rd_kafka_consumer_poll(timeout) : réception tirée, comme les autres pilotes) ;
+- groupes de consommateurs classiques : chaque partition n'est lue que par un membre ; la progression est une
+  position validée par partition (cumulative), pas un acquittement par message ; pas de nombre de livraisons ;
+- share groups (KIP-932, « Queues for Kafka », Kafka >= 4.2) : plusieurs membres lisent la même partition,
+  acquittement par message (ACCEPT / RELEASE / REJECT), nombre de livraisons exact
+  (rd_kafka_message_delivery_count), verrou d'acquisition de 30 s par défaut (réglage du broker), limite de
+  livraisons du broker (5 par défaut, puis message archivé) ; présents dans librdkafka 2.15.1, en
+  **préversion** (API C seule, susceptible de changer) ; en mode explicit, tous les messages d'un lot doivent être
+  acquittés avant le poll suivant ; pas de création automatique des sujets ; absent de librdkafka 2.3 (Ubuntu) ;
+- TLS et SASL sont gérés par librdkafka (security.protocol, ssl.*, sasl.*) : aucun appel à OpenSSL dans anch-msg,
+  comme pour amqps.
+
+1. Bibliothèque anch-msg-kafka (anch-msg/kafka, cible anch::msg-kafka, libanch-msg-kafka.so, pilote kafka chargé
+   par ConnectionFactory), option ANCH_MSG_KAFKA (ON) ; librdkafka trouvée par pkg-config (rdkafka), pilote ignoré
+   avec un message sinon (ANCH_MSG_KAFKA_ENABLED) ; share groups détectés à la configuration
+   (check_symbol_exists(rd_kafka_share_consumer_new)) : définition privée ANCH_MSG_KAFKA_SHARE et
+   ANCH_MSG_KAFKA_SHARE_ENABLED pour les tests.
+
+2. Paramètres (section anch::msg.<nom>) :
+   - url : kafka://hôte:port[,hôte:port...] (bootstrap.servers) ; kafka+ssl:// équivaut à security.protocol=SSL ;
+     utilisateur / mot de passe de l'URL : SASL PLAIN (sasl.mechanism surchargeable) ;
+   - group-prefix (défaut : vide) : préfixe des noms de groupes de consommateurs ;
+   - queues : consumer-group (défaut) ou share (si construit avec les share groups ; refusé sinon) ;
+   - dead-letter-topic (défaut anch.msg.dead-letter) ;
+   - partitions / replication (défaut : ceux du broker) pour les sujets créés par le pilote ;
+   - kafka.<propriété> : passé tel quel à rd_kafka_conf_set (ssl.ca.location, sasl.*, acks, linger.ms, ...), pour ne
+     pas redéclarer les centaines de réglages de librdkafka ; une propriété inconnue est une erreur de configuration.
+
+3. Correspondances :
+   - Queue et Topic -> sujet Kafka du même nom (Kafka ne distingue pas les deux : la différence est dans la
+     lecture) ; une Queue et un Topic de même nom partagent donc le même sujet Kafka (documenté) ;
+   - sujets créés par le pilote à la première utilisation dans une connexion (API d'administration,
+     rd_kafka_CreateTopics, TOPIC_ALREADY_EXISTS ignoré) : la création automatique du broker est souvent désactivée
+     en production et les share groups ne l'utilisent pas ;
+   - Queue -> groupe <group-prefix>queue.<nom>, lecture depuis le début (earliest) : les messages envoyés avant le
+     premier receveur sont reçus ; plusieurs receveurs se partagent les partitions (groupe classique : parallélisme
+     borné par le nombre de partitions) ou les messages (share group) ;
+   - Subscription nommée (durable) -> groupe <group-prefix><sujet>.<abonnement>, lecture depuis la fin (latest) à la
+     création du groupe, positions validées ensuite ; unsubscribe : suppression du groupe (rd_kafka_DeleteGroups) ;
+     partagée : plusieurs receveurs dans le groupe ; non partagée : Kafka ne garantit pas un membre unique, le
+     pilote ne peut pas l'imposer entre processus (voir Q3) ;
+   - Subscription temporaire -> groupe aléatoire (UUID), latest, sans validation de position, supprimé à la
+     fermeture du receveur ;
+   - receiver() attend l'affectation des partitions avant de rendre la main (sinon un message envoyé juste après
+     serait perdu pour un abonnement en latest) : protocole de groupe KIP-848 (group.protocol=consumer, Kafka >= 4.0)
+     par défaut, beaucoup plus rapide que l'ancien rééquilibrage (group.initial.rebalance.delay.ms) ;
+   - message : corps = valeur ; groupKey = clé Kafka (ordre par clé : même partition) ; en-têtes Kafka :
+     content-type, x-anch-id, x-anch-timestamp (ns, l'horodatage Kafka est en ms), x-anch-correlation-id,
+     x-anch-reply-to (queue:nom, topic:nom), propriétés sous leur nom (mêmes conventions que les autres pilotes) ;
+   - envoi : rd_kafka_producev puis attente du rapport de livraison du message (acks=all, idempotence activée par
+     défaut) : send() rend la main quand le broker a écrit le message, comme les reçus STOMP ; un thread de la
+     connexion sert rd_kafka_poll du producteur partagé.
+
+4. Acquittements, groupe classique (queues=consumer-group et abonnements) :
+   - le receveur garde, par partition, les positions livrées et acquittées ; il valide (rd_kafka_commit, asynchrone,
+     synchrone à la fermeture) la plus grande position dont tous les messages précédents sont acquittés ;
+   - reject(true) : retour à la position du message (rd_kafka_seek) : les messages suivants de la partition déjà
+     livrés sont relivrés aussi (ordre de la partition conservé) ; leurs Delivery en cours deviennent sans effet ;
+     nombre de livraisons compté par le receveur (perdu à sa fermeture : capacité DELIVERY_COUNT absente, le
+     Listener s'appuie sur ce compte local) ;
+   - reject(false) : copie du message vers dead-letter-topic (en-têtes x-anch-dead-letter-source = sujet, partition,
+     position) puis acquittement ;
+   - partitions retirées par un rééquilibrage : validation de ce qui peut l'être, les Delivery en cours de ces
+     partitions deviennent sans effet (un autre membre les relira : au moins une fois) ;
+   - modes AUTO / DUPS_OK : acquittement à la réception (noyau), validation asynchrone.
+
+5. Acquittements, share group (queues=share) :
+   - Queue -> share group <group-prefix>queue.<nom>, mode d'acquittement explicit ;
+   - acknowledge : ACCEPT ; reject(true) : RELEASE (relivré, éventuellement à un autre membre, nombre de livraisons
+     exact) ; reject(false) : copie vers dead-letter-topic puis ACCEPT (REJECT seul archive sans trace) ;
+   - un lot de rd_kafka_share_poll est mis en tampon ; receive() ne relit le broker que quand tous les messages du
+     lot ont été acquittés ou rejetés ; sinon, et si le tampon est vide, MsgException non fatale (seul le mode CLIENT
+     est concerné : le Listener et le mode AUTO acquittent avant le receive suivant) ;
+   - capacité DELIVERY_COUNT déclarée seulement dans ce mode ;
+   - limites documentées : préversion de librdkafka, verrou de 30 s (un traitement plus long voit le message relivré),
+     limite de livraisons du broker (5) à aligner avec ListenerOptions::maxDeliveries.
+
+6. Capacités : QUEUES, TOPICS, DURABLE_SUBSCRIPTIONS, SHARED_SUBSCRIPTIONS, ACKNOWLEDGE, REQUEUE (seek ou RELEASE),
+   DEAD_LETTER (par le pilote), PROPERTIES ; DELIVERY_COUNT en mode share ; sans PRIORITY, DELAY ni TRANSACTIONS ;
+   EXPIRATION : voir Q4.
+
+7. Transactions : hors de cette étape (Q5). Les transactions Kafka (transactional.id par producteur, positions du
+   consommateur dans la transaction) couvrent l'envoi et la validation des positions d'un groupe classique, mais
+   pas les acquittements d'un share group, ni un rollback qui relirait les messages sans seek explicite.
+
+8. Tests (label kafka, comme rabbitmq : exclus avec -LE kafka sans broker) :
+   - broker : image apache/kafka (KRaft, un nœud, Kafka >= 4.2 pour les share groups) ; en local conteneur Docker
+     anch-kafka (port 9092) ; en CI conteneur de service GitHub dans les jobs Arch qui lancent déjà RabbitMQ ;
+     tests enregistrés seulement quand ANCH_TEST_KAFKA_URL est définie à la configuration (comme ActiveMQ /
+     Artemis) ; Ubuntu (librdkafka 2.3, sans share groups ni broker) : pilote construit, tests non enregistrés ;
+   - cas : connect, queue (messages envoyés avant le receveur), competing (sujet à 2 partitions), topic (temporaire
+     et durable), shared, acknowledge / requeue (ordre de partition), dead-letter, group-key (ordre par clé),
+     listener, et en mode share : queue, competing sur une partition, requeue avec nombre de livraisons ;
+   - noms de sujets et de groupes uniques par exécution (UUID) : le broker garde les sujets entre les tests ;
+   - pas de cible de fuzz (aucun analyseur propre au pilote).
+
+Questions :
+- Q1 : share groups dans cette étape (paramètre queues=share, préversion de librdkafka, Kafka >= 4.2), ou groupes
+  classiques seulement et share groups plus tard, quand l'API sera stable ? Proposition : les deux maintenant,
+  groupes classiques par défaut ; le mode share est le seul qui donne une vraie file JMS (acquittement par message,
+  plusieurs lecteurs par partition, nombre de livraisons).
+- Q2 : création des sujets par le pilote (proposé), ou sujets attendus existants (erreur sinon) ? Un paramètre
+  create-topics=false permettrait de l'interdire en production.
+- Q3 : abonnement durable non partagé : accepté sans exclusivité garantie (documenté), ou refusé (MsgException,
+  seuls les abonnements partagés sont durables) ? Proposition : refusé, pour ne jamais promettre ce qui n'est pas
+  tenu (« jamais d'option ignorée »).
+- Q4 : EXPIRATION émulée par le pilote (en-tête x-anch-expiration, messages expirés acquittés et écartés à la
+  réception, comme le font les clients JMS d'ActiveMQ), ou capacité absente (proposé dans le tableau initial) ?
+  Proposition : émulée, le noyau et les autres pilotes la proposent et le coût est faible.
+- Q5 : transactions Kafka plus tard (proposé), seulement si le besoin apparaît ?
+
+Décisions (2026-12-06) : propositions retenues pour les cinq questions (share groups avec queues=share, groupes
+classiques par défaut ; sujets créés par le pilote, create-topics=false pour l'interdire ; abonnement durable non
+partagé refusé ; EXPIRATION émulée ; transactions plus tard). Broker local : Kafka 4.3.1 (apache/kafka), share
+groups actifs par défaut (share.version 1).
+
 Décisions (2026-12-04)
 ----------------------
 Propositions retenues ; la section « Interface commune » fait foi.
