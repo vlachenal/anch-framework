@@ -699,6 +699,32 @@ classiques par défaut ; sujets créés par le pilote, create-topics=false pour 
 partagé refusé ; EXPIRATION émulée ; transactions plus tard). Broker local : Kafka 4.3.1 (apache/kafka), share
 groups actifs par défaut (share.version 1).
 
+Écarts constatés à l'implémentation (2026-12-06) :
+- receiver() n'attend pas l'affectation des partitions : un abonnement lit ses positions de fin à la création du
+  receveur (rd_kafka_query_watermark_offsets) et les partitions sans position validée y commencent à leur affectation ;
+  un abonnement durable valide ces positions à sa première affectation (les receveurs suivants les reprennent) ; un
+  message envoyé juste après receiver() est donc reçu, sans dépendre de l'horloge ;
+- positions : enregistrées (rd_kafka_offsets_store) quand les messages précédents sont acquittés, validées par
+  librdkafka toutes les 5 s, et de façon synchrone au retrait des partitions et à la fermeture du receveur ;
+- group.protocol=consumer (KIP-848) seulement avec librdkafka >= 2.10 (Ubuntu 24.04 : 2.3, ancien protocole) ;
+- share groups : la politique share.auto.offset.reset=earliest du groupe est fixée par l'API d'administration
+  (IncrementalAlterConfigs, ressource GROUP) avant le premier receveur, une fois par connexion ; les messages d'un lot
+  non rendus et les messages non acquittés sont relâchés (RELEASE) à la fermeture ; chaque acquittement est envoyé
+  aussitôt (rd_kafka_share_commit_async) : le verrou de 30 s ne court pas sur tout le lot ; les share groups
+  rejoignent le groupe au rythme du battement de cœur du broker (environ 5 s pour un nouveau receveur) ;
+- create-topics=false : existence vérifiée par les métadonnées de tous les sujets (les métadonnées d'un seul sujet
+  le créent quand le broker crée les sujets automatiquement) ;
+- les abonnements partagés restent des groupes classiques en mode share (seules les files utilisent les share groups) ;
+- en-têtes de la file d'erreurs : x-anch-dead-letter-topic, -partition, -offset ;
+- tableau des capacités : la colonne Kafka a désormais DEAD_LETTER et EXPIRATION (par le pilote), DELIVERY_COUNT avec
+  les share groups ;
+- ThreadSanitizer : librdkafka crée ses threads par thrd_create (C11), que la glibc ne fait pas passer par
+  l'intercepteur pthread_create de TSan : plantage au premier malloc d'un thread de librdkafka ; les tests Kafka ne
+  sont pas enregistrés avec TSan (la bibliothèque est construite) ;
+- CI : conteneur de service apache/kafka (KRaft, un nœud, sujets internes et état des share groups à un réplica)
+  dans les jobs Arch (build, sanitizers, coverage), ANCH_TEST_KAFKA_URL=kafka://kafka:9092 ; librdkafka-dev (2.3,
+  sans share groups) dans le job Ubuntu : pilote construit, tests non enregistrés.
+
 Décisions (2026-12-04)
 ----------------------
 Propositions retenues ; la section « Interface commune » fait foi.

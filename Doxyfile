@@ -2507,6 +2507,7 @@ PREDEFINED             = ANCH_POSIX \
                          ANCH_MSG_EXPORT= \
                          ANCH_MSG_RABBITMQ_EXPORT= \
                          ANCH_MSG_STOMP_EXPORT= \
+                         ANCH_MSG_KAFKA_EXPORT= \
                          ANCH_NETWORK_EXPORT= \
                          ANCH_OAS_EXPORT= \
                          ANCH_REST_COMMON_EXPORT= \

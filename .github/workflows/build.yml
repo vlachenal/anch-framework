@@ -29,7 +29,7 @@ jobs:
             packages: clang
     container:
       image: archlinux:base-devel
-    # STOMP brokers of the anch-msg STOMP driver tests (RabbitMQ is started by start-databases.sh)
+    # STOMP brokers of the anch-msg STOMP driver tests (RabbitMQ is started by start-databases.sh) and Kafka broker
     services:
       activemq:
         image: apache/activemq-classic
@@ -38,12 +38,30 @@ jobs:
         env:
           ARTEMIS_USER: anch
           ARTEMIS_PASSWORD: anch
+      kafka:
+        image: apache/kafka
+        # Single KRaft node reached by its service name ; internal topics with one replica (share groups too)
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
     env:
       ANCH_TEST_ACTIVEMQ_URL: stomp://admin:admin@activemq:61613/
       ANCH_TEST_ARTEMIS_URL: stomp://anch:anch@artemis:61613/
+      ANCH_TEST_KAFKA_URL: kafka://kafka:9092
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c rabbitmq ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka rabbitmq ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 
@@ -96,7 +114,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev tzdata
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev tzdata
 
       - uses: actions/checkout@v7
 
@@ -150,7 +168,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka
 
       - uses: actions/checkout@v7
 
