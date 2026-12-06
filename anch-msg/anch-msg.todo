@@ -832,6 +832,18 @@ Décisions (2026-12-06) :
 - TLS (rediss://) hors de cette étape (hiredis_ssl absent du paquet d'Arch) ;
 - rétention : XACKDEL ACKED quand le serveur l'a, max-length facultatif ; XADD ACKED et IDMP de Redis 8 non utilisés.
 
+Écarts constatés à l'implémentation (2026-12-06) :
+- un receveur fermé ne supprime son consommateur (XGROUP DELCONSUMER) que s'il n'a plus de message en attente :
+  DELCONSUMER supprime aussi ses messages en attente (perdus en mode compatible) ;
+- XNACK SILENT à la fermeture : la livraison n'est pas comptée (nombre de livraisons inchangé à la relecture), alors
+  qu'une reprise après claim-idle (XAUTOCLAIM) la compte ;
+- façon commune : XAUTOCLAIM au plus une fois par min(claim-idle, 1 s) et par receveur, avec son curseur ; nombre
+  de livraisons des entrées reprises lu par XPENDING ;
+- les messages expirés sont acquittés aussitôt, hors transaction ; reject(true) s'applique aussitôt dans une session
+  transactionnelle (reject(false) fait partie de la transaction) ;
+- tests : trois exécutions (Valkey, Redis 8 avec XNACK, Redis 8 en commands=compatible : XACK et XAUTOCLAIM) ; les
+  clés des tests (préfixe anch-test-) restent sur le serveur ; TSan : tests enregistrés (hiredis n'a pas de thread).
+
 Décisions (2026-12-04)
 ----------------------
 Propositions retenues ; la section « Interface commune » fait foi.

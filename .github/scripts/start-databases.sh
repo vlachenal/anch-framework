@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start MariaDB, PostgreSQL and RabbitMQ in the CI container (no systemd) and create anch-sql test databases.
+# Start MariaDB, PostgreSQL, RabbitMQ and Valkey in the CI container (no systemd) and create anch-sql test databases.
 # Tests connect to localhost: MariaDB through /run/mysqld/mysqld.sock, PostgreSQL and RabbitMQ (guest account,
 # anch-msg tests) through TCP.
 # Usage: start-databases.sh <repository root>
@@ -60,3 +60,13 @@ for _ in $(seq 60); do
 done
 as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmqctl --timeout 120 await_startup
 # RabbitMQ -
+
+# Valkey +
+# anch-msg Redis streams driver tests (ANCH_TEST_VALKEY_URL), without persistence
+valkey-server --daemonize yes --port 6379 --bind 127.0.0.1 --save "" --appendonly no --logfile /tmp/valkey.log
+for _ in $(seq 30); do
+  valkey-cli -p 6379 ping > /dev/null 2>&1 && break
+  sleep 1
+done
+valkey-cli -p 6379 ping
+# Valkey -

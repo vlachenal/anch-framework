@@ -121,3 +121,43 @@ if(ANCH_MSG_KAFKA_ENABLED)
   endif()
 endif()
 # Kafka driver -
+
+# Redis streams driver: tests registered for each server whose URL (CMake or environment variable) is set at
+# configuration time: ANCH_TEST_VALKEY_URL (commands of Valkey), ANCH_TEST_REDIS_URL (Redis 8: XNACK, and commands of
+# Redis 6.2 with commands=compatible) +
+if(ANCH_MSG_REDIS_ENABLED)
+  foreach(server IN ITEMS VALKEY REDIS)
+    if(NOT ANCH_TEST_${server}_URL AND DEFINED ENV{ANCH_TEST_${server}_URL})
+      set(ANCH_TEST_${server}_URL "$ENV{ANCH_TEST_${server}_URL}")
+    endif()
+  endforeach()
+  # The driver is loaded with dlopen by the connections factory
+  anch_add_executable(anch-msg-redis-test SOURCES testRedis.cpp LIBS anch::msg anch::ut)
+  add_dependencies(anch-msg-redis-test anch-msg-redis)
+  set(redis_runs)
+  if(ANCH_TEST_VALKEY_URL)
+    list(APPEND redis_runs valkey)
+    set(redis_url_valkey "${ANCH_TEST_VALKEY_URL}")
+    set(redis_commands_valkey auto)
+    set(redis_nack_valkey 0)
+  endif()
+  if(ANCH_TEST_REDIS_URL)
+    list(APPEND redis_runs redis redis-compatible)
+    set(redis_url_redis "${ANCH_TEST_REDIS_URL}")
+    set(redis_commands_redis auto)
+    set(redis_nack_redis 1)
+    set(redis_url_redis-compatible "${ANCH_TEST_REDIS_URL}")
+    set(redis_commands_redis-compatible compatible)
+    set(redis_nack_redis-compatible 0)
+  endif()
+  set(redis_tests connect queue competing topic shared acknowledge abandoned transaction expiration listener)
+  foreach(run IN LISTS redis_runs)
+    foreach(test IN LISTS redis_tests)
+      add_test(NAME msg-redis-${run}-${test} COMMAND anch-msg-redis-test -t msg-redis-${test})
+      set_tests_properties(msg-redis-${run}-${test} PROPERTIES
+	LABELS "msg;redis"
+	ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-msg-redis>;ANCH_TEST_REDIS_URL=${redis_url_${run}};ANCH_TEST_REDIS_COMMANDS=${redis_commands_${run}};ANCH_TEST_REDIS_NACK=${redis_nack_${run}}")
+    endforeach()
+  endforeach()
+endif()
+# Redis streams driver -

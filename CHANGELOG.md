@@ -159,6 +159,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   committed by partition, message by message with share groups), new delivery, dead letter topic, expiration
   (discarded by receivers), delivery count (share groups), properties, group key as Kafka key, topics created at
   their first use, sendings confirmed by the brokers, TLS and SASL by librdkafka (`kafka.<property>` parameters).
+- anch-msg-redis (target `anch::msg-redis`, option `ANCH_MSG_REDIS`, skipped when hiredis is not found): Redis streams
+  driver (`driver=Redis`) for Redis (6.2 at least) and Valkey: queues and subscriptions as consumer groups, shared
+  durable and temporary subscriptions, acknowledgements (`XACKDEL ACKED` when available: acknowledged entries are
+  deleted), delivery count, new delivery (`XNACK` with Redis 8.8), messages of stopped receivers delivered again after
+  `claim-idle`, dead letter stream, expiration (discarded by receivers), properties, transactions (`MULTI` / `EXEC`).
 - anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):
   `Digest` (MD5, SHA-1, SHA-2, SHA-3), `Mac` (`Hmac`, constant time `verify`), `Aead` (AES-128-GCM, AES-256-GCM,
   ChaCha20-Poly1305: `seal` generates the nonce, `open` returns `std::expected` and refuses modified messages), `Kdf`
