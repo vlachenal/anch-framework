@@ -1583,8 +1583,8 @@ namespace anch::msg::kafka::detail {
   protected:
     void doSend(const anch::msg::Destination& destination, const anch::msg::Message& message,
 		const anch::msg::SendOptions& options) override {
-      const std::string& topic = std::visit([](const auto& value) -> const std::string& { return value.name; },
-					    destination);
+      // Copy: GCC 13 reports a reference returned by std::visit as possibly dangling
+      const std::string topic = std::visit([](const auto& value) { return value.name; }, destination);
       _core->produce(topic, message.getGroupKey(), message.getBody(),
 		     millis(static_cast<std::chrono::system_clock::time_point>(message.getTimestamp())),
 		     encode(message, options));
