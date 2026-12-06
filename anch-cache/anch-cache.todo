@@ -1,0 +1,186 @@
+anch-cache : conception (2026-12-06)
+===================================
+
+Validée le 2026-12-06 (décisions en fin de fichier).
+
+Demande (2026-12-06) : un cache applicatif avec trois implémentations : un cache local pour les données lues très
+souvent, memcached comme cache distribué volatil, Redis comme cache distribué durable. Repartir de zéro : la branche
+anch-cache de 2024 (un en-tête qui ne compilait pas, un CMakeLists copié de l'ancien anch-json) est supprimée.
+
+Objectif
+--------
+- Patron « cache-aside » : l'application lit le cache, charge la valeur à la source en cas d'absence et la range dans
+  le cache ; elle invalide les clés quand la source change.
+- Une API commune aux trois implémentations : le code applicatif ne change pas quand on passe d'un cache local à un
+  cache distribué (configuration seulement), sauf les garanties propres à chaque implémentation (durée de vie,
+  persistance, coût d'un accès).
+- Cache local : pas de sérialisation ni de copie inutile, accès concurrents sans verrou global.
+- Caches distribués : valeurs sérialisées par anch-codec (comme les corps d'anch-msg), connexions par anch-network
+  (TCP et TLS par l'API TLS d'anch-crypto, pas d'OpenSSL ailleurs), pilotes chargés par dlopen comme anch-sql et
+  anch-msg.
+
+Hors périmètre : cache de second niveau d'anch-sql (pas d'ORM), invalidation inter-processus d'un cache local
+(voir étape 4), verrous distribués, Redis Cluster et Sentinel (plus tard, si besoin).
+
+Proposition
+-----------
+
+1. Modules
+- anch-cache (anch::cache, option ANCH_BUILD_CACHE, ON) : interfaces, cache local (en-têtes), cache distant typé,
+  fabrique de magasins (StoreFactory, dlopen) et magasin mémoire (tests, développement). Dépend d'anch-utils,
+  anch-conf (configuration), anch-log, anch-codec (valeurs des caches distants).
+  anch-codec est construit dès qu'anch-rest, anch-msg ou anch-cache l'est.
+- anch-cache-memcached (ANCH_CACHE_MEMCACHED, ON, sans dépendance externe) : protocole meta de memcached (>= 1.6)
+  écrit sur anch-network, comme le pilote STOMP ; pas de libmemcached (protocole binaire déprécié, I/O et TLS
+  propres à la bibliothèque, OpenSSL hors d'anch-crypto).
+- anch-cache-redis (ANCH_CACHE_REDIS, ON, ignoré avec un message sans hiredis) : comme le pilote Redis d'anch-msg,
+  connexions par anch-network (redis:// et rediss://), hiredis pour former les commandes et lire les réponses.
+  Voir Q4 : client Redis commun aux deux pilotes.
+
+2. API typée commune
+  namespace anch::cache {
+
+    template<typename K, typename V>
+    class Cache {                                         // interface, sans état
+    public:
+      virtual ~Cache() = default;
+      virtual std::optional<V> get(const K& key) = 0;
+      virtual void put(const K& key, const V& value) = 0;                         // durée de vie par défaut
+      virtual void put(const K& key, const V& value, std::chrono::milliseconds ttl) = 0;
+      virtual bool putIfAbsent(const K& key, const V& value) = 0;                 // add (memcached), SET NX (Redis)
+      virtual void remove(const K& key) = 0;
+      virtual std::map<K, V> getAll(const std::vector<K>& keys) = 0;              // MGET, mg en pipeline
+      template<typename F> V getOrLoad(const K& key, F&& loader);                 // non virtuelle (voir §5) :
+                                                         // appelle load(key, std::function<V()>), virtuelle
+    };
+
+  }
+- Valeurs rendues par copie (std::optional<V>) : simple et sûr pour les caches distants (désérialisation) ; le cache
+  local évite la copie avec V = std::shared_ptr<const T> (valeurs immuables partagées), sans API propre.
+- Clés : K est converti en chaîne par std::format (types formatables : entiers, chaînes, UUID, dates) pour les
+  caches distants, préfixé par le nom du cache (« <prefix><nom>: <clé> ») ; le cache local garde K (std::hash).
+- Pas d'opérations globales (clear, size) dans l'interface : coûteuses ou impossibles sur un serveur partagé
+  (FLUSH_ALL vide tout memcached). clear et size seulement sur LocalCache.
+
+3. Cache local : LocalCache<K, V, Hash = std::hash<K>>
+- En-têtes seulement (template), dans anch-cache.
+- Segmenté : N segments (puissance de 2, par défaut 2 × threads matériels arrondi), chacun avec sa table, sa liste
+  LRU et son std::mutex ; la clé choisit le segment par son hachage. Pas de verrou global, contention divisée par N.
+- Limites : nombre d'entrées (réparti par segment) et, en option, poids (fonction weigher(K, V) → taille) ;
+  éviction LRU par segment.
+- Durées de vie : expireAfterWrite (par défaut, et ttl par put) et expireAfterAccess (option) ; expiration
+  paresseuse (vérifiée à la lecture) et purge des entrées expirées au fil des put du segment (pas de thread).
+- Horloge injectable (std::chrono::steady_clock par défaut) pour tester les expirations sans attendre.
+- Statistiques : hits, misses, loads, evictions (compteurs atomiques relâchés), stats().
+- Écouteur d'éviction optionnel (raison : EXPIRED, SIZE, REMOVED, REPLACED), appelé hors verrou.
+- Option plus tard : admission W-TinyLFU (meilleur taux de succès que LRU pour les données très lues) si les mesures
+  le justifient ; LRU d'abord.
+
+4. Caches distants : magasin d'octets et cache typé
+  class ANCH_CACHE_EXPORT Store {                       // implémenté par les pilotes
+  public:
+    virtual ~Store();
+    virtual std::optional<std::string> get(std::string_view key) = 0;
+    virtual std::vector<std::optional<std::string>> getAll(std::span<const std::string> keys) = 0;
+    // ttl 0 : sans limite
+    virtual void set(std::string_view key, std::string_view value, std::chrono::milliseconds ttl) = 0;
+    virtual bool add(std::string_view key, std::string_view value, std::chrono::milliseconds ttl) = 0;
+    virtual void remove(std::string_view key) = 0;
+  };
+
+  template<typename K, typename V, typename C>        // C : codec d'anch-codec (Serializer et Deserializer de V)
+  class RemoteCache : public Cache<K, V> { ... };      // std::shared_ptr<Store>, nom, durée de vie par défaut
+- Le type de contenu n'est pas stocké : le codec est fixé par le cache (un cache = un type de valeur = un codec).
+  Une valeur illisible (codec changé entre deux versions de l'application) est traitée comme absente, avec un
+  avertissement, et supprimée.
+- StoreFactory : comme ConnectionFactory d'anch-msg ; configuration anch-conf :
+    [anch::cache.sessions]
+    driver=memcached
+    servers=cache1:11211,cache2:11211
+    ttl=1800000
+  puis StoreFactory::store("sessions") ; pilotes chargés par dlopen("libanch-cache-<driver>.so"), point d'entrée
+  extern "C" anch_cache_create_store ; driver=memory dans anch-cache.
+- Pool de connexions par magasin (paramètre pool, 8 par défaut) : un Store est partagé par les threads, chaque
+  opération emprunte une connexion ; une connexion en erreur est fermée et remplacée.
+- Échecs du serveur : voir Q3.
+
+5. getOrLoad
+- Cache local : une seule charge par clé à la fois (« single flight ») : les autres threads qui demandent la même clé
+  attendent le résultat du premier (std::shared_future par clé en cours, dans le segment) ; une exception du loader
+  est transmise à tous les demandeurs, rien n'est rangé.
+- Caches distants : single flight dans le processus seulement (pas de verrou distribué) ; putIfAbsent pour ne pas
+  écraser une valeur plus récente rangée par un autre processus (option).
+
+6. Pilote memcached
+- Protocole meta (mg, ms, md, ma, mn), memcached >= 1.6 : un seul jeu de commandes avec drapeaux (valeur, durée de
+  vie, CAS, noreply), pipeline de mg pour getAll terminé par mn.
+- Plusieurs serveurs : répartition des clés par hachage cohérent (ketama, compatible avec libmemcached pour partager
+  un cluster avec d'autres clients : MD5, 160 points par serveur, à confirmer en implémentation) ; serveur
+  injoignable : écarté pendant retry-delay, ses clés sont des absences (cache volatil).
+- Durées de vie : secondes (> 30 jours : date absolue, conversion par le pilote) ; ttl en millisecondes arrondi à la
+  seconde supérieure.
+- TLS : memcached+ssl:// ou paramètre tls=true (memcached compilé avec TLS, option -Z) ; paramètres tls-ca,
+  tls-cert, tls-key, tls-key-password, tls-verify comme les pilotes d'anch-msg.
+- Authentification : fichier d'authentification de memcached (-Y, protocole texte) : paramètres user et password.
+- Clés : 250 octets au plus, sans espace ni caractère de contrôle : clés plus longues ou invalides encodées (base64
+  du SHA-256 par anch-crypto, préfixe gardé).
+- Analyseur des réponses : cible de fuzz memcached-response.
+
+7. Pilote Redis
+- URL redis:// et rediss:// (base de données dans le chemin), utilisateur et mot de passe (AUTH), paramètres tls-*.
+- Commandes : GET, MGET, SET key value PX ttl, SET NX PX (add), DEL ; UNLINK si présent (suppression asynchrone).
+- Durable : la persistance est celle du serveur (RDB / AOF) ; le pilote ne pose pas de durée de vie par défaut
+  (ttl=0) et peut préfixer les clés (key-prefix).
+- Valkey et Redis >= 6.2.
+
+8. Tests et CI
+- LocalCache : tests sans serveur (concurrence, LRU, poids, expirations avec horloge injectée, single flight,
+  statistiques) ; TSan sur les tests de concurrence.
+- Magasin mémoire : tests de RemoteCache (codecs Text et Json) sans serveur.
+- memcached : paquet Arch memcached (1.6.45), démarré par start-databases.sh (port 11211, et un second serveur
+  11212 pour le hachage cohérent ; TLS si le paquet est compilé avec, à vérifier) ; tests enregistrés quand
+  ANCH_TEST_MEMCACHED_URL est défini (label memcached) ; Ubuntu : paquet memcached.
+- Redis : Valkey déjà démarré en CI (ANCH_TEST_VALKEY_URL, TLS 6390) ; Redis 8 (conteneur de service).
+- Exemples dans anch-cache/examples (cache local exécuté, distants compilés seulement), page anch-cache.dox.
+
+Étapes (une branche et une PR chacune)
+--------------------------------------
+1. Noyau et cache local : Cache<K, V>, LocalCache (segments, LRU, poids, durées de vie, statistiques, écouteur,
+   getOrLoad single flight), tests, documentation.
+2. Caches distants et memcached : Store, RemoteCache, StoreFactory, magasin mémoire, pilote memcached (meta,
+   ketama, pool, TLS), fuzz, CI.
+3. Redis : client Redis commun (Q4) et pilote anch-cache-redis.
+4. Plus tard, si besoin : cache à deux niveaux (local devant distant) avec invalidation (pub/sub Redis ou
+   client-side caching RESP3), W-TinyLFU, Redis Cluster.
+
+Questions
+---------
+- Q1 : API commune Cache<K, V> virtuelle (proposé : le cache est choisi par configuration) ou polymorphisme à la
+  compilation seulement (concept CacheLike, pas d'appel virtuel ; le cache local y gagne quelques nanosecondes mais
+  le choix local / distant se fait alors à la compilation) ?
+- Q2 : valeurs : un codec par cache (proposé), ou type de contenu stocké avec la valeur (codec choisi à la lecture
+  comme anch-msg, une liste Codecs<...> ; quelques octets de plus par entrée) ?
+- Q3 : erreurs de serveur : memcached les traite comme des absences (get rend std::nullopt, put est ignoré, un
+  avertissement est journalisé) et Redis lève une exception (durable : une écriture perdue doit se voir) — par
+  défaut, avec un paramètre failures=miss|throw pour changer ; ou exception partout ?
+- Q4 : Redis : extraire de anch-msg-redis un petit client commun (anch-redis : connexion anch-network, TLS, AUTH,
+  SELECT, pipeline, redisReader ; interne aux pilotes, non installé comme API publique), utilisé par anch-msg-redis
+  et anch-cache-redis (proposé : pas de code de connexion dupliqué), ou copier le code dans le pilote de cache ?
+- Q5 : memcached : hachage cohérent compatible ketama de libmemcached (proposé : partage d'un cluster avec des
+  applications d'autres langages), ou hachage propre (plus simple, jump consistent hash) ?
+- Q6 : cache local : LRU segmenté d'abord, W-TinyLFU plus tard si mesuré (proposé), ou directement W-TinyLFU ?
+- Q7 : nom du module : anch-cache (proposé, celui de ta branche).
+
+Décisions (2026-12-06)
+----------------------
+Toutes les propositions sont retenues :
+- Q1 : API commune Cache<K, V> virtuelle (cache choisi par configuration) ;
+- Q2 : un codec par cache, type de contenu non stocké ;
+- Q3 : memcached : erreurs de serveur traitées comme des absences ; Redis : exceptions ; paramètre
+  failures=miss|throw ;
+- Q4 : client Redis interne commun, extrait d'anch-msg-redis, utilisé par anch-msg-redis et anch-cache-redis ;
+- Q5 : hachage cohérent compatible ketama de libmemcached ;
+- Q6 : LRU segmenté d'abord, W-TinyLFU plus tard si mesuré ;
+- Q7 : nom anch-cache.
+Constat : le paquet memcached d'Arch (1.6.45) n'est pas compilé avec TLS (pas d'option -Z) : TLS de memcached à
+tester autrement (image Docker ou compilation) à l'étape 2.
