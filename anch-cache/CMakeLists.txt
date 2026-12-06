@@ -16,6 +16,21 @@ if(ANCH_CACHE_MEMCACHED)
 endif()
 # memcached driver -
 
+# Redis driver (internal Redis client: anch-network connections, hiredis commands and replies), loaded by
+# StoreFactory (libanch-cache-redis.so) +
+set(ANCH_CACHE_REDIS_ENABLED OFF)
+if(ANCH_CACHE_REDIS AND ANCH_REDIS_CLIENT_ENABLED)
+  set(ANCH_CACHE_REDIS_ENABLED ON)
+  anch_add_library(anch-cache-redis
+    INCLUDE_DIRS redis/inc
+    SOURCES redis/src/cache/redis.cpp $<TARGET_OBJECTS:anch-redis-client>
+    PUBLIC_DEPS anch::cache
+    PRIVATE_DEPS anch::network anch::crypto anch::log PkgConfig::Hiredis)
+  target_include_directories(anch-cache-redis PRIVATE ${PROJECT_SOURCE_DIR}/anch-redis/inc)
+endif()
+set(ANCH_CACHE_REDIS_ENABLED ${ANCH_CACHE_REDIS_ENABLED} PARENT_SCOPE)
+# Redis driver -
+
 if(ANCH_BUILD_TESTS)
   add_subdirectory(test)
 endif()

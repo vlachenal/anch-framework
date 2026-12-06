@@ -5,18 +5,21 @@
  * \section cache_intro_seq Introduction
  *
  * AnCH cache library provides a cache API and its implementations: an in-process cache for values read very often
- * and distributed caches (memcached: volatile ; Redis, durable, in a next version). Code which uses the common API
- * does not change when the cache implementation changes.
+ * and distributed caches (memcached: volatile ; Redis: durable). Code which uses the common API does not change when
+ * the cache implementation changes.
  *
  * \section cache_prereq_sec Prerequisites
  *
  * anch-codec (values of distributed caches), anch-conf (stores configuration), anch-log ; memcached driver:
- * anch-network and anch-crypto (TLS, keys hashing), without external dependency.
+ * anch-network and anch-crypto (TLS, keys hashing), without external dependency ; Redis driver: anch-network,
+ * anch-crypto and hiredis (commands and replies).
  *
  * \section cache_install_sec Installation
  *
  * CMake target \c anch::cache (option \c ANCH_BUILD_CACHE , \c ON by default) ; the memcached driver
- * (\c libanch-cache-memcached.so , option \c ANCH_CACHE_MEMCACHED , \c ON by default) is loaded by the stores factory:
+ * (\c libanch-cache-memcached.so , option \c ANCH_CACHE_MEMCACHED , \c ON by default) and the Redis driver
+ * (\c libanch-cache-redis.so , option \c ANCH_CACHE_REDIS , \c ON by default, skipped with a CMake status message
+ * when hiredis is not found) are loaded by the stores factory:
  * \code{.cmake}
 find_package(Anch REQUIRED)
 target_link_libraries(my-app PRIVATE anch::cache)
@@ -92,4 +95,22 @@ ttl=1800000
  * - times to live are rounded up to the second ;
  * - TLS (\c tls=true , memcached \c -Z ) with the \c tls-* parameters of the anch-msg drivers ; authentication
  *   (\c user and \c password , memcached \c -Y ).
+  *
+ * \section cache_redis_sec Redis
+ *
+ * The Redis driver (Redis >= 6.2 and Valkey) uses anch-network connections (TLS with the TLS API of anch-crypto),
+ * hiredis only formats commands and parses replies. Its parameters are described in
+ * \ref anch::cache::redis::connect "connect":
+ * \code{.ini}
+[anch::cache.profiles]
+driver=redis
+url=rediss://cache:secret\@redis.example.com:6379/2
+tls-ca=/etc/ssl/redis-ca.pem
+key-prefix=app:
+\endcode
+ * - values are read by \c GET and \c MGET , written by \c SET ( \c PX : time to live, \c NX : \c putIfAbsent ) and
+ *   removed by \c UNLINK ;
+ * - durable cache: no time to live by default (values are kept by the persistence of the server), \c failures=throw
+ *   by default ;
+ * - a pool of connections (\c pool ) ; \c key-prefix shares a server between applications.
  */

@@ -23,13 +23,8 @@
 #include "msg/receiver.hpp"
 #include "msg/session.hpp"
 
-#include "crypto/tls.hpp"
 #include "log/loggerFactory.hpp"
-#include "network/ioException.hpp"
-#include "network/socket.hpp"
-#include "network/tlsSocket.hpp"
-
-#include <hiredis/hiredis.h>
+#include "redis/client.hpp"
 
 #include <unistd.h>
 
@@ -114,34 +109,6 @@ namespace anch::msg::redis::detail {
   }
 
   /*!
-   * Decode a percent-encoded URL part
-   *
-   * \param value the encoded value
-   *
-   * \return the value
-   *
-   * \throw std::invalid_argument on invalid encoding
-   */
-  std::string
-  percentDecode(std::string_view value) {
-    std::string res;
-    for(std::size_t i = 0 ; i < value.size() ; ++i) {
-      if(value[i] != '%') {
-	res += value[i];
-	continue;
-      }
-      unsigned int code = 0;
-      if(i + 2 >= value.size()
-	 || std::from_chars(value.data() + i + 1, value.data() + i + 3, code, 16).ptr != value.data() + i + 3) {
-	throw std::invalid_argument("invalid percent encoding");
-      }
-      res += static_cast<char>(code);
-      i += 2;
-    }
-    return res;
-  }
-
-  /*!
    * Integer value
    *
    * \param value the text
@@ -185,21 +152,24 @@ namespace anch::msg::redis::detail {
   }
 
   /*!
+   * Raise a messaging exception (Redis client errors)
+   *
+   * \param message the error message
+   * \param fatal \c true when the connection is not usable anymore
+   */
+  [[noreturn]] void
+  raise(const std::string& message, bool fatal) {
+    throw MsgException(message, fatal);
+  }
+
+  /*!
    * Redis connection settings
    */
   struct Settings {
     /*! Configuration name */
     std::string name;
-    /*! Server host */
-    std::string host;
-    /*! Server port */
-    uint16_t port = 6379;
-    /*! User (ACL) */
-    std::optional<std::string> user;
-    /*! Password */
-    std::optional<std::string> password;
-    /*! Database */
-    int64_t database = 0;
+    /*! Server (URL and TLS parameters) */
+    std::shared_ptr<const anch::redis::Endpoint> endpoint;
     /*! Streams keys prefix */
     std::string keyPrefix;
     /*! Dead letter stream */
@@ -214,8 +184,6 @@ namespace anch::msg::redis::detail {
     std::string consumer;
     /*! Commands of Redis 6.2 and Valkey only */
     bool compatible = false;
-    /*! TLS context (\c rediss:// ), \c nullptr without TLS */
-    std::shared_ptr<const anch::crypto::TlsContext> tls;
 
     /*!
      * Read settings
@@ -227,56 +195,9 @@ namespace anch::msg::redis::detail {
     static Settings of(const ConnectionConfiguration& configuration) {
       Settings settings;
       settings.name = configuration.name;
-      const std::string url(configuration.parameter("url").value_or("redis://localhost:6379/0"));
-      const auto invalid = [&configuration, &url](std::string_view why) {
-	return MsgException("Messaging configuration " + configuration.name + ": invalid URL " + url + " ("
-			    + std::string(why) + ')');
-      };
-      const bool secure = url.starts_with("rediss://");
-      if(!secure && !url.starts_with("redis://")) {
-	throw invalid("redis:// or rediss:// expected");
-      }
-      std::string_view rest = std::string_view(url).substr(secure ? 9 : 8);
-      const std::size_t slash = rest.find('/');
-      std::string_view authority = rest.substr(0, slash);
-      std::string_view path = (slash == std::string_view::npos) ? std::string_view() : rest.substr(slash + 1);
-      try {
-	const std::size_t at = authority.rfind('@');
-	if(at != std::string_view::npos) {
-	  std::string_view credentials = authority.substr(0, at);
-	  const std::size_t colon = credentials.find(':');
-	  if(colon == std::string_view::npos) {
-	    settings.password = percentDecode(credentials);
-	  } else {
-	    if(colon > 0) {
-	      settings.user = percentDecode(credentials.substr(0, colon));
-	    }
-	    settings.password = percentDecode(credentials.substr(colon + 1));
-	  }
-	  authority = authority.substr(at + 1);
-	}
-      } catch(const std::invalid_argument& error) {
-	throw invalid(error.what());
-      }
-      const std::size_t colon = authority.rfind(':');
-      settings.host = std::string(authority.substr(0, colon));
-      if(colon != std::string_view::npos) {
-	std::optional<int64_t> port = integer(authority.substr(colon + 1));
-	if(!port || *port < 1 || *port > 65535) {
-	  throw invalid("port");
-	}
-	settings.port = static_cast<uint16_t>(*port);
-      }
-      if(settings.host.empty()) {
-	throw invalid("host");
-      }
-      if(!path.empty()) {
-	std::optional<int64_t> database = integer(path);
-	if(!database || *database < 0) {
-	  throw invalid("database");
-	}
-	settings.database = *database;
-      }
+      settings.endpoint = std::make_shared<const anch::redis::Endpoint>(
+	anch::redis::endpointOf("Messaging configuration " + configuration.name, configuration.parameters, logger(),
+				raise));
       settings.keyPrefix = configuration.parameter("key-prefix").value_or("");
       settings.deadLetterStream = configuration.parameter("dead-letter-stream").value_or("anch.msg.dead-letter");
       settings.claimIdle = std::chrono::milliseconds(integer(configuration, "claim-idle", 30000, 1, INT32_MAX));
@@ -299,58 +220,7 @@ namespace anch::msg::redis::detail {
 			   + std::string(commands) + "' (auto or compatible)");
       }
       settings.compatible = (commands == "compatible");
-      settings.tls = tlsContext(configuration, secure);
       return settings;
-    }
-
-    /*!
-     * TLS context of a rediss:// URL (parameters tls-ca, tls-cert, tls-key, tls-key-password, tls-verify)
-     *
-     * \param configuration the connection configuration
-     * \param secure \c true for a TLS URL
-     *
-     * \return the context, \c nullptr without TLS
-     */
-    static std::shared_ptr<const anch::crypto::TlsContext> tlsContext(const ConnectionConfiguration& configuration,
-								       bool secure) {
-      const auto error = [&configuration](const std::string& message) {
-	return MsgException("Messaging configuration " + configuration.name + ": " + message);
-      };
-      if(!secure) {
-	for(const auto& [key, value] : configuration.parameters) {
-	  if(key.starts_with("tls-")) {
-	    throw error(key + " needs a rediss URL");
-	  }
-	}
-	return nullptr;
-      }
-      anch::crypto::TlsOptions options;
-      options.ca = configuration.parameter("tls-ca").value_or("");
-      options.certificate = configuration.parameter("tls-cert").value_or("");
-      options.key = configuration.parameter("tls-key").value_or("");
-      if(std::optional<std::string_view> password = configuration.parameter("tls-key-password")) {
-	options.keyPassword = std::string(*password);
-      }
-      const std::string_view verify = configuration.parameter("tls-verify").value_or("true");
-      if(verify != "true" && verify != "false") {
-	throw error("invalid tls-verify '" + std::string(verify) + "'");
-      }
-      options.verify = (verify == "true");
-      if(options.certificate.empty() != options.key.empty()) {
-	throw error("tls-cert and tls-key go together");
-      }
-      if(options.keyPassword && options.key.empty()) {
-	throw error("tls-key-password needs tls-key");
-      }
-      if(!options.verify) {
-	logger().warn("Messaging configuration ", configuration.name,
-		      ": server certificate is not checked (tls-verify=false)");
-      }
-      try {
-	return anch::crypto::TlsContext::client(options);
-      } catch(const anch::crypto::TlsException& tlsError) {
-	throw error(std::string("invalid TLS configuration: ") + tlsError.what());
-      }
     }
 
     /*!
@@ -365,6 +235,10 @@ namespace anch::msg::redis::detail {
     }
   };
 
+  using anch::redis::Command;
+  using anch::redis::Reply;
+  using anch::redis::text;
+
   /*!
    * Commands of the server which are used when they are available
    */
@@ -373,265 +247,6 @@ namespace anch::msg::redis::detail {
     bool ackDelete = false;
     /*! \c XNACK (Redis 8.8) and \c XREADGROUP \c CLAIM (Redis 8.4) */
     bool nack = false;
-  };
-
-  /*! Command: arguments */
-  using Command = std::vector<std::string>;
-
-  /*!
-   * hiredis reply deleter
-   */
-  struct ReplyDeleter {
-    /*!
-     * Free a reply
-     *
-     * \param reply the reply
-     */
-    void operator()(redisReply* reply) const noexcept {
-      if(reply != NULL) {
-	freeReplyObject(reply);
-      }
-    }
-  };
-
-  /*! Command reply */
-  using Reply = std::unique_ptr<redisReply, ReplyDeleter>;
-
-  /*!
-   * Reply text
-   *
-   * \param reply the reply
-   *
-   * \return the text
-   */
-  std::string_view
-  text(const redisReply* reply) {
-    return (reply->str == NULL) ? std::string_view() : std::string_view(reply->str, reply->len);
-  }
-
-  /*!
-   * hiredis reader deleter
-   */
-  struct ReaderDeleter {
-    /*!
-     * Free a reader
-     *
-     * \param reader the reader
-     */
-    void operator()(redisReader* reader) const noexcept {
-      redisReaderFree(reader);
-    }
-  };
-
-  /*!
-   * One Redis connection: TCP or TLS socket of anch-network ; commands formatted and replies parsed by hiredis
-   */
-  class Link {
-  private:
-    /*! Settings */
-    std::shared_ptr<const Settings> _settings;
-    /*! Socket (without TLS) */
-    anch::network::Socket _socket;
-    /*! TLS connection (rediss://) */
-    anch::network::TlsSocket _tls;
-    /*! Replies parser */
-    std::unique_ptr<redisReader, ReaderDeleter> _reader;
-    /*! \c true after a connection error: replies of the server can not be matched with commands anymore */
-    bool _broken;
-
-  public:
-    /*!
-     * \ref Link constructor: connects, authenticates and selects the database
-     *
-     * \param settings the settings
-     */
-    explicit Link(std::shared_ptr<const Settings> settings):
-      _settings(std::move(settings)), _socket(), _tls(), _reader(redisReaderCreate()), _broken(false) {
-      if(!_reader) {
-	throw MsgException("Redis connection: out of memory", true);
-      }
-      try {
-	if(_settings->tls) {
-	  anch::network::Socket socket = anch::network::Socket::connect(_settings->host, _settings->port,
-									anch::network::SocketType::TCP);
-	  socket.setReceiveTimeout(COMMAND_TIMEOUT);
-	  socket.setSendTimeout(COMMAND_TIMEOUT);
-	  _tls = anch::network::TlsSocket(_settings->tls, std::move(socket), _settings->host);
-	} else {
-	  _socket = anch::network::Socket::connect(_settings->host, _settings->port,
-						   anch::network::SocketType::TCP);
-	  _socket.setSendTimeout(COMMAND_TIMEOUT);
-	}
-	timeout(COMMAND_TIMEOUT);
-      } catch(const std::exception& error) {
-	throw MsgException("Unable to connect to Redis server " + _settings->host + ':' + std::to_string(_settings->port)
-			   + ": " + error.what(), true);
-      }
-      if(_settings->password) {
-	if(_settings->user) {
-	  call({"AUTH", *_settings->user, *_settings->password});
-	} else {
-	  call({"AUTH", *_settings->password});
-	}
-      }
-      if(_settings->database != 0) {
-	call({"SELECT", std::to_string(_settings->database)});
-      }
-    }
-
-    Link(const Link&) = delete;
-
-    /*!
-     * Set the answers waiting time
-     *
-     * \param delay the delay
-     */
-    void timeout(std::chrono::milliseconds delay) {
-      try {
-	if(_settings->tls) {
-	  _tls.setReceiveTimeout(delay);
-	} else {
-	  _socket.setReceiveTimeout(delay);
-	}
-      } catch(const anch::network::IOException& error) {
-	throw MsgException(std::string("Redis connection: unable to set timeout: ") + error.what(), true);
-      }
-    }
-
-    /*!
-     * Send a command
-     *
-     * \param command the command
-     *
-     * \return the reply, which can be an error
-     */
-    Reply send(const Command& command) {
-      std::vector<Reply> replies = pipeline({command});
-      return std::move(replies.front());
-    }
-
-    /*!
-     * Send a command which has to succeed
-     *
-     * \param command the command
-     *
-     * \return the reply
-     */
-    Reply call(const Command& command) {
-      Reply reply = send(command);
-      if(reply->type == REDIS_REPLY_ERROR) {
-	throw MsgException("Redis " + command.front() + ": " + std::string(text(reply.get())));
-      }
-      return reply;
-    }
-
-    /*!
-     * Send commands at once
-     *
-     * \param commands the commands
-     *
-     * \return their replies
-     */
-    std::vector<Reply> pipeline(const std::vector<Command>& commands) {
-      if(_broken) {
-	throw MsgException("Redis connection to " + _settings->host + ':' + std::to_string(_settings->port)
-			   + " is broken", true);
-      }
-      std::string data;
-      for(const Command& command : commands) {
-	data += format(command);
-      }
-      std::vector<Reply> res;
-      try {
-	write(data);
-	for(const Command& command : commands) {
-	  res.push_back(read(command.front()));
-	}
-      } catch(const anch::network::IOException& error) {
-	fail(commands.front().front(), error.code() == std::errc::resource_unavailable_try_again
-	     ? std::string("no reply") : std::string(error.what()));
-      }
-      return res;
-    }
-
-  private:
-    /*!
-     * Format a command (RESP)
-     *
-     * \param command the command
-     *
-     * \return the command bytes
-     */
-    std::string format(const Command& command) const {
-      std::vector<const char*> argv;
-      std::vector<std::size_t> lengths;
-      for(const std::string& arg : command) {
-	argv.push_back(arg.data());
-	lengths.push_back(arg.size());
-      }
-      char* buffer = NULL;
-      const long long size = redisFormatCommandArgv(&buffer, static_cast<int>(argv.size()), argv.data(),
-						    lengths.data());
-      if(size < 0 || buffer == NULL) {
-	throw MsgException("Redis " + command.front() + ": unable to format command");
-      }
-      std::string res(buffer, static_cast<std::size_t>(size));
-      redisFreeCommand(buffer);
-      return res;
-    }
-
-    /*!
-     * Send bytes
-     *
-     * \param data the bytes
-     */
-    void write(const std::string& data) {
-      if(_settings->tls) {
-	_tls.sendAll(data.data(), data.size());
-      } else {
-	_socket.sendAll(data.data(), data.size());
-      }
-    }
-
-    /*!
-     * Read the next reply
-     *
-     * \param command the command name (errors)
-     *
-     * \return the reply
-     */
-    Reply read(const std::string& command) {
-      char buffer[16384];
-      while(true) {
-	void* reply = NULL;
-	if(redisReaderGetReply(_reader.get(), &reply) != REDIS_OK) {
-	  fail(command, std::string("invalid reply: ") + _reader->errstr);
-	}
-	if(reply != NULL) {
-	  return Reply(static_cast<redisReply*>(reply));
-	}
-	const std::size_t size = _settings->tls ? _tls.receive(buffer, sizeof(buffer))
-	  : _socket.receive(buffer, sizeof(buffer));
-	if(size == 0) {
-	  fail(command, "connection closed by server");
-	}
-	if(redisReaderFeed(_reader.get(), buffer, size) != REDIS_OK) {
-	  fail(command, std::string("invalid reply: ") + _reader->errstr);
-	}
-      }
-    }
-
-    /*!
-     * Raise a fatal exception: the connection is not usable anymore
-     *
-     * \param command the command name
-     * \param message the error message
-     */
-    [[noreturn]] void fail(const std::string& command, const std::string& message) {
-      _broken = true;
-      throw MsgException("Redis connection to " + _settings->host + ':' + std::to_string(_settings->port) + " ("
-			 + command + "): " + message, true);
-    }
   };
 
   /*!
@@ -847,7 +462,7 @@ namespace anch::msg::redis::detail {
     /*! Commands of the server */
     Features features;
     /*! Connection */
-    Link link;
+    anch::redis::Link link;
     /*! \c true for a transacted session */
     bool transacted;
     /*! Commands of the current transaction */
@@ -865,8 +480,8 @@ namespace anch::msg::redis::detail {
      * \param isTransacted \c true for a transacted session
      */
     SessionState(std::shared_ptr<const Settings> config, Features serverFeatures, bool isTransacted):
-      settings(config), features(serverFeatures), link(config), transacted(isTransacted), pending(), acknowledged(),
-      receivers() {
+      settings(config), features(serverFeatures), link(config->endpoint, COMMAND_TIMEOUT, raise),
+      transacted(isTransacted), pending(), acknowledged(), receivers() {
       // Nothing to do
     }
 
@@ -1283,7 +898,7 @@ namespace anch::msg::redis::detail {
     explicit RedisConnection(Settings settings):
       anch::msg::Connection(anch::msg::redis::capabilities()),
       _settings(std::make_shared<const Settings>(std::move(settings))), _features() {
-      Link link(_settings);
+      anch::redis::Link link(_settings->endpoint, COMMAND_TIMEOUT, raise);
       link.call({"PING"});
       if(!_settings->compatible) {
 	Reply reply = link.call({"COMMAND", "INFO", "XACKDEL", "XNACK"});
@@ -1292,7 +907,7 @@ namespace anch::msg::redis::detail {
 	  _features.nack = (reply->element[1]->type == REDIS_REPLY_ARRAY);
 	}
       }
-      logger().debug("Redis server ", _settings->host, ':', _settings->port, ": XACKDEL ",
+      logger().debug("Redis server ", _settings->endpoint->name(), ": XACKDEL ",
 		     _features.ackDelete ? "used" : "not used", ", XNACK ", _features.nack ? "used" : "not used");
     }
 

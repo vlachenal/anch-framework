@@ -49,3 +49,41 @@ if(ANCH_CACHE_MEMCACHED)
   endif()
 endif()
 # memcached driver -
+
+# Redis driver: tests registered for each server whose URL (CMake or environment variable) is set at configuration
+# time, as the anch-msg Redis driver: ANCH_TEST_VALKEY_URL, ANCH_TEST_REDIS_URL (Redis 8), ANCH_TEST_VALKEY_TLS_URL
+# (rediss://, every test and TLS tests, certificates in ANCH_TEST_VALKEY_TLS_DIR, /etc/valkey/tls by default) +
+if(ANCH_CACHE_REDIS_ENABLED)
+  foreach(server IN ITEMS VALKEY REDIS VALKEY_TLS)
+    if(NOT ANCH_TEST_${server}_URL)
+      set(ANCH_TEST_${server}_URL "$ENV{ANCH_TEST_${server}_URL}")
+    endif()
+  endforeach()
+  if(NOT ANCH_TEST_VALKEY_TLS_DIR)
+    set(ANCH_TEST_VALKEY_TLS_DIR "$ENV{ANCH_TEST_VALKEY_TLS_DIR}")
+  endif()
+  if(NOT ANCH_TEST_VALKEY_TLS_DIR)
+    set(ANCH_TEST_VALKEY_TLS_DIR /etc/valkey/tls)
+  endif()
+  set(redis_cache_tests basic ttl get-all binary key-prefix database unavailable concurrent)
+  foreach(server IN ITEMS VALKEY REDIS VALKEY_TLS)
+    if(ANCH_TEST_${server}_URL)
+      string(TOLOWER ${server} run)
+      string(REPLACE "_" "-" run ${run})
+      set(run_tests ${redis_cache_tests})
+      if(server STREQUAL "VALKEY_TLS")
+	list(APPEND run_tests tls)
+      endif()
+      if(NOT TARGET anch-cache-redis-test)
+	anch_add_executable(anch-cache-redis-test SOURCES testRedis.cpp LIBS anch::cache anch::ut)
+      endif()
+      foreach(test IN LISTS run_tests)
+	add_test(NAME anch-cache-redis-${run}-${test} COMMAND anch-cache-redis-test -t redis-${test})
+	set_tests_properties(anch-cache-redis-${run}-${test} PROPERTIES
+	  LABELS "cache;redis"
+	  ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-cache-redis>;ANCH_TEST_REDIS_CACHE_URL=${ANCH_TEST_${server}_URL};ANCH_TEST_REDIS_CACHE_TLS_DIR=${ANCH_TEST_VALKEY_TLS_DIR}")
+      endforeach()
+    endif()
+  endforeach()
+endif()
+# Redis driver -
