@@ -184,3 +184,18 @@ Toutes les propositions sont retenues :
 - Q7 : nom anch-cache.
 Constat : le paquet memcached d'Arch (1.6.45) n'est pas compilé avec TLS (pas d'option -Z) : TLS de memcached à
 tester autrement (image Docker ou compilation) à l'étape 2.
+
+Écarts de l'implémentation (étape 1, 2026-12-06)
+------------------------------------------------
+- getAll rend std::vector<std::optional<V>> dans l'ordre des clés (au lieu de std::map<K, V> : pas d'ordre exigé des
+  clés, pas de doublons à traiter) ;
+- anch-cache est en en-têtes seulement à cette étape (Threads seulement) : la bibliothèque compilée (Store,
+  StoreFactory, anch-conf, anch-codec) arrive à l'étape 2 ;
+- RemovalCause : REMOVED (remove, clear), REPLACED, EXPIRED, SIZE ; exceptions de l'écouteur ignorées ;
+- getOrLoad (non virtuelle) appelle load(key, std::function<V()>) protégée et virtuelle ; implémentation par défaut
+  (get, loader, put) pour les caches distants ;
+- segments par défaut : 2 × threads matériels, réduits pour garder au moins 16 entrées par segment quand
+  maximumSize est fixé ; une entrée plus lourde que la limite d'un segment est évincée aussitôt ;
+- purge : 4 entrées expirées au plus vérifiées à chaque put (depuis la moins récemment utilisée), cleanUp() pour
+  tout purger ;
+- horloge : paramètre de modèle Clock (now() statique), une horloge manuelle dans les tests.

@@ -127,6 +127,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-cache (target `anch::cache`, option `ANCH_BUILD_CACHE`, ON by default, header only): cache API
+  `anch::cache::Cache<K, V>` (`get`, `getAll`, `put` with a time to live, `putIfAbsent`, `remove`, `getOrLoad`) and
+  in-process cache `LocalCache<K, V>`: segments with their own lock, LRU eviction by number of entries or weight,
+  expiration after write or access, removal listener, statistics, a single load of a key at a time by `getOrLoad`.
+  Distributed caches (memcached, Redis) come next (see `anch-cache/anch-cache.todo`).
 - anch-msg (target `anch::msg`, option `ANCH_BUILD_MSG`, ON by default): messaging API inspired by JMS 2.0, with
   interchangeable providers. `Message` (UUID v7 identifier, timestamp, correlation identifier, reply destination,
   ordering key, properties, body written and read by anch-codec codecs: `Message::of<C>`, `body<C>`), destinations
