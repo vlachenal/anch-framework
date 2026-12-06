@@ -1,0 +1,142 @@
+anch-xml : conception (2026-12-06)
+==================================
+
+Validée le 2026-12-06 (décisions en fin de fichier).
+
+Demande : format XML et XSD, objectif à l'origine d'anch-val (anch-val/anch-val.todo : facettes XSD, chemin XPath,
+génération de XSD à partir des descriptions).
+
+Existant sur lequel s'appuyer
+-----------------------------
+- Description commune des objets : anch::Mapping<T> (anch-utils/mapping.hpp), concept anch::ObjectMapper ; anch-json
+  et anch-csv en ont chacun un mapper ; anch-val la parcourt pour valider.
+- Contraintes anch-val introspectables, facettes XSD déjà présentes : length, minLength / maxLength, pattern (syntaxe
+  XSD : xsdPattern), allowed (enumeration), minimum / maximum (inclusifs et exclusifs), totalDigits, fractionDigits,
+  required / minItems / maxItems (minOccurs / maxOccurs).
+- anch::val::Path : chemin par segments (nom / index), mis en forme par chaque format.
+- Formats de données pour les codecs : concept anch::codec::DataFormat, FormatCodec<F> et FormatPolicy<F> dans un
+  plugin (anch-codec-json, anch-codec-csv).
+- Types : anch::date::DateTime, Date, Time, OffsetTime (xs:dateTime, xs:date, xs:time), anch::UUID.
+- Manque : anch::ScalarMapping<T> (mapping.todo étape 5, jamais faite) pour les énumérations et les types valeur ;
+  options de champ propres à un format (mapping.todo question 4 : « ignorées par les autres formats »), jamais
+  implémentées non plus.
+
+Proposition
+-----------
+
+1. Module anch-xml (anch::xml, en-têtes xml/*.hpp), option ANCH_BUILD_XML (ON)
+- Dépendances : anch-utils, anch-val ; anch-date et anch-uuid (types xs:date, xs:dateTime, xs:time, UUID), comme
+  anch-json. Aucune bibliothèque externe (question 1).
+- Plugin anch-codec-xml (ANCH_CODEC_XML, ON) : FormatCodec<anch::xml::XmlFormat>, media types application/xml et
+  text/xml ; anch-rest et anch-msg l'utilisent sans code propre.
+
+2. Analyseur et écrivain (bas niveau, comme anch-csv Reader / Writer)
+- anch::xml::Reader : analyseur en flux (« pull ») sur std::istream : événements début d'élément (nom qualifié,
+  attributs), texte, fin d'élément ; espaces de noms XML 1.0 résolus (URI + nom local) ; CDATA ; commentaires et
+  instructions de traitement ignorés ; références de caractères et les 5 entités prédéfinies.
+- Sécurité par construction : pas de DTD (un DOCTYPE est refusé : pas d'entités externes ni d'expansion d'entités,
+  donc ni XXE ni « billion laughs ») ; limites configurables (profondeur, taille d'un nom, d'un texte, nombre
+  d'attributs) ; UTF-8 seulement (déclaration encoding="UTF-8" ou absente ; BOM UTF-8 accepté), caractères XML 1.0
+  vérifiés.
+- anch::xml::Writer : déclaration, éléments, attributs, texte et CDATA échappés, préfixes d'espaces de noms,
+  indentation facultative.
+- Cible de fuzzing xml-reader dès cette étape (comme JSON, CSV, STOMP, memcached).
+- Pas de DOM : la lecture des objets se fait directement sur les événements (comme anch-json). Un DOM pourra venir
+  plus tard s'il y a un besoin.
+
+3. Correspondance avec la description commune
+- Par défaut, chaque champ est un élément enfant portant son nom, dans l'ordre d'enregistrement (xs:sequence), comme
+  JAXB et Jackson XML ; à la lecture, l'ordre n'est pas imposé (question 4).
+- Options de champ propres à XML, passées à registerField avec les contraintes et ignorées des autres formats :
+  - anch::xml::attribute : le champ est un attribut (scalaires seulement, refusé à la compilation sinon) ;
+  - anch::xml::text : le champ est le contenu texte de l'élément (un seul par type, avec des attributs seulement) ;
+  - anch::xml::wrapped("tags") : une collection est enveloppée dans un élément (par défaut, éléments répétés sans
+    enveloppe, maxOccurs) ;
+  - anch::xml::ns("urn:...") : espace de noms du champ.
+  Mécanisme commun dans anch-utils : concept anch::FieldOption (types marqués) ; les mappers d'anch-json, anch-csv et
+  anch-val ignorent les options qu'ils ne connaissent pas (décision de mapping.todo question 4, réalisée ici).
+- Élément racine et espace de noms d'un type : trait anch::xml::Element<T> (name, ns) à spécialiser à côté de
+  anch::Mapping<T> (question 3) ; sans spécialisation, refus à la compilation pour la racine. Les objets imbriqués
+  prennent le nom de leur champ.
+- Types : chaînes (xs:string), bool (true / false, 1 / 0 à la lecture), entiers signés et non signés (xs:byte à
+  xs:long, xs:unsignedByte à xs:unsignedLong), float / double (INF, -INF, NaN de XSD), anch::date::DateTime / Date /
+  Time / OffsetTime, anch::UUID, std::optional (élément absent ; xsi:nil="true" accepté à la lecture), pointeurs,
+  collections, maps (éléments entry avec key et value), objets décrits ; énumérations et types valeur par
+  anch::ScalarMapping<T> (fait dans cette conception, commun à JSON, CSV et XML, question 5).
+- Espaces blancs : chaînes gardées telles quelles (whiteSpace preserve, défaut de xs:string), autres types normalisés
+  (collapse, comme XSD) ; option anch::xml::collapse pour une chaîne.
+- Lecture stricte (décision 4) : les éléments suivent l'ordre d'enregistrement (xs:sequence), minOccurs / maxOccurs
+  vérifiés ; un document accepté est valide pour le schéma généré (§4) et réciproquement. L'ordre des attributs reste
+  libre (XML). Éléments et attributs inconnus refusés, ou ignorés avec deserialize_ignore_unknown_field (comme JSON).
+- Contraintes anch-val vérifiées à la lecture et à l'écriture selon les options (comme anch-json) ; erreurs
+  anch::xml::MappingError (ErrorCode, ligne, colonne, chemin XPath /pet/tags[2], index à partir de 1).
+- API calquée sur anch-json (décision 1) : mêmes formes et mêmes noms, pour passer d'un format à l'autre sans
+  surprise :
+  - anch::xml::serialize(value, out, options) et serialize(value, options) -> std::string ; formes pour les
+    collections C<T>, anch::Flux<T> et std::map<std::string, T> ;
+  - anch::xml::deserialize(value, input, options), deserialize<T>(input, options) -> T, collections, anch::Flux<T>
+    (lecture en flux des éléments sous la racine : gros fichiers, anch-batch) et maps ;
+  - anch::xml::XMLMapper (options fixées, comme JSONMapper), anch::xml::MappingOptions (mêmes noms d'options que
+    anch-json : serialize_check_constraints, deserialize_ignore_unknown_field, limites, ... plus celles propres à XML :
+    indentation, déclaration, préfixes), MappingError / ErrorCode ;
+  - structure interne comme anch-json : analyseur lexical, ReaderContext / WriterContext, mappers par type ;
+  - anch::xml::XmlFormat (DataFormat) pour le codec.
+
+4. XSD
+- Génération (question 2) : anch::xml::schema<T, U...>(out, options) écrit un xs:schema avec un xs:complexType par
+  type décrit atteint (xs:sequence d'éléments, xs:attribute, xs:simpleContent pour anch::xml::text), un xs:element
+  par racine, et les facettes des contraintes anch-val : required -> minOccurs="1" (sinon 0), collections ->
+  maxOccurs="unbounded" ou maxItems, length, minLength / maxLength, pattern (motifs XSD ; un motif ECMAScript n'est
+  pas traduit : xs:annotation et avertissement, question 6), allowed -> xs:enumeration, minimum / maximum ->
+  min / maxInclusive ou Exclusive, totalDigits, fractionDigits ; format uuid -> motif ; autres formats et custom ->
+  xs:annotation. Types simples nommés pour les énumérations (valeurs de ScalarMapping).
+- Les tests valident les documents écrits par anch-xml contre le schéma généré avec xmllint (quand il est présent),
+  ce qui vérifie que les deux restent cohérents.
+- Validation des documents : par les contraintes de la description (même résultat que le schéma généré, lecture
+  stricte), pas par un fichier XSD lu à l'exécution.
+- Hors périmètre : lire et appliquer un XSD quelconque à l'exécution (moteur XSD complet).
+
+4 bis. Générateur anch-xml-gen (décision 2)
+- Génère, à partir d'un XSD, les modèles C++ et leurs descriptions (anch::Mapping<T> avec les options XML et les
+  contraintes anch-val, anch::xml::Element<T> des éléments racines, ScalarMapping des énumérations), comme anch-oas-gen
+  pour OpenAPI : même forme de code généré, mêmes options (espace de noms, nom des fichiers, uuid, date, strict,
+  constraints).
+- Bibliothèque anch-xml-gen (anch::xml::gen : lecture du XSD avec le Reader d'anch-xml, modèle de schéma,
+  generateModels(schema, options) -> GeneratedModels) et exécutable anch-xml-gen (comme anch-oas-gen).
+- Sous-ensemble XSD pris en charge : xs:element, xs:complexType (sequence, attributs, simpleContent, extension),
+  xs:simpleType (restriction et facettes, enumeration, list), types prédéfinis, minOccurs / maxOccurs, nillable,
+  espaces de noms, xs:include / xs:import de fichiers locaux ; refus ou avertissement (option strict) pour le reste
+  (choice, all, any, substitution groups, redefine, ...), à préciser à l'étape.
+- Appelé par anch-oas-gen : la bibliothèque expose aussi la génération des options XML d'un champ et des
+  anch::xml::Element<T> ; anch-oas-gen l'utilise pour les objets xml d'OpenAPI (name, namespace, prefix, attribute,
+  wrapped) quand l'API a des corps application/xml, et pour les schémas qui référencent un XSD. Conception détaillée
+  de cette intégration à l'étape 7.
+- Tests aller-retour : XSD -> modèles générés -> schéma généré par anch-xml (§4) comparé au XSD d'origine, documents
+  d'exemple validés par xmllint et relus par les modèles générés.
+
+5. Documentation, CI
+- Page anch-xml.dox, exemples (\snippet), CHANGELOG, CLAUDE.md, index.dox.
+- Fuzzing : xml-reader (étape 1), xml-objects (lecture d'objets, étape 3).
+
+Étapes proposées
+----------------
+1. anch::ScalarMapping<T> et options de champ (anch-utils), pris en compte par anch-json, anch-csv et anch-val ;
+   anch-oas génère ScalarMapping pour les énumérations. Utile seul (énumérations en CSV).
+2. anch-xml bas niveau : Reader, Writer, erreurs, limites, tests de conformité (espaces de noms, entités, CDATA,
+   refus des DTD, encodages), fuzzing.
+3. Mapper sur anch::Mapping : XmlFormat, serialize / deserialize, options de champ XML, Element<T>, contraintes et
+   chemins XPath, elements<T> ; fuzzing des objets.
+4. Plugin anch-codec-xml (anch-rest, anch-msg), exemples, documentation.
+5. Génération de XSD, validée par xmllint dans les tests.
+6. anch-xml-gen : lecture des XSD, modèles générés, exécutable.
+7. anch-oas-gen appelle anch-xml-gen (objets xml d'OpenAPI, corps application/xml).
+
+Questions (tranchées le 2026-12-06)
+-----------------------------------
+1. Analyseur écrit dans anch-xml, sans dépendance, en se basant sur l'API d'anch-json (§3).
+2. Génération de XSD à partir des descriptions, et générateur anch-xml-gen (modèles C++ à partir d'un XSD) que
+   anch-oas-gen pourra appeler (§4 bis, étapes 6 et 7).
+3. Trait anch::xml::Element<T> spécialisé à côté de anch::Mapping<T>.
+4. Ordre des éléments imposé par le schéma (lecture stricte, §3).
+5. ScalarMapping<T> en étape 1, commun aux formats.
+6. Motif ECMAScript dans un schéma généré : annotation et avertissement.
