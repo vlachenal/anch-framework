@@ -26,13 +26,14 @@ endif()
 set(ANCH_MSG_RABBITMQ_ENABLED ${ANCH_MSG_RABBITMQ_ENABLED} PARENT_SCOPE)
 # RabbitMQ driver -
 
-# STOMP driver (anch-network, without external dependency), loaded by ConnectionFactory (libanch-msg-stomp.so) +
+# STOMP driver (anch-network: TCP and TLS, without external dependency), loaded by ConnectionFactory
+# (libanch-msg-stomp.so) +
 if(ANCH_MSG_STOMP)
   anch_add_library(anch-msg-stomp
     INCLUDE_DIRS stomp/inc
     SOURCES stomp/src/msg/stomp.cpp stomp/src/msg/stompFrame.cpp
     PUBLIC_DEPS anch::msg
-    PRIVATE_DEPS anch::network)
+    PRIVATE_DEPS anch::network anch::log)
 endif()
 # STOMP driver -
 

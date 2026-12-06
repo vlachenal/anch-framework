@@ -58,12 +58,19 @@ namespace anch::msg::stomp {
   ANCH_MSG_STOMP_EXPORT anch::msg::stomp::Broker brokerOf(std::string_view name);
 
   /*!
-   * Connect to a broker with STOMP 1.2 (anch-network, without dependency)
+   * Connect to a broker with STOMP 1.2 (anch-network, without external dependency)
    *
    * Parameters of the configuration:
    * - \c url : \c stomp://user:password\@host:61613/vhost (\c stomp://guest:guest\@localhost:61613/ by default) ;
    *   the path is the virtual host (\c host header: RabbitMQ virtual host, \c / by default ; the host name for
-   *   other brokers) ; TLS is not supported yet ;
+   *   other brokers) ; \c stomp+ssl:// (or \c stomps:// , port 61614 by default) for TLS (anch-network
+   *   \ref anch::network::TlsSocket "TlsSocket", TLS provider of anch-crypto): the broker certificate and host name
+   *   are verified ;
+   * - \c tls-ca : trusted authorities (PEM file or directory) of TLS URLs, those of the system by default ;
+   * - \c tls-cert and \c tls-key : client certificate and its private key (PEM), for mutual authentication ;
+   * - \c tls-key-password : password of an encrypted \c tls-key ;
+   * - \c tls-verify : \c true (default) ; \c false accepts any broker certificate (tests only: a warning is
+   *   logged) ;
    * - \c broker : \c rabbitmq (default), \c activemq , \c artemis or \c generic ;
    * - \c prefetch : unacknowledged messages sent in advance to each receiver (RabbitMQ and ActiveMQ), 10 by default ;
    * - \c receipts : \c true (default) to wait for the broker receipt of each sending ;

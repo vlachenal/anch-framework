@@ -153,7 +153,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   STOMP 1.2 driver (`driver=STOMP`) for RabbitMQ (plugin `rabbitmq_stomp`), ActiveMQ Classic, ActiveMQ Artemis and
   generic brokers (`broker` parameter): queues, topics, durable subscriptions, shared subscriptions (RabbitMQ,
   Artemis), acknowledgements, dead letter queue, delivery count, priorities (RabbitMQ, Artemis), expiration,
-  properties, transactions, sendings confirmed by receipts. STOMP frames are encoded and parsed by
+  properties, transactions, sendings confirmed by receipts, TLS (`stomp+ssl://` with anch-network, parameters `tls-ca`,
+  `tls-cert`, `tls-key`, `tls-key-password`, `tls-verify`). STOMP frames are encoded and parsed by
   `anch::msg::stomp::Frame` and `FrameParser` (`msg/stompFrame.hpp`, fuzz target `stomp-frame`).
 - anch-msg-kafka (target `anch::msg-kafka`, option `ANCH_MSG_KAFKA`, skipped when librdkafka is not found): Apache
   Kafka driver (`driver=Kafka`): queues read by consumer groups or share groups (`queues=share`, Kafka 4.2, when

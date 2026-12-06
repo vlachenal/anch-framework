@@ -24,8 +24,11 @@
 #include "msg/receiver.hpp"
 #include "msg/session.hpp"
 
+#include "crypto/tls.hpp"
+#include "log/loggerFactory.hpp"
 #include "network/ioException.hpp"
 #include "network/socket.hpp"
+#include "network/tlsSocket.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -203,6 +206,8 @@ namespace anch::msg::stomp::detail {
     std::optional<int64_t> queueExpires;
     /*! Client identifiers prefix */
     std::string clientId;
+    /*! TLS context (\c stomp+ssl:// ), \c nullptr without TLS */
+    std::shared_ptr<const anch::crypto::TlsContext> tls;
     /*! RabbitMQ dead letter queue declaration status, shared by the connection sessions */
     std::shared_ptr<std::atomic<bool>> deadLetterDeclared = std::make_shared<std::atomic<bool>>(false);
 
@@ -221,14 +226,18 @@ namespace anch::msg::stomp::detail {
 	return MsgException("Messaging configuration " + configuration.name + ": invalid URL " + url + " ("
 			    + std::string(why) + ')');
       };
-      constexpr std::string_view SCHEME = "stomp://";
-      if(url.starts_with("stomp+ssl://") || url.starts_with("stomps://")) {
-	throw invalid("TLS is not supported yet");
+      std::string_view rest;
+      bool secure = false;
+      for(std::string_view scheme : {"stomp://", "stomp+ssl://", "stomps://"}) {
+	if(url.starts_with(scheme)) {
+	  rest = std::string_view(url).substr(scheme.size());
+	  secure = (scheme != "stomp://");
+	  break;
+	}
       }
-      if(!url.starts_with(SCHEME)) {
-	throw invalid("stomp:// expected");
+      if(rest.data() == NULL) {
+	throw invalid("stomp:// or stomp+ssl:// expected");
       }
-      std::string_view rest = std::string_view(url).substr(SCHEME.size());
       const std::size_t slash = rest.find('/');
       std::string_view authority = rest.substr(0, slash);
       std::string_view path = (slash == std::string_view::npos) ? std::string_view() : rest.substr(slash + 1);
@@ -243,7 +252,7 @@ namespace anch::msg::stomp::detail {
 	}
 	const std::size_t colon = authority.rfind(':');
 	settings.host = std::string(authority.substr(0, colon));
-	settings.port = 61613;
+	settings.port = secure ? 61614 : 61613;
 	if(colon != std::string_view::npos) {
 	  std::string_view port = authority.substr(colon + 1);
 	  const auto [ptr, error] = std::from_chars(port.data(), port.data() + port.size(), settings.port);
@@ -281,7 +290,54 @@ namespace anch::msg::stomp::detail {
 	settings.queueExpires = integer(configuration, "queue-expires", 0, INT32_MAX);
       }
       settings.clientId = configuration.parameter("client-id").value_or("anch");
+      settings.tls = tlsContext(configuration, secure);
       return settings;
+    }
+
+    /*!
+     * TLS context of a stomp+ssl:// URL (parameters tls-ca, tls-cert, tls-key, tls-key-password, tls-verify)
+     *
+     * \param configuration the connection configuration
+     * \param secure \c true for a TLS URL
+     *
+     * \return the context, \c nullptr without TLS
+     */
+    static std::shared_ptr<const anch::crypto::TlsContext> tlsContext(const ConnectionConfiguration& configuration,
+								       bool secure) {
+      const auto error = [&configuration](const std::string& message) {
+	return MsgException("Messaging configuration " + configuration.name + ": " + message);
+      };
+      if(!secure) {
+	for(const auto& [key, value] : configuration.parameters) {
+	  if(key.starts_with("tls-")) {
+	    throw error(key + " needs a stomp+ssl URL");
+	  }
+	}
+	return nullptr;
+      }
+      anch::crypto::TlsOptions options;
+      options.ca = configuration.parameter("tls-ca").value_or("");
+      options.certificate = configuration.parameter("tls-cert").value_or("");
+      options.key = configuration.parameter("tls-key").value_or("");
+      if(std::optional<std::string_view> password = configuration.parameter("tls-key-password")) {
+	options.keyPassword = std::string(*password);
+      }
+      options.verify = boolean(configuration, "tls-verify", true);
+      if(options.certificate.empty() != options.key.empty()) {
+	throw error("tls-cert and tls-key go together");
+      }
+      if(options.keyPassword && options.key.empty()) {
+	throw error("tls-key-password needs tls-key");
+      }
+      if(!options.verify) {
+	anch::log::LoggerFactory::getLogger("anch::msg::stomp")
+	  .warn("Messaging configuration ", configuration.name, ": broker certificate is not checked (tls-verify=false)");
+      }
+      try {
+	return anch::crypto::TlsContext::client(options);
+      } catch(const anch::crypto::TlsException& tlsError) {
+	throw error(std::string("invalid TLS configuration: ") + tlsError.what());
+      }
     }
   };
 
@@ -302,8 +358,10 @@ namespace anch::msg::stomp::detail {
   private:
     /*! Settings */
     std::shared_ptr<const Settings> _settings;
-    /*! Socket */
+    /*! Socket (without TLS) */
     anch::network::Socket _socket;
+    /*! TLS connection (stomp+ssl://) */
+    anch::network::TlsSocket _tls;
     /*! Frames parser */
     anch::msg::stomp::FrameParser _parser;
     /*! \c true while the connection is usable */
@@ -323,9 +381,14 @@ namespace anch::msg::stomp::detail {
      * \param clientId the client identifier (durable subscriptions)
      */
     Link(std::shared_ptr<const Settings> settings, const std::optional<std::string>& clientId):
-      _settings(std::move(settings)), _socket(-1), _parser(), _open(false), _receipt(0), _subscription(0), _buffers() {
+      _settings(std::move(settings)), _socket(-1), _tls(), _parser(), _open(false), _receipt(0), _subscription(0),
+      _buffers() {
       try {
-	_socket = anch::network::Socket::connect(_settings->host, _settings->port, anch::network::SocketType::TCP);
+	if(_settings->tls) {
+	  _tls = anch::network::TlsSocket::connect(_settings->tls, _settings->host, _settings->port);
+	} else {
+	  _socket = anch::network::Socket::connect(_settings->host, _settings->port, anch::network::SocketType::TCP);
+	}
       } catch(const std::exception& error) {
 	throw MsgException("Unable to connect to STOMP broker " + _settings->host + ':' + std::to_string(_settings->port)
 			   + ": " + error.what(), true);
@@ -396,6 +459,7 @@ namespace anch::msg::stomp::detail {
 	}
       }
       _open = false;
+      _tls.close();
       _socket.close();
     }
 
@@ -500,7 +564,11 @@ namespace anch::msg::stomp::detail {
       checkOpen();
       const std::string data = frame.encode();
       try {
-	_socket.sendAll(data.data(), data.size());
+	if(_settings->tls) {
+	  _tls.sendAll(data.data(), data.size());
+	} else {
+	  _socket.sendAll(data.data(), data.size());
+	}
       } catch(const std::exception& error) {
 	fail(std::string("Unable to send STOMP frame: ") + error.what());
       }
@@ -620,6 +688,7 @@ namespace anch::msg::stomp::detail {
      */
     [[noreturn]] void fail(const std::string& message) {
       _open = false;
+      _tls.close();
       _socket.close();
       throw MsgException(message, true);
     }
@@ -658,8 +727,15 @@ namespace anch::msg::stomp::detail {
 	  return std::nullopt;
 	}
 	try {
-	  _socket.setReceiveTimeout(std::max(remaining, std::chrono::milliseconds(1)));
-	  const std::size_t size = _socket.receive(data.data(), data.size());
+	  const auto timeout = std::max(remaining, std::chrono::milliseconds(1));
+	  std::size_t size = 0;
+	  if(_settings->tls) {
+	    _tls.setReceiveTimeout(timeout);
+	    size = _tls.receive(data.data(), data.size());
+	  } else {
+	    _socket.setReceiveTimeout(timeout);
+	    size = _socket.receive(data.data(), data.size());
+	  }
 	  if(size == 0) {
 	    fail("STOMP broker closed the connection");
 	  }

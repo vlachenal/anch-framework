@@ -114,7 +114,9 @@ broker=activemq
  * - capabilities (\ref anch::msg::stomp::capabilities "capabilities"): RabbitMQ and Artemis: everything but
  *   \c DELAY ; ActiveMQ: neither \c SHARED_SUBSCRIPTIONS , \c PRIORITY nor \c DELAY ; generic: queues, topics,
  *   acknowledgements, delivery count, dead letter queue, properties and transactions ;
- * - TLS is not supported yet.
+ * - TLS: \c stomp+ssl:// URLs (port 61614 by default), with anch-network \ref anch::network::TlsSocket "TlsSocket"
+ *   (TLS provider of anch-crypto) ; parameters \c tls-ca , \c tls-cert , \c tls-key , \c tls-key-password and
+ *   \c tls-verify , as the RabbitMQ driver.
  *
  * \section msg_kafka_sec Kafka
  *
