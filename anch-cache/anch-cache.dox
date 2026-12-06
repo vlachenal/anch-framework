@@ -1,0 +1,56 @@
+/*! \page page_cache AnCH cache library documentation
+ *
+ * \tableofcontents
+ *
+ * \section cache_intro_seq Introduction
+ *
+ * AnCH cache library provides a cache API and its implementations: an in-process cache for values read very often
+ * and, in next versions, distributed caches (memcached: volatile, Redis: durable). Code which uses the common API does
+ * not change when the cache implementation changes.
+ *
+ * \section cache_prereq_sec Prerequisites
+ *
+ * None: anch-cache is header only (\c pthread library).
+ *
+ * \section cache_install_sec Installation
+ *
+ * CMake target \c anch::cache (option \c ANCH_BUILD_CACHE , \c ON by default):
+ * \code{.cmake}
+find_package(Anch REQUIRED)
+target_link_libraries(my-app PRIVATE anch::cache)
+\endcode
+ * See \ref install_sec "installation".
+ *
+ * \section cache_api_sec Cache API
+ *
+ * \ref anch::cache::Cache "Cache<K, V>" is the common API of caches (cache-aside): \c get , \c getAll , \c put (with
+ * the default time to live of the cache, or its own), \c putIfAbsent , \c remove and \c getOrLoad , which loads a
+ * missing value with a function and puts it in the cache. Implementations are thread safe.
+ * \snippet{trimleft} anch-cache/examples/localCache.cpp interface
+ *
+ * \section cache_local_sec Local cache
+ *
+ * \ref anch::cache::LocalCache "LocalCache<K, V>" keeps values in the process, without serialization (use
+ * \c std::shared_ptr<const T> to share immutable values without copy). Its options
+ * (\ref anch::cache::LocalCacheOptions "LocalCacheOptions"):
+ * - \c maximumSize : maximum number of entries ; \c maximumWeight and \c weigher : maximum total weight (size in
+ *   bytes, ...) ; the least recently used entries are evicted when the cache is full ;
+ * - \c expireAfterWrite : default time to live ; \c expireAfterAccess : delay without access after which an entry
+ *   expires ;
+ * - \c segments : the cache is split in segments, each with its own lock, entries and LRU list (the hash of a key
+ *   chooses its segment): accesses to different segments do not wait for each other ; by default, twice the number of
+ *   hardware threads (fewer for small caches: at least 16 entries by segment). Limits are shared by segments: the LRU
+ *   order is the one of each segment ;
+ * - \c listener : called when an entry is removed (\c RemovalCause : removed, replaced,
+ *   expired, evicted), outside of locks.
+ *
+ * \snippet{trimleft} anch-cache/examples/localCache.cpp local
+ *
+ * \c getOrLoad loads a key once at a time: concurrent requests of the same key wait for the result of the first
+ * loader (or its exception, then nothing is put). A value put or removed during its load is not replaced by the loaded
+ * value. A loader must not request its own key.
+ *
+ * Expired entries are removed when they are read, and a few of them when values are put in their segment: no thread
+ * is started ; \c cleanUp removes all of them. Statistics (\ref anch::cache::CacheStats "CacheStats"):
+ * \snippet{trimleft} anch-cache/examples/localCache.cpp stats
+ */

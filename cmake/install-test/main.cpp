@@ -32,6 +32,9 @@
 #include "crypto/experimental.hpp"
 #include "crypto/experimental/hash/sha256.hpp"
 #endif
+#ifdef ANCH_TEST_CACHE
+#include "cache/localCache.hpp"
+#endif
 #ifdef ANCH_TEST_MSG
 #include "msg/connection.hpp"
 #include "msg/memoryBroker.hpp"
@@ -136,6 +139,14 @@ main() {
       delivery->message().body<anch::codec::Text>(text);
     }
     check(text == "message", "anch-msg: '" + text + "'");
+  }
+#endif
+#ifdef ANCH_TEST_CACHE
+  // anch-cache (local cache, header only)
+  {
+    anch::cache::LocalCache<int, std::string> cache;
+    const std::string value = cache.getOrLoad(1, []() { return std::string("cached"); });
+    check(value == "cached" && cache.get(1) == "cached", "anch-cache: '" + value + "'");
   }
 #endif
   std::cout << failures << " failure(s)" << std::endl;
