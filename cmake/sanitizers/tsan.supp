@@ -8,3 +8,6 @@ race:libgrpc*
 race:libgpr*
 # c-ares (gRPC DNS resolver): channel destruction while gRPC resolver threads stop
 race:libcares*
+# OpenSSL (anch-network TLS): internal caches of libcrypto and libssl (fetched algorithms, contexts shared by threads)
+race:libcrypto.so*
+race:libssl.so*

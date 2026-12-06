@@ -14,6 +14,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-crypto is always built (option `ANCH_BUILD_CRYPTO` removed): anch-network depends on it (TLS API). The framework
+  needs OpenSSL >= 3.0 (libcrypto and libssl).
 - anch-crypto needs OpenSSL >= 3.0 (default backend of the cryptography API): `ANCH_BUILD_CRYPTO` fails without it.
 - anch-crypto: the historical implementations move to anch-crypto-experimental (built with
   `ANCH_CRYPTO_EXPERIMENTAL`), in the `anch::crypto::experimental` namespace and under `crypto/experimental/`
@@ -159,6 +161,16 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   committed by partition, message by message with share groups), new delivery, dead letter topic, expiration
   (discarded by receivers), delivery count (share groups), properties, group key as Kafka key, topics created at
   their first use, sendings confirmed by the brokers, TLS and SASL by librdkafka (`kafka.<property>` parameters).
+- anch-crypto: TLS API chosen at run time (`crypto/tls.hpp`), used by the framework libraries without referring to a
+  cryptographic library: `TlsContext` (client or server configuration loaded once and shared by threads, from
+  `TlsOptions`: trusted authorities, certificate and key, key password, peer verification, minimum version, ALPN
+  protocols, client certificate request), `TlsSession` (handshake, read, write and TLS closure over a `TlsTransport`
+  of the caller, negotiated version, ALPN protocol and peer subject), `TlsProvider` (OpenSSL by default, replaced by
+  `setTlsProvider`), `TlsException` (`TlsError` codes of `tlsCategory()`).
+- anch-network: TLS connections with the TLS API of anch-crypto: `TlsSocket` (methods and semantics of a TCP
+  `Socket`, server name and certificate chain verified by default), `TlsStream` and `TlsServer` (TLS `TcpStream` and
+  `TcpServer`), `TlsException` (an `IOException` of `anch::crypto::tlsCategory()`). `cmake/tls-certificates.sh`
+  creates test certificates.
 - anch-msg-redis (target `anch::msg-redis`, option `ANCH_MSG_REDIS`, skipped when hiredis is not found): Redis streams
   driver (`driver=Redis`) for Redis (6.2 at least) and Valkey: queues and subscriptions as consumer groups, shared
   durable and temporary subscriptions, acknowledgements (`XACKDEL ACKED` when available: acknowledged entries are

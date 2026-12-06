@@ -13,15 +13,16 @@
  *
  * \section crypto_prereq_sec Prerequisites
  *
- * anch-utils (header only), anch-uuid (MD5 and SHA1 UUID providers) and OpenSSL >= 3.0 (default backend of the
- * API).\n
+ * anch-utils (header only), anch-uuid (MD5 and SHA1 UUID providers) and OpenSSL >= 3.0 (libcrypto and libssl:
+ * default backend of the API and default TLS provider ; OpenSSL headers are not included by public headers of the
+ * API and of the TLS API).\n
  * Historical implementations have not been audited (a software AES leaks its key through cache timings, modes of
  * operation do not authenticate data): they are only built with the experimental backend and are never used by
  * \c anch::crypto .
  *
  * \section crypto_install_sec Installation
  *
- * CMake target \c anch::crypto , option \c ANCH_BUILD_CRYPTO :
+ * CMake target \c anch::crypto (always built: anch-network uses its TLS API):
  * \code{.cmake}
 find_package(Anch REQUIRED)
 target_link_libraries(my-app PRIVATE anch::crypto)
@@ -80,6 +81,25 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * with the historical AES and random bytes of the operating system. It is not audited and is never the default
  * backend: it is named explicitly, and compared with OpenSSL by tests.
  * \snippet{trimleft} anch-crypto/examples/experimental.cpp experimental
+ *
+ * \section crypto_tls_sec TLS
+ *
+ * TLS is an API chosen at run time (\c crypto/tls.hpp ): the framework libraries (anch-network
+ * \ref anch::network::TlsSocket "TlsSocket", messaging drivers, ...) are built once and use the current provider,
+ * without referring to a cryptographic library. The default provider uses OpenSSL ; another one can replace it
+ * without rebuilding them.
+ * - \ref anch::crypto::TlsContext holds a client or server configuration (\ref anch::crypto::TlsOptions : trusted
+ *   authorities, certificate and key, key password, peer verification, minimum version, ALPN protocols, client
+ *   certificate request), loaded once and shared by threads:
+ *   \snippet{trimleft} anch-crypto/examples/tls.cpp context
+ * - \ref anch::crypto::TlsSession is a connection over a \ref anch::crypto::TlsTransport (bytes read and written by
+ *   the caller: socket, memory, ...): handshake, read, write and TLS closure, whose results tell when the transport
+ *   would block, is closed or fails ; TLS errors are \ref anch::crypto::TlsException (\ref anch::crypto::TlsError
+ *   codes of \ref anch::crypto::tlsCategory ).
+ * - \ref anch::crypto::TlsProvider creates contexts ; \ref anch::crypto::setTlsProvider changes the current provider
+ *   (contexts already created keep theirs):
+ *   \snippet{trimleft} anch-crypto/examples/tls.cpp set-provider
+ *   \snippet{trimleft} anch-crypto/examples/tls.cpp provider
  *
  * \section crypto_uuid_sec UUID providers and base64
  *

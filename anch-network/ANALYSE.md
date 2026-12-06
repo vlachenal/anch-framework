@@ -70,7 +70,8 @@ Correspondance avec la refonte : N1 (`Address` copie l'adresse), N2 / N3 / N7 (t
 - [x] Test avec un message d'au moins `BUFFER_SIZE` octets (`tcp-large`).
 - [x] Clarifier le protocole de messages : supprimé, le flux TCP n'a pas de délimiteur (au protocole applicatif de le définir).
 - [ ] Ajouter une option CMake pour compiler les tests avec ASan / UBSan (par exemple un preset `asan`) : vérifié à la main le 2026-11-03.
-- [ ] Non bloquant (`poll`, délais de connexion), TLS (wrapper OpenSSL, voir `anch-crypto`), sockets Unix (`AF_UNIX`) : non implémentés.
+- [x] TLS : fait le 2026-12-06 (`TlsContext`, `TlsSocket`, `TlsStream`, `TlsServer` sur OpenSSL, voir `tls.todo`).
+- [ ] Non bloquant (`poll`, délais de connexion), sockets Unix (`AF_UNIX`) : non implémentés.
 - [ ] Runners socket d'`anch-ut` (T2 à T4) : pourront s'appuyer sur `TcpServer` / `TcpStream`.
 
 ## 2026-11-12 : délais des tests en CI

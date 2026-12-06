@@ -32,6 +32,23 @@ add_test(NAME UUID-MD5-RFC COMMAND anch-crypto-uuid-test -t MD5-RFC)
 add_test(NAME UUID-SHA1-RFC COMMAND anch-crypto-uuid-test -t SHA1-RFC)
 # API, UUID providers and base64 -
 
+# TLS API (OpenSSL provider): certificates created in the test directory by cmake/tls-certificates.sh (fixture,
+# needs the openssl command) +
+find_program(ANCH_OPENSSL_COMMAND openssl)
+if(ANCH_OPENSSL_COMMAND)
+  anch_add_executable(anch-crypto-tls-test SOURCES testTls.cpp LIBS anch::crypto anch::ut)
+  add_test(NAME crypto-tls-certificates
+    COMMAND sh ${PROJECT_SOURCE_DIR}/cmake/tls-certificates.sh ${CMAKE_CURRENT_BINARY_DIR}/tls)
+  set_tests_properties(crypto-tls-certificates PROPERTIES FIXTURES_SETUP crypto-tls)
+  foreach(test IN ITEMS exchange verification mutual key-password configuration alpn truncated system-error provider)
+    add_test(NAME crypto-tls-${test} COMMAND anch-crypto-tls-test -t tls-${test})
+    set_tests_properties(crypto-tls-${test} PROPERTIES FIXTURES_REQUIRED crypto-tls)
+  endforeach()
+else()
+  message(STATUS "openssl command not found: anch-crypto TLS tests are not built")
+endif()
+# TLS API -
+
 # API with each backend (same tests: algorithms which a backend does not provide are skipped) +
 anch_add_executable(anch-crypto-api-openssl-test SOURCES testApi.cpp LIBS anch::crypto anch::ut)
 add_test(NAME openssl-digest-vectors COMMAND anch-crypto-api-openssl-test -t digest-vectors)

@@ -193,3 +193,27 @@ Questions :
 Décisions de la révision (2026-12-06) : QR1, QR2 et QR3 comme proposé (types d'anch-crypto utilisés directement par
 anch-network, setTlsProvider sans dlopen pour l'instant, anch-crypto obligatoire).
 
+Écarts de l'implémentation (étape 1, 2026-12-06)
+------------------------------------------------
+- Le nom du serveur est un paramètre de session (TlsContext::session, TlsSocket::connect, TlsStream, constructeur
+  de TlsSocket côté client), pas une option du contexte : un contexte sert pour plusieurs serveurs. Il est exigé
+  quand le contexte vérifie le serveur ; une adresse IP est vérifiée comme adresse (pas de SNI).
+- TlsSession::handshake() est séparée de TlsContext::session() : la poignée de main peut rendre WOULD_BLOCK
+  (transport non bloquant) ; TlsSocket la fait dans son constructeur (WOULD_BLOCK -> IOException EAGAIN).
+- TlsContext::provider() donne le nom du fournisseur qui a créé le contexte.
+- Fournisseur OpenSSL : BIO propre qui appelle le TlsTransport (celui d'OpenSSL écrit avec write() : SIGPIPE) ;
+  transport d'anch-network sur le descripteur (MSG_NOSIGNAL, EINTR), propriété de la socket inchangée.
+- Une session n'est plus utilisable après une erreur système ou TLS (OpenSSL refuse les opérations suivantes) ;
+  son destructeur envoie close_notify s'il n'a pas été envoyé, sauf après une erreur fatale.
+- Côté serveur, verify=false avec un certificat client demandé : certificat accepté sans vérification.
+- Modules réordonnés dans le CMakeLists.txt racine : anch-uuid, anch-device et anch-crypto avant anch-network.
+- Script de certificats dans cmake/tls-certificates.sh (fixtures CTest crypto-tls et network-tls, et
+  .github/scripts/rabbitmq-tls.sh) ; autre autorité et certificat serveur signé par elle (other-ca.pem,
+  other-server.pem).
+- TSan : courses internes de libcrypto et libssl (non instrumentées) supprimées dans cmake/sanitizers/tsan.supp.
+- Tests : anch-crypto, 9 cas sans réseau (sessions reliées par des tuyaux en mémoire : échanges et close_notify,
+  vérification, authentification mutuelle, mot de passe de clé, configuration, ALPN, fermeture sans close_notify,
+  erreur système du transport, fournisseur remplacé) ; anch-network, 14 cas (écho, 1 Mo et demi-fermeture TLS, fin
+  de flux, fermeture sans close_notify, délai de réception, autorité inconnue et verify=false, nom d'hôte et
+  adresse IP, authentification mutuelle, contexte serveur exigé, serveur non TLS, version minimale, ALPN, contextes
+  partagés entre threads, fournisseur remplacé à l'exécution).
