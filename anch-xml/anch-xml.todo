@@ -123,8 +123,8 @@ Proposition
 1. Faite le 2026-12-06. anch::ScalarMapping<T> et options de champ (anch-utils), pris en compte par anch-json,
    anch-csv et anch-val ; anch-oas génère ScalarMapping pour les énumérations. Utile seul (énumérations en CSV).
    Détail dans anch-utils/mapping.todo étape 5.
-2. anch-xml bas niveau : Reader, Writer, erreurs, limites, tests de conformité (espaces de noms, entités, CDATA,
-   refus des DTD, encodages), fuzzing.
+2. Faite le 2026-12-06. anch-xml bas niveau : Reader, Writer, erreurs, limites, tests de conformité (espaces de
+   noms, entités, CDATA, refus des DTD, encodages), fuzzing.
 3. Mapper sur anch::Mapping : XmlFormat, serialize / deserialize, options de champ XML, Element<T>, contraintes et
    chemins XPath, elements<T> ; fuzzing des objets.
 4. Plugin anch-codec-xml (anch-rest, anch-msg), exemples, documentation.
@@ -141,3 +141,22 @@ Questions (tranchées le 2026-12-06)
 4. Ordre des éléments imposé par le schéma (lecture stricte, §3).
 5. ScalarMapping<T> en étape 1, commun aux formats.
 6. Motif ECMAScript dans un schéma généré : annotation et avertissement.
+
+Écarts de l'implémentation (étape 2, 2026-12-06)
+------------------------------------------------
+- Reader : événements START_ELEMENT, END_ELEMENT, TEXT (données, CDATA et références réunies jusqu'à la balise
+  suivante, commentaires et instructions ignorés ; whitespace() pour l'indentation), END_DOCUMENT ; QName (uri,
+  prefix, local) et Attribute (déclarations d'espaces de noms exclues) en vues valables jusqu'au next() suivant ;
+  attribute(local, uri), skip() (élément ignoré), depth(), line(), column(), fail() public pour les mappers.
+- Fin de ligne normalisée (\r\n et \r -> \n), valeurs d'attributs normalisées (blancs -> espace, références non
+  normalisées) ; colonne en caractères.
+- MappingOptions limité pour l'instant aux options du Reader et du Writer (prettify_nbs, max_payload, max_depth 512
+  comme anch-json, max_name_size 1024, max_attributes 256, max_text_size, buffer_size) ; les options de lecture des
+  objets viendront avec l'étape 3. MappingError : code (mêmes valeurs qu'anch-json), ligne, colonne ; le chemin XPath
+  viendra avec l'étape 3.
+- Writer : noms qualifiés donnés par l'appelant, préfixes déclarés par namespaceDeclaration (la résolution des
+  préfixes sera faite par le mapper) ; \r écrit &#13; (texte et attributs), \n et \t écrits en références dans les
+  attributs : aller-retour exact ; CDATA coupé sur ]]> ; std::logic_error pour un mauvais usage (attribut après le
+  contenu, second élément racine, ...).
+- Fuzzing xml-reader : mêmes événements avec un tampon d'un octet, et aller-retour Reader -> Writer -> Reader pour
+  les documents sans espace de noms.

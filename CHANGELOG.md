@@ -20,6 +20,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   anch-json writes mapped values as JSON strings, anch-csv as fields, anch-val considers them as scalars.
 - anch-utils: field options of a format (concept `anch::FieldOption`), given to `registerField` with the constraints:
   formats and anch-val ignore the options they do not know (an XML attribute option does not change JSON).
+- anch-xml (target `anch::xml`, option `ANCH_BUILD_XML`): XML 1.0 pull reader (`anch::xml::Reader`: events, names
+  with their namespace, attributes, texts) and writer (`anch::xml::Writer`: escaping, namespace declarations,
+  indentation), without external dependency. Safe for untrusted documents: document type declarations refused (no
+  external entity, no entity expansion), UTF-8 only, limits of `anch::xml::MappingOptions` (payload, depth, names,
+  attributes, texts). Reader fuzzed by `xml-reader`. Objects mapping and XSD generation come next
+  (`anch-xml/anch-xml.todo`).
 
 ### Changed
 

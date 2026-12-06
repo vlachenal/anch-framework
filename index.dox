@@ -33,6 +33,7 @@
  * | \ref page_crypto "anch-crypto" | Cryptography API (digests, MAC, authenticated encryption, key derivation) on OpenSSL, TLS API with providers chosen at run time, UUID providers, Base64 ; historical implementations (not audited) as an experimental backend |
  * | \ref page_sql "anch-sql" | SQL abstraction layer and connection pools for MySQL/MariaDB, PostgreSQL and SQLite |
  * | \ref page_csv "anch-csv" | CSV records reading and writing (RFC 4180), as streams |
+ * | \ref page_xml "anch-xml" | XML 1.0 reader and writer with namespaces, safe for untrusted documents |
  * | \ref page_codec "anch-codec" | Codecs (media types, negotiation) and format plugins: JSON, CSV, Protocol Buffers, Thrift |
  * | \ref page_cache "anch-cache" | Cache API, local cache (segmented LRU, weights, expirations, single load of a key) and distributed caches: memcached, Redis |
  * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ, STOMP (RabbitMQ, ActiveMQ, Artemis), Kafka, Redis streams |
@@ -87,6 +88,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-val: none ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-json: anch-events, anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-csv: anch-utils
+ * - anch-xml: anch-utils
  * - anch-crypto: anch-uuid, anch-utils, OpenSSL >= 3.0 ; anch-crypto-experimental: anch-crypto ; anch-device with
  *   \c ANCH_CPU_DETECTION
  * - anch-sql: anch-conf, anch-date, anch-utils

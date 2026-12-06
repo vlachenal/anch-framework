@@ -1,0 +1,45 @@
+/*!
+ * \page page_xml AnCH XML library
+ *
+ * \tableofcontents
+ *
+ * \section xml_intro_sec Introduction
+ *
+ * AnCH XML library reads and writes XML 1.0 documents with namespaces. It has no external dependency.\n
+ * The mapping of objects described by \c anch::Mapping , the XSD generation and the \c anch-xml-gen generator are
+ * the next steps of its design (\c anch-xml/anch-xml.todo ).
+ *
+ * \section xml_req_sec Prerequisites
+ *
+ * AnCH XML library needs a C++23 compiler ; it depends on anch-utils.
+ *
+ * \section xml_install_sec Installation
+ *
+ * anch-xml is built with the framework (option \c ANCH_BUILD_XML , \c ON by default) ; consumers link
+ * \c anch::xml .
+ *
+ * \section xml_reader_sec Reader
+ *
+ * \ref anch::xml::Reader is a pull reader: \ref anch::xml::Reader::next "next" gives the events of the document one
+ * by one (start and end of elements, texts, end of document). Element and attribute names are resolved with their
+ * namespace (\ref anch::xml::QName : URI, prefix and local name). Texts gather character data, CDATA sections and
+ * references (comments and processing instructions are skipped) ; line ends are normalized and attribute values
+ * have their white spaces replaced by spaces, as XML requires.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp reader
+ *
+ * The reader refuses documents which are not well-formed ( \ref anch::xml::MappingError with its line and column).
+ * It is safe by construction for untrusted documents:
+ * - document type declarations ( \c &lt;!DOCTYPE ) are refused: no external entity (XXE), no entity expansion
+ *   ("billion laughs") ;
+ * - only UTF-8 documents are read (declared encoding \c UTF-8 or none, optional byte order mark) ; invalid UTF-8
+ *   sequences and characters that XML does not allow are refused ;
+ * - \ref anch::xml::MappingOptions "MappingOptions" limit the payload, the depth, the names size, the attributes
+ *   count and the texts size.
+ *
+ * \section xml_writer_sec Writer
+ *
+ * \ref anch::xml::Writer writes elements, attributes and texts in document order, with an optional indentation.
+ * Texts and attribute values are escaped ; names which are not XML names and characters that XML does not allow
+ * are refused.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp writer
+ */
