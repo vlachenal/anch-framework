@@ -64,8 +64,7 @@ ctest --preset release
 cmake --install build/release --prefix /usr/local
 \endcode
  *
- * Main options: \c ANCH_BUILD_TESTS , \c BUILD_SHARED_LIBS , optional libraries (\c ANCH_BUILD_CRYPTO ,
- * \c ANCH_BUILD_SQL , \c ANCH_BUILD_OAS , \c ANCH_BUILD_REST , \c ANCH_BUILD_MSG ) and features (\c ANCH_UUID , \c ANCH_DATE ,
+ * Main options: \c ANCH_BUILD_TESTS , \c BUILD_SHARED_LIBS , optional libraries (\c ANCH_BUILD_SQL , \c ANCH_BUILD_OAS , \c ANCH_BUILD_REST , \c ANCH_BUILD_MSG ) and features (\c ANCH_UUID , \c ANCH_DATE ,
  * \c ANCH_SQL_MYSQL , \c ANCH_SQL_POSTGRESQL , \c ANCH_SQL_SQLITE3 , \c ANCH_REST_CURL , \c ANCH_REST_NGINX ,
  * \c ANCH_LOG_MIN_LEVEL , ...).\n
  * \n

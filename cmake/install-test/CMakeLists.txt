@@ -5,7 +5,7 @@ project(anch-install-test LANGUAGES CXX)
 find_package(Anch REQUIRED)
 
 add_executable(anch-install-test main.cpp)
-target_link_libraries(anch-install-test PRIVATE anch::json anch::uuid anch::date anch::log anch::conf)
+target_link_libraries(anch-install-test PRIVATE anch::json anch::uuid anch::date anch::log anch::conf anch::network)
 if(TARGET anch::crypto)
   target_link_libraries(anch-install-test PRIVATE anch::crypto)
   target_compile_definitions(anch-install-test PRIVATE ANCH_TEST_CRYPTO)

@@ -23,6 +23,7 @@
 #include "date/dateFormatter.hpp"
 #include "json/json.hpp"
 #include "log/loggerFactory.hpp"
+#include "network/tlsSocket.hpp"
 #include "uuid.hpp"
 #ifdef ANCH_TEST_CRYPTO
 #include "crypto/digest.hpp"
@@ -96,6 +97,11 @@ main() {
   // anch-log (and anch-conf: default configuration when no file)
   anch::log::LoggerFactory::getLogger("install-test").info("anch-log is working");
   check(true, "anch-log");
+
+  // anch-network TLS (TLS API of anch-crypto, OpenSSL provider)
+  const auto tls = anch::crypto::TlsContext::client(anch::crypto::TlsOptions{.verify = false});
+  const anch::network::TlsSocket closed;
+  check(tls && !tls->isServer() && tls->provider() == "OpenSSL" && !closed.isOpen(), "anch-network TLS context");
 #ifdef ANCH_TEST_CRYPTO
   // anch-crypto API (OpenSSL backend)
   const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");

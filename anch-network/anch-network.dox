@@ -4,11 +4,11 @@
  *
  * \section network_intro_seq Introduction
  *
- * AnCH network library provides TCP and UDP sockets, IPv4 and IPv6, with C++ streams for TCP.
+ * AnCH network library provides TCP and UDP sockets, IPv4 and IPv6, with C++ streams for TCP, and TLS connections.
  *
  * \section network_prereq_sec Prerequisites
  *
- * anch-cutils: streams over sockets.
+ * anch-cutils: streams over sockets. anch-crypto: TLS API.
  *
  * \section network_install_sec Installation
  *
@@ -30,6 +30,25 @@ target_link_libraries(my-app PRIVATE anch::network)
  *   \ref anch::network::IOException "IOException" (a \c std::system_error with \c errno ).
  *
  * \c SIGPIPE is never raised: writing on a closed connection raises an exception (or sets the stream bad bit).
+ *
+ * \section network_tls_sec TLS
+ *
+ * TLS connections use the TLS API of anch-crypto (see \ref crypto_tls_sec "TLS"): contexts are
+ * \ref anch::crypto::TlsContext "anch::crypto::TlsContext" and the TLS provider (OpenSSL by default) can be changed at
+ * run time, without rebuilding anch-network.
+ * - \ref anch::network::TlsSocket "TlsSocket" is a TLS connection with the methods and semantics of a TCP
+ *   \ref anch::network::Socket "Socket" (\c receive returns \c 0 at the TLS closure of the peer, timeouts raise
+ *   \c EAGAIN ). Clients verify the certificate chain and the server name (host name or IP address) by default:
+ *   \snippet{trimleft} anch-network/examples/tls.cpp socket
+ * - \ref anch::network::TlsStream "TlsStream" and \ref anch::network::TlsServer "TlsServer" are the TLS
+ *   \ref anch::network::TcpStream "TcpStream" and \ref anch::network::TcpServer "TcpServer":
+ *   \snippet{trimleft} anch-network/examples/tls.cpp stream
+ *   A server makes the handshake of its connections in their threads:
+ *   \snippet{trimleft} anch-network/examples/tls.cpp server
+ * - TLS errors are \ref anch::network::TlsException "TlsException" (an \ref anch::network::IOException "IOException"
+ *   whose code belongs to \ref anch::crypto::tlsCategory "anch::crypto::tlsCategory": configuration, handshake,
+ *   verification, protocol, closure without TLS closure), with the provider errors and the verification failure
+ *   reason.
  *
  * \section network_example_sec Example
  *

@@ -1,0 +1,219 @@
+Couche TLS : proposition de conception (2026-12-06)
+==================================================
+
+Validée le 2026-12-06 avec Q1 modifiée (décisions en fin de fichier) ; révisée le 2026-12-06 : TLS derrière
+anch-crypto (section « Révision », validée le 2026-12-06).
+
+Demande (2026-12-06) : une couche TLS du framework, notée « sujet à part » par anch-msg (anch-msg.todo, pilote
+STOMP point 6 et pilote Redis) et par anch-network (ANALYSE.md, « À approfondir »). Elle lève deux refus actuels :
+stomp+ssl:// (pilote STOMP, sur anch-network) et rediss:// (pilote Redis : hiredis_ssl n'est pas dans le paquet
+hiredis d'Arch).
+
+Constats
+--------
+- anch-network : Socket (RAII, send / sendAll / receive, délais de réception et d'envoi, EINTR, pas de SIGPIPE,
+  IOException = std::system_error avec errno), TcpStream (std::iostream sur CStreambuf d'anch-cutils, fonctions
+  read / write), TcpServer (accept -> TcpStream, acceptSocket -> Socket). Bloquant, pas de délai de connexion.
+- Utilisateurs : pilote STOMP (Socket : sendAll, receive avec setReceiveTimeout, EAGAIN = délai écoulé), serveur
+  HTTP de test d'anch-rest (tests du transport curl).
+- anch-crypto : OpenSSL >= 3.0 obligatoire (OpenSSL::Crypto), en-têtes d'OpenSSL absents des en-têtes publics. TLS a
+  besoin de libssl (OpenSSL::SSL, même paquet).
+- Le pilote RabbitMQ fait déjà du TLS (librabbitmq-c) avec les paramètres tls-ca, tls-cert, tls-key,
+  tls-key-password, tls-verify ; ses certificats de test viennent de .github/scripts/rabbitmq-tls.sh (autorité,
+  serveur localhost, client, clé client protégée).
+- Valkey (Arch) est construit avec TLS (lié à libssl) ; l'image redis officielle aussi.
+- hiredis a une API publique sans entrées / sorties : redisFormatCommandArgv (forme une commande) et redisReader
+  (redisReaderFeed, redisReaderGetReply : analyse les réponses). redisContextFuncs (table des fonctions d'entrées /
+  sorties, utilisée par hiredis_ssl) est dans hiredis.h mais sert à l'implémentation : pas fait pour nous.
+
+Proposition
+-----------
+1. Bibliothèque anch-network-tls (cible anch::network-tls), à part d'anch-network qui reste sans dépendance ;
+   option ANCH_NETWORK_TLS (ON), bibliothèque sautée avec un message d'état quand OpenSSL::SSL n'est pas trouvé
+   (ANCH_NETWORK_TLS_ENABLED). Espace de noms anch::network, en-têtes network/tlsContext.hpp, network/tlsSocket.hpp,
+   network/tlsStream.hpp (TlsStream et TlsServer) ; OpenSSL n'apparaît pas dans les en-têtes publics (pimpl).
+   AnchConfig.cmake.in : find_dependency(OpenSSL COMPONENTS SSL) pour les bibliothèques statiques.
+
+2. API :
+   - TlsOptions (agrégat) :
+     ca (fichier PEM ou répertoire ; magasin du système par défaut), certificate et key (PEM, ensemble),
+     keyPassword (facultatif), verify (true par défaut : chaîne et nom d'hôte), serverName (SNI et nom vérifié ;
+     l'hôte de connexion par défaut), minVersion (TLS 1.2 par défaut, 1.3 possible), alpn (protocoles proposés ou
+     acceptés, facultatif), clientCertificate pour un serveur (NONE, OPTIONAL, REQUIRED ; NONE par défaut).
+   - TlsContext : contexte client ou serveur construit depuis TlsOptions (TlsContext::client(options),
+     TlsContext::server(options)) ; chargé une fois (certificats, clés), partagé entre connexions et threads
+     (std::shared_ptr, SSL_CTX est sûr entre threads). Erreurs de chargement : TlsException.
+   - TlsSocket : socket TCP chiffrée, mêmes noms et même sémantique que Socket pour ce qui a un sens en TLS :
+     - TlsSocket::connect(context, host, port) : connexion TCP puis poignée de main (SNI, vérification) ;
+     - TlsSocket(context, Socket&&) : poignée de main côté serveur sur une socket acceptée (dans le thread de
+       traitement, pas dans celui d'accept) ;
+     - send, sendAll, receive (0 à la fermeture TLS du pair, close_notify ; fermeture TCP sans close_notify :
+       TlsException, troncature possible), setReceiveTimeout / setSendTimeout (délai écoulé : IOException EAGAIN,
+       comme Socket ; une lecture interrompue au milieu d'un enregistrement reprend à l'appel suivant), shutdown
+       (envoie close_notify), close, getSocket(), adresses ;
+     - informations : version négociée, protocole ALPN choisi, sujet du certificat du pair (authentification
+       mutuelle).
+   - TlsException : dérive d'IOException (attrapée par le code existant), catégorie d'erreur tlsCategory() ;
+     message d'OpenSSL et, pour un échec de vérification, sa raison (autorité inconnue, nom d'hôte, expiré, ...).
+   - TlsStream : connexion TLS en std::iostream (comme TcpStream, sur CStreambuf) ; TlsServer : TcpServer et un
+     contexte serveur, accept() -> TlsStream, acceptSocket() -> Socket (poignée de main faite par TlsSocket dans
+     un autre thread).
+   - Hors périmètre : reprise de session, OCSP, listes de révocation (possibles plus tard par TlsOptions), DTLS
+     (UDP), non bloquant.
+
+3. Pilote STOMP (anch-msg-stomp) : schéma stomp+ssl:// ; paramètres tls-ca, tls-cert, tls-key, tls-key-password,
+   tls-verify, comme le pilote RabbitMQ (refusés sans TLS) ; le Link garde une Socket ou une TlsSocket. Le pilote
+   dépend d'anch-network-tls quand elle est construite ; sinon stomp+ssl:// reste refusé avec un message clair.
+
+4. Pilote Redis (anch-msg-redis) : entrées / sorties par anch-network au lieu de hiredis :
+   - Link : Socket ou TlsSocket, commandes formées par redisFormatCommandArgv, réponses analysées par redisReader
+     (API publique de hiredis, sans hiredis_ssl) ; délais par setReceiveTimeout (lecture bloquante de XREADGROUP
+     BLOCK) ; pipeline et MULTI / EXEC inchangés ;
+   - rediss:// accepté ; mêmes paramètres tls-* ; dépendance anch::network (et anch::network-tls quand elle est
+     construite, sinon rediss:// refusé).
+   Alternative écartée : table redisContextFuncs propre (structure interne de hiredis, celle de hiredis_ssl).
+
+5. Certificats de test : .github/scripts/rabbitmq-tls.sh devient tls-certificates.sh <répertoire> (autorité,
+   serveur localhost, client, clé client protégée, plus une autre autorité pour le cas « autorité inconnue ») ; la
+   configuration de RabbitMQ reste dans rabbitmq-tls.sh, qui appelle tls-certificates.sh et ajoute l'écouteur STOMP
+   TLS (stomp.listeners.ssl.1 = 61614). Tests d'anch-network-tls : certificats créés par une fixture CTest
+   (FIXTURES_SETUP, commande openssl) dans le répertoire de test ; tests sautés si openssl est absent.
+
+6. Tests :
+   - anch-network-tls (label network, sans service) : écho client / serveur, 1 Mo binaire, flux (TlsStream /
+     TlsServer), fin de flux par close_notify, délai de réception (EAGAIN), autorité inconnue refusée, nom d'hôte
+     refusé (127.0.0.1 absent du certificat), verify=false accepté, authentification mutuelle exigée (refusée sans
+     certificat, acceptée avec), clé protégée par mot de passe (bon et mauvais), version minimale TLS 1.3, ALPN,
+     contexte partagé par plusieurs threads ;
+   - STOMP : stomp+ssl:// vers RabbitMQ (écouteur 61614), cas du pilote RabbitMQ amqps (connexion, autorité
+     inconnue, verify=false, authentification mutuelle) ; ActiveMQ et Artemis non testés en TLS (magasins Java dans
+     les conteneurs) ;
+   - Redis : les tests actuels inchangés sur le nouveau Link, plus rediss:// vers Valkey (--tls-port 6390,
+     certificats de tls-certificates.sh, démarré par start-databases.sh) ; Redis 8 en TLS non testé en CI (conteneur
+     de service sans arguments), testable en local.
+   - ASan, TSan (libssl non instrumentée : suppressions si besoin), Clang, symboles exportés, installation statique.
+
+7. Documentation : section TLS de anch-network.dox (exemples client et serveur en fichiers, voir Q4), sections
+   STOMP et Redis d'anch-msg.dox, CHANGELOG, CLAUDE.md, ANALYSE.md (TLS fait).
+
+Étapes (une branche et une PR chacune)
+--------------------------------------
+1. anch-network-tls : bibliothèque, tests, script de certificats, documentation.
+2. Pilote STOMP : stomp+ssl://, écouteur STOMP TLS de RabbitMQ en CI.
+3. Pilote Redis : entrées / sorties par anch-network, rediss://, Valkey TLS en CI.
+
+Questions
+---------
+- Q1 : bibliothèque à part anch-network-tls (proposé) ; ou TLS dans anch-network (OpenSSL devient obligatoire
+  pour anch-network) ; ou dans anch-crypto avec ses backends (TLS n'a qu'un backend réaliste, OpenSSL) ?
+- Q2 : pilote Redis sur anch-network + redisReader (proposé : rediss:// sans hiredis_ssl, mêmes délais que
+  STOMP) ; ou garder les entrées / sorties de hiredis et n'accepter rediss:// qu'avec hiredis_ssl (absent d'Arch :
+  non testable en CI Arch) ?
+- Q3 : TlsSocket reprend les noms de Socket sans classe de base commune ; les pilotes gardent l'une ou l'autre
+  (std::variant ou petite interface locale). Proposé : pas de méthodes virtuelles ajoutées à Socket. Ou une
+  interface commune dans anch-network (Socket et TlsSocket dérivées, coût d'un appel virtuel par lecture) ?
+- Q4 : exemples documentés d'anch-network-tls (client et serveur) seulement construits, pas exécutés par CTest :
+  ils ont besoin de certificats (proposé) ; ou exécutés avec la fixture de certificats des tests ?
+
+Décisions (2026-12-06)
+----------------------
+- Q1 : TLS dans anch-network (pas de bibliothèque à part) : la sécurité est essentielle. anch-network lie
+  OpenSSL::SSL (OpenSSL >= 3.0, comme anch-crypto), qui devient obligatoire ; une dépendance à anch-crypto est
+  acceptée si elle sert (elle ne sert pas pour l'instant : anch-crypto est facultatif et n'a pas d'API TLS). Pas
+  d'option ANCH_NETWORK_TLS : stomp+ssl:// et rediss:// sont toujours disponibles. En-têtes et classes du point 2
+  inchangés, dans anch-network ; AnchConfig.cmake.in : find_dependency(OpenSSL 3.0 COMPONENTS SSL) pour anch-network.
+- Q2 : pilote Redis sur anch-network + redisReader de hiredis.
+- Q3 : TlsSocket reprend les noms de Socket, sans classe de base commune.
+- Q4 : exemples d'anch-network TLS seulement construits.
+
+Révision : TLS derrière anch-crypto (validée le 2026-12-06)
+-----------------------------------------------------------
+Demande (2026-12-06, après relecture de l'étape 1) : anch-network ne doit référencer aucune structure d'OpenSSL ;
+elles sont cachées par la couche d'abstraction d'anch-crypto. Un changement de bibliothèque cryptographique (à la
+compilation ou à l'exécution) doit être transparent pour les bibliothèques du framework.
+
+Constats :
+- l'étape 1 (non commitée) met OpenSSL dans anch-network : lien OpenSSL::SSL, déclarations de ssl_ctx_st / ssl_st
+  dans les en-têtes publics, getNative(), BIO et appels SSL_* dans les sources ;
+- les backends de l'API d'anch-crypto (Digest, Mac, Aead, Kdf) sont des paramètres de template : choix à la
+  compilation, par le code qui utilise l'API. anch-network et les pilotes d'anch-msg sont des bibliothèques
+  compilées une fois : pour qu'un changement de fournisseur leur soit transparent, y compris à l'exécution, TLS a
+  besoin d'une interface à l'exécution (classes abstraites), choisie derrière elles.
+
+Proposition :
+R1. anch-crypto porte l'API TLS, sans référence à une bibliothèque (en-tête crypto/tls.hpp, espace anch::crypto) :
+    - TlsOptions, TlsVersion, ClientCertificate (déplacés d'anch-network, inchangés) ;
+    - TlsError (codes : CONFIGURATION, HANDSHAKE, VERIFICATION, PROTOCOL, TRUNCATED) et TlsException (dérive de
+      CryptoError, porte le code et le message du fournisseur) ;
+    - TlsTransport : interface d'entrées / sorties fournie par l'appelant (read / write d'octets, résultat : nombre
+      d'octets, WOULD_BLOCK (délai écoulé), CLOSED, ou erreur système errno) ; jamais d'exception à travers le
+      fournisseur (le code C d'OpenSSL ne laisse pas passer les exceptions) ;
+    - TlsSession (abstraite, une connexion, sans socket) : handshake(), read(span), write(span), shutdown() ;
+      résultat : octets, WOULD_BLOCK, CLOSED (close_notify reçu), erreur système ; erreurs TLS levées en
+      TlsException ; version(), alpn(), peerSubject() ;
+    - TlsContext (abstraite, configuration chargée une fois, partagée entre threads) : session(transport,
+      serverName) ; TlsContext::client(options) et TlsContext::server(options) utilisent le fournisseur courant ;
+    - TlsProvider (abstrait) : name(), client(options), server(options) ; fournisseur OpenSSL dans libanch-crypto
+      (lien OpenSSL::SSL privé, BIO qui appelle le TlsTransport) ; tlsProvider() donne le fournisseur courant,
+      setTlsProvider(std::shared_ptr<TlsProvider>) le remplace à l'exécution (les contextes déjà créés gardent le
+      leur). Le backend expérimental n'a pas de TLS.
+    L'API à templates (Digest, Mac, ...) ne change pas : TLS est la seule partie à l'exécution, parce qu'elle sert à
+    des bibliothèques compilées.
+R2. anch-network n'utilise que cette API : dépendance publique à anch::crypto, plus de lien OpenSSL ni de type
+    OpenSSL dans ses en-têtes et sources :
+    - TlsSocket(std::shared_ptr<const anch::crypto::TlsContext>, Socket&&, serverName), connect, send / sendAll /
+      receive / shutdown / close, délais, getVersion / getAlpn / getPeerSubject : mêmes sémantiques que l'étape 1 ;
+      TlsSocket implémente TlsTransport sur la socket (MSG_NOSIGNAL, EINTR) et traduit les résultats (WOULD_BLOCK ->
+      IOException EAGAIN, erreur système -> IOException errno, TlsException d'anch-crypto -> TlsException
+      d'anch-network, une IOException de tlsCategory() avec le même code) ;
+    - TlsStream et TlsServer inchangés ; getNative() supprimé.
+R3. anch-crypto devient obligatoire : anch-network (toujours construite) en dépend ; option ANCH_BUILD_CRYPTO
+    supprimée ; anch-crypto ajoutée avant anch-network dans le CMakeLists.txt racine (ses dépendances : anch-utils,
+    anch-uuid en privé, à placer avant). ANCH_CRYPTO_EXPERIMENTAL reste facultatif.
+R4. Tests :
+    - anch-crypto : API TLS sans réseau (deux sessions reliées par un transport en mémoire) : poignée de main,
+      échanges, close_notify, vérification (autorité inconnue, nom d'hôte), authentification mutuelle, mot de passe
+      de clé, ALPN, WOULD_BLOCK repris ; fournisseur remplacé à l'exécution (fournisseur de test qui délègue à
+      OpenSSL et compte les contextes créés) ;
+    - anch-network : les 14 tests de l'étape 1, plus un test qui remplace le fournisseur et vérifie qu'anch-network
+      l'utilise sans recompilation ;
+    - cmake/check-exports.sh, ASan, TSan, Clang, installation.
+R5. Étapes inchangées : l'étape 1 devient « API TLS d'anch-crypto, fournisseur OpenSSL, TLS d'anch-network » ;
+    puis STOMP, puis Redis.
+
+Questions :
+- QR1 : anch-network utilise directement les types d'anch-crypto (TlsOptions, TlsContext ; proposé : un seul
+  modèle, pas de façade) ; ou anch-network garde ses propres TlsOptions / TlsContext qui enveloppent ceux
+  d'anch-crypto ?
+- QR2 : choix du fournisseur à l'exécution par setTlsProvider (proposé) ; chargement d'un fournisseur par dlopen
+  (libanch-crypto-tls-<nom>.so, comme les pilotes d'anch-msg) plus tard, quand un second fournisseur existera ?
+- QR3 : anch-crypto obligatoire, option ANCH_BUILD_CRYPTO supprimée (proposé) ; ou TLS d'anch-network construit
+  seulement avec anch-crypto (stomp+ssl:// et rediss:// refusés sans) ?
+
+Décisions de la révision (2026-12-06) : QR1, QR2 et QR3 comme proposé (types d'anch-crypto utilisés directement par
+anch-network, setTlsProvider sans dlopen pour l'instant, anch-crypto obligatoire).
+
+Écarts de l'implémentation (étape 1, 2026-12-06)
+------------------------------------------------
+- Le nom du serveur est un paramètre de session (TlsContext::session, TlsSocket::connect, TlsStream, constructeur
+  de TlsSocket côté client), pas une option du contexte : un contexte sert pour plusieurs serveurs. Il est exigé
+  quand le contexte vérifie le serveur ; une adresse IP est vérifiée comme adresse (pas de SNI).
+- TlsSession::handshake() est séparée de TlsContext::session() : la poignée de main peut rendre WOULD_BLOCK
+  (transport non bloquant) ; TlsSocket la fait dans son constructeur (WOULD_BLOCK -> IOException EAGAIN).
+- TlsContext::provider() donne le nom du fournisseur qui a créé le contexte.
+- Fournisseur OpenSSL : BIO propre qui appelle le TlsTransport (celui d'OpenSSL écrit avec write() : SIGPIPE) ;
+  transport d'anch-network sur le descripteur (MSG_NOSIGNAL, EINTR), propriété de la socket inchangée.
+- Une session n'est plus utilisable après une erreur système ou TLS (OpenSSL refuse les opérations suivantes) ;
+  son destructeur envoie close_notify s'il n'a pas été envoyé, sauf après une erreur fatale.
+- Côté serveur, verify=false avec un certificat client demandé : certificat accepté sans vérification.
+- Modules réordonnés dans le CMakeLists.txt racine : anch-uuid, anch-device et anch-crypto avant anch-network.
+- Script de certificats dans cmake/tls-certificates.sh (fixtures CTest crypto-tls et network-tls, et
+  .github/scripts/rabbitmq-tls.sh) ; autre autorité et certificat serveur signé par elle (other-ca.pem,
+  other-server.pem).
+- TSan : courses internes de libcrypto et libssl (non instrumentées) supprimées dans cmake/sanitizers/tsan.supp.
+- Tests : anch-crypto, 9 cas sans réseau (sessions reliées par des tuyaux en mémoire : échanges et close_notify,
+  vérification, authentification mutuelle, mot de passe de clé, configuration, ALPN, fermeture sans close_notify,
+  erreur système du transport, fournisseur remplacé) ; anch-network, 14 cas (écho, 1 Mo et demi-fermeture TLS, fin
+  de flux, fermeture sans close_notify, délai de réception, autorité inconnue et verify=false, nom d'hôte et
+  adresse IP, authentification mutuelle, contexte serveur exigé, serveur non TLS, version minimale, ALPN, contextes
+  partagés entre threads, fournisseur remplacé à l'exécution).

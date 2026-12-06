@@ -1,13 +1,13 @@
 # AnCH crypto: cryptography API (digests, MAC, AEAD, KDF, random bytes, secret keys) implemented by backends (OpenSSL
-# by default), UUID providers (versions 3 and 5) and base64
+# by default), TLS API (providers chosen at run time, OpenSSL by default), UUID providers (versions 3 and 5) and base64
 
-# OpenSSL backend (default backend of the API): OpenSSL >= 3.0 is required, its headers are not included by public
+# OpenSSL backend and TLS provider (defaults): OpenSSL >= 3.0 is required, its headers are not included by public
 # headers
-find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto SSL)
 
 anch_add_library(anch-crypto
   PUBLIC_DEPS anch::utils
-  PRIVATE_DEPS anch::uuid OpenSSL::Crypto)
+  PRIVATE_DEPS anch::uuid OpenSSL::Crypto OpenSSL::SSL)
 
 # Experimental backend: historical implementations (hash functions, AES and block cipher modes, paddings) in
 # anch::crypto::experimental, behind the API (never the default backend) +
