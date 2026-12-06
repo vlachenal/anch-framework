@@ -34,7 +34,8 @@ jobs:
       image: archlinux:base-devel
       # LeakSanitizer needs ptrace
       options: --cap-add SYS_PTRACE
-    # STOMP brokers of the anch-msg STOMP driver tests (RabbitMQ is started by start-databases.sh) and Kafka broker
+    # STOMP brokers of the anch-msg STOMP driver tests (RabbitMQ is started by start-databases.sh), Kafka broker and
+    # Redis 8 server (Valkey is started by start-databases.sh)
     services:
       activemq:
         image: apache/activemq-classic
@@ -43,6 +44,8 @@ jobs:
         env:
           ARTEMIS_USER: anch
           ARTEMIS_PASSWORD: anch
+      redis:
+        image: redis
       kafka:
         image: apache/kafka
         # Single KRaft node reached by its service name ; internal topics with one replica (share groups too)
@@ -64,10 +67,12 @@ jobs:
       ANCH_TEST_ACTIVEMQ_URL: stomp://admin:admin@activemq:61613/
       ANCH_TEST_ARTEMIS_URL: stomp://anch:anch@artemis:61613/
       ANCH_TEST_KAFKA_URL: kafka://kafka:9092
+      ANCH_TEST_VALKEY_URL: redis://localhost:6379
+      ANCH_TEST_REDIS_URL: redis://redis:6379
     steps:
       - name: Install dependencies
         # thrift, boost (Thrift C++ headers), protobuf and grpc: anch-rest RPC libraries
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka rabbitmq ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 
@@ -86,7 +91,7 @@ jobs:
           key: ccache-v2-${{ matrix.preset }}-${{ github.sha }}
           restore-keys: ccache-v2-${{ matrix.preset }}-
 
-      - name: Start MariaDB, PostgreSQL and RabbitMQ
+      - name: Start MariaDB, PostgreSQL, RabbitMQ and Valkey
         run: sh .github/scripts/start-databases.sh .
 
       - name: Configure

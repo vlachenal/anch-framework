@@ -5,8 +5,9 @@
  * \section msg_intro_sec Introduction
  *
  * AnCH messaging library sends and receives messages through named destinations, with the same API whatever the
- * provider: in the process (memory provider), or through a broker (RabbitMQ, STOMP brokers or Apache Kafka). Its model
- * is inspired by JMS 2.0. Message bodies are written and read with anch-codec codecs (see \ref page_codec ).
+ * provider: in the process (memory provider), or through a broker (RabbitMQ, STOMP brokers, Apache Kafka, or Redis
+ * and Valkey streams). Its model is inspired by JMS 2.0. Message bodies are written and read with anch-codec codecs
+ * (see \ref page_codec ).
  *
  * anch-msg is built with \c ANCH_BUILD_MSG (\c ON by default), with anch-codec:
  * \code{.cmake}
@@ -144,6 +145,33 @@ kafka.linger.ms=5
  *   (\c kafka+ssl URLs, \c kafka.\<property\> parameters) ;
  * - capabilities (\ref anch::msg::kafka::capabilities "capabilities"): no priority, delay nor transaction ; delivery
  *   count with share groups only.
+ *
+ * \section msg_redis_sec Redis streams
+ *
+ * The Redis streams driver (target \c anch::msg-redis , library \c libanch-msg-redis.so , option \c ANCH_MSG_REDIS )
+ * uses hiredis and works with Redis (6.2 at least) and Valkey ; it is skipped with a CMake status message when hiredis
+ * is not found. Its parameters are described in \ref anch::msg::redis::connect "connect":
+ * \code{.ini}
+[anch::msg.jobs]
+driver=Redis
+url=redis://localhost:6379/0
+key-prefix=app.
+claim-idle=60000
+\endcode
+ * - queues and topics are streams of the same name, read by consumer groups: \c anch.queue for queues (from the
+ *   beginning of the stream), the subscription name for durable subscriptions (from their creation), a group of its
+ *   own for temporary subscriptions ; durable subscriptions have to be shared ;
+ * - each session has its own Redis connection, shared by its receivers ; transacted sessions send their messages and
+ *   acknowledgements in \c MULTI / \c EXEC when they are committed ;
+ * - the commands of the server are detected (parameter \c commands=compatible to use the common ones only):
+ *   \c XACKDEL \c ACKED (Redis 8.2, Valkey 9.0) deletes the entries acknowledged by every group ; with \c XNACK
+ *   (Redis 8.8), messages rejected with new delivery, and those of closed receivers, are given back to their group and
+ *   delivered again at once to any receiver ; otherwise, a rejected message is delivered again by its receiver, and
+ *   the messages of a stopped or closed receiver are delivered to another one after \c claim-idle ;
+ * - messages rejected without new delivery are copied to the dead letter stream ; expired messages are discarded by
+ *   receivers ;
+ * - capabilities (\ref anch::msg::redis::capabilities "capabilities"): everything but priority and delay ;
+ * - TLS (\c rediss ) is not supported yet.
  *
  * \section msg_events_sec anch-events adapter
  *

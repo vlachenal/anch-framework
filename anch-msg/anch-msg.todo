@@ -725,6 +725,125 @@ groups actifs par défaut (share.version 1).
   dans les jobs Arch (build, sanitizers, coverage), ANCH_TEST_KAFKA_URL=kafka://kafka:9092 ; librdkafka-dev (2.3,
   sans share groups) dans le job Ubuntu : pilote construit, tests non enregistrés.
 
+Pilote Redis Streams (validé le 2026-12-06)
+-------------------------------------------
+But : un pilote pour les flux Redis (Redis et Valkey), pour les applications qui ont déjà un serveur Redis et des
+besoins de messagerie modestes (pas de broker à exploiter en plus).
+
+Constats (hiredis 1.4.1 d'Arch, Redis 8.12.1 et Valkey 9.2.1 essayés en conteneurs le 2026-12-06) :
+- hiredis : client synchrone, une connexion (redisContext) n'est pas thread-safe ; commandes binaires
+  (redisCommandArgv) ; délai de lecture (redisSetTimeout) ; le paquet d'Arch n'a pas hiredis_ssl (pas de TLS) ;
+- flux : XADD, groupes de consommateurs (XGROUP CREATE ... MKSTREAM, position de départ 0 ou $), XREADGROUP BLOCK
+  (réception tirée avec délai), XACK, liste des messages en attente par groupe (PEL) avec nombre de livraisons exact
+  (XPENDING), reprise des messages d'un consommateur disparu (XAUTOCLAIM, XCLAIM) : communs à Redis >= 6.2 et Valkey ;
+- XACKDEL id ACKED (Redis >= 8.2, Valkey >= 9.0) : acquitte et supprime l'entrée quand tous les groupes l'ont
+  acquittée : le flux ne grossit pas quand ses lecteurs suivent ;
+- propres à Redis 8 (absents de Valkey 9.2) : XREADGROUP ... CLAIM (8.4, relit aussi les messages en attente
+  inactifs), XNACK (8.8 : rend un message au groupe, relu seulement par XREADGROUP CLAIM ou XAUTOCLAIM ; FATAL le
+  marque à ne plus livrer), XADD ACKED et IDMP (producteur idempotent, 8.6) ;
+- essai XNACK + XREADGROUP CLAIM (Redis 8.12) : avec CLAIM <délai> (60 s), un message rendu par XNACK est relu
+  aussitôt par tout consommateur du groupe, avec les nouveaux messages, dans la même commande ; les messages en
+  attente chez un consommateur actif ne sont pas pris avant le délai ; chaque entrée relue porte son inactivité et
+  son nombre de livraisons précédent (nombre réel = valeur + 1) ; XNACK FAIL compte la livraison échouée, SILENT ne
+  la compte pas ;
+- pas de priorité, d'expiration par message, de délai ni de file d'erreurs ; MULTI / EXEC pour grouper des
+  commandes (pas de rollback côté serveur : la transaction est construite par le client).
+
+1. Bibliothèque anch-msg-redis (anch-msg/redis, cible anch::msg-redis, libanch-msg-redis.so, pilote redis chargé par
+   ConnectionFactory), option ANCH_MSG_REDIS (ON) ; hiredis trouvée par pkg-config, pilote ignoré avec un message
+   sinon (ANCH_MSG_REDIS_ENABLED).
+
+2. Paramètres :
+   - url : redis://[utilisateur:mot de passe@]hôte:6379[/base] (redis://localhost:6379/0 par défaut) ; AUTH
+     (utilisateur optionnel, ACL) puis SELECT ; rediss:// refusé (TLS hors de cette étape) ;
+   - key-prefix (défaut : vide) : préfixe des clés des flux (l'espace de clés est partagé avec les autres données) ;
+   - dead-letter-stream (défaut anch.msg.dead-letter) ;
+   - claim-idle (ms, défaut 30000) : un message en attente depuis ce délai chez un autre consommateur (processus
+     arrêté) est repris par le receveur (XAUTOCLAIM) avant de lire de nouveaux messages ;
+   - max-length (défaut : aucun) : longueur maximale approchée des flux (XADD MAXLEN ~), garde-fou pour les sujets
+     sans abonnement durable ;
+   - consumer (défaut : <hôte>.<pid>.<uuid court>) : préfixe des noms de consommateurs ;
+   - commands : auto (défaut) ou compatible (commandes communes seulement, voir 4).
+
+3. Correspondances :
+   - Queue et Topic -> flux <key-prefix><nom> (comme Kafka : une file et un sujet de même nom partagent le flux) ;
+   - Queue -> groupe anch.queue créé à 0 (MKSTREAM, BUSYGROUP ignoré) : les messages envoyés avant le premier
+     receveur sont reçus ; chaque receveur est un consommateur du groupe (concurrents, message par message) ;
+   - Subscription nommée (durable) -> groupe <abonnement> créé à $ à la création du premier receveur (atomique côté
+     serveur : un message envoyé après receiver() est reçu, sans attente) ; partagée : plusieurs consommateurs du
+     groupe ; non partagée : refusée comme pour Kafka (rien n'empêche un second consommateur) ; unsubscribe :
+     XGROUP DESTROY ;
+   - Subscription temporaire -> groupe anch.temporary.<uuid> créé à $, détruit à la fermeture du receveur (XGROUP
+     DESTROY) ; un receveur arrêté sans fermeture laisse son groupe (pas d'expiration des groupes dans Redis :
+     documenté) ;
+   - message : entrée du flux, champs body (octets), content-type, x-anch-id, x-anch-timestamp (ns),
+     x-anch-correlation-id, x-anch-reply-to, x-anch-group-key, x-anch-expiration (ms), puis les propriétés sous leur
+     nom ; identifiant d'entrée généré par le serveur (*) ; groupKey gardé pour information (un flux est ordonné, pas
+     de partition) ;
+   - connexion : une connexion Redis par session (Session confinée à un thread), partagée par ses receveurs
+     (XREADGROUP BLOCK ne bloque que la session qui reçoit) ; la connexion anch-msg vérifie l'accès (PING) et détecte
+     les commandes du serveur (COMMAND INFO XACKDEL, XNACK), voir 4.
+
+4. Un seul pilote, deux façons de faire selon les commandes du serveur (détectées à la connexion, pas déduites du
+   produit ni de sa version : Redis 8.0 à 8.3 n'a pas CLAIM, 8.4 à 8.7 n'a pas XNACK, Valkey reprend des commandes
+   de Redis au fil des versions) ; commands=compatible force la façon commune (serveurs mélangés, essais) :
+
+   - acknowledge : XACKDEL <flux> <groupe> ACKED IDS 1 <id> si le serveur l'a (Redis >= 8.2, Valkey >= 9.0 : entrée
+     supprimée quand tous les groupes l'ont acquittée), XACK sinon ;
+   - reject(false) : MULTI ; XADD vers dead-letter-stream (champs du message + x-anch-dead-letter-stream et
+     x-anch-dead-letter-id) ; acquittement ; EXEC ;
+   - modes AUTO / DUPS_OK : acquittement à la réception (noyau).
+
+   Façon commune (Redis >= 6.2, Valkey ; et commands=compatible) :
+   - réception : XAUTOCLAIM <claim-idle> (messages abandonnés par un consommateur arrêté) puis XREADGROUP BLOCK > ;
+     nombre de livraisons : 1 pour une nouvelle entrée, celui de XPENDING pour une entrée reprise ;
+   - reject(true) : XCLAIM de l'entrée par le même consommateur (le nombre de livraisons du serveur augmente), puis
+     relivraison locale en fin du tampon du receveur, comme STOMP ;
+   - fermeture : les messages non acquittés restent en attente, repris par un autre receveur après claim-idle.
+
+   Avec XNACK (Redis >= 8.8, XREADGROUP CLAIM depuis 8.4) :
+   - réception : XREADGROUP CLAIM <claim-idle> BLOCK > (messages rendus, messages abandonnés et nouveaux messages en
+     une commande) ; nombre de livraisons : valeur rendue + 1 ;
+   - reject(true) : XNACK FAIL : le message revient au groupe, relu aussitôt par n'importe quel receveur ;
+   - fermeture : XNACK SILENT des messages reçus non acquittés (et du tampon non rendu) : relus aussitôt, sans
+     compter de livraison.
+   Les capacités sont les mêmes dans les deux cas.
+
+5. Capacités : QUEUES, TOPICS, DURABLE_SUBSCRIPTIONS, SHARED_SUBSCRIPTIONS, ACKNOWLEDGE, REQUEUE, DEAD_LETTER (par le
+   pilote), DELIVERY_COUNT, PROPERTIES, EXPIRATION (émulée comme Kafka), TRANSACTIONS ; sans PRIORITY ni DELAY.
+
+6. Tests (label redis, exclus avec -LE redis sans serveur) :
+   - mêmes cas que Kafka (connect, queue, competing, topic, shared, acknowledge, requeue, expiration, listener), plus
+     reprise d'un message d'un receveur abandonné (claim-idle court) et transaction ;
+   - serveurs : Valkey et Redis 8 (voir les décisions) ; flux et groupes uniques par exécution (préfixe aléatoire
+     via key-prefix) ;
+   - pas de cible de fuzz (protocole RESP analysé par hiredis).
+
+Décisions (2026-12-06) :
+- un seul pilote, avec détection des commandes (XACKDEL, XNACK) et paramètre commands=auto|compatible, plutôt que
+  deux pilotes (Valkey et Redis < 8 / Redis 8) : le codage, les groupes, l'acquittement, la file d'erreurs, les
+  transactions et la connexion sont communs ; seules la reprise et la relivraison diffèrent (voir 4) ;
+- serveurs visés : Redis >= 6.2 et Valkey ; transactions de session dans cette étape (envois et acquittements mis en
+  attente côté client, MULTI / EXEC au commit, rollback : abandon et relivraison locale des messages reçus) ;
+- tests : Valkey (paquet Arch, démarré par start-databases.sh ; en local, paquet installé et démarré par
+  l'utilisateur) et Redis 8 (conteneur de service GitHub ; en local, conteneur Docker anch-redis), chacun enregistré
+  si son URL est fixée à la configuration (ANCH_TEST_VALKEY_URL, ANCH_TEST_REDIS_URL) : la façon commune est testée
+  sur Valkey, celle de XNACK sur Redis 8 ;
+- TLS (rediss://) hors de cette étape (hiredis_ssl absent du paquet d'Arch) ;
+- rétention : XACKDEL ACKED quand le serveur l'a, max-length facultatif ; XADD ACKED et IDMP de Redis 8 non utilisés.
+
+Écarts constatés à l'implémentation (2026-12-06) :
+- un receveur fermé ne supprime son consommateur (XGROUP DELCONSUMER) que s'il n'a plus de message en attente :
+  DELCONSUMER supprime aussi ses messages en attente (perdus en mode compatible) ;
+- XNACK SILENT à la fermeture : la livraison n'est pas comptée (nombre de livraisons inchangé à la relecture), alors
+  qu'une reprise après claim-idle (XAUTOCLAIM) la compte ;
+- façon commune : XAUTOCLAIM au plus une fois par min(claim-idle, 1 s) et par receveur, avec son curseur ; nombre
+  de livraisons des entrées reprises lu par XPENDING ;
+- les messages expirés sont acquittés aussitôt, hors transaction ; reject(true) s'applique aussitôt dans une session
+  transactionnelle (reject(false) fait partie de la transaction) ;
+- tests : trois exécutions (Valkey, Redis 8 avec XNACK, Redis 8 en commands=compatible : XACK et XAUTOCLAIM) ; les
+  clés des tests (préfixe anch-test-) restent sur le serveur ; TSan : tests enregistrés (hiredis n'a pas de thread).
+
 Décisions (2026-12-04)
 ----------------------
 Propositions retenues ; la section « Interface commune » fait foi.
