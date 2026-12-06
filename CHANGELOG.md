@@ -134,12 +134,17 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   Distributed caches: `RemoteCache<K, V, C>` (values serialized by an anch-codec codec, keys prefixed by the cache
   name) over a `Store` (bytes by text keys) created by `StoreFactory` from the `anch::cache` configuration section
   (drivers loaded with `dlopen("libanch-cache-<driver>.so")`, `memory` driver), failures policy (`failures=miss` or
-  `throw`). Redis driver comes next (see `anch-cache/anch-cache.todo`).
+  `throw`).
 - anch-cache-memcached (target `anch::cache-memcached`, option `ANCH_CACHE_MEMCACHED`, ON by default, without external
   dependency): memcached driver (`driver=memcached`, meta protocol of memcached >= 1.6, anch-network connections):
   several servers (consistent hashing compatible with the ketama distribution of libmemcached), connections pool,
   unavailable servers skipped during `retry-delay`, TLS (`tls=true` and `tls-*` parameters), authentication,
   invalid keys hashed. Replies parser fuzzed by `memcached-response`.
+- anch-cache-redis (target `anch::cache-redis`, option `ANCH_CACHE_REDIS`, skipped when hiredis is not found): Redis
+  driver (`driver=redis`, Redis >= 6.2 and Valkey): `redis://` and `rediss://` URLs (anch-network connections, TLS
+  parameters as the anch-msg drivers), connections pool, `key-prefix`, durable by default (no time to live,
+  `failures=throw`). Its connections are the ones of the anch-msg Redis driver (internal Redis client shared by both
+  drivers).
 - anch-msg (target `anch::msg`, option `ANCH_BUILD_MSG`, ON by default): messaging API inspired by JMS 2.0, with
   interchangeable providers. `Message` (UUID v7 identifier, timestamp, correlation identifier, reply destination,
   ordering key, properties, body written and read by anch-codec codecs: `Message::of<C>`, `body<C>`), destinations

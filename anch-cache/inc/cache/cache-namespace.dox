@@ -21,3 +21,11 @@
  * Usually loaded by \ref anch::cache::StoreFactory "StoreFactory" (driver \c memcached ) ;
  * \ref anch::cache::memcached::connect "connect" creates a store when the library is linked.
  */
+/*!
+ * \namespace anch::cache::redis
+ *
+ * \brief Redis driver (library anch-cache-redis, anch-network and hiredis).
+ *
+ * Usually loaded by \ref anch::cache::StoreFactory "StoreFactory" (driver \c redis ) ;
+ * \ref anch::cache::redis::connect "connect" creates a store when the library is linked.
+ */

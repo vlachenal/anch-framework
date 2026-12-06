@@ -220,3 +220,18 @@ tester autrement (image Docker ou compilation) à l'étape 2.
   le job Ubuntu (paquet compilé avec TLS) ; .github/scripts/start-memcached.sh démarre les serveurs de test (11211,
   11212, 11213 avec -Y, 11214 avec -Z si disponible) ;
 - authentification : fichier -Y (set auth du protocole texte), réponse STORED attendue.
+
+Écarts de l'implémentation (étape 3, 2026-12-06)
+------------------------------------------------
+- client Redis commun : répertoire anch-redis (en-tête redis/client.hpp, espace de noms anch::redis), bibliothèque
+  objet anch-redis-client compilée dans chaque pilote ($<TARGET_OBJECTS:...>) : ni installée ni exportée (une
+  dépendance PRIVATE d'une bibliothèque statique exportée devrait l'être) ; hiredis cherché une fois (cible
+  PkgConfig::Hiredis globale) ; les erreurs du client passent par une fonction du pilote (Raise) qui lève
+  MsgException ou CacheException : le code du pilote anch-msg ne change pas ;
+- endpointOf lit l'URL et les paramètres tls-* (messages d'erreur préfixés par « Messaging configuration <nom> » ou
+  « Cache configuration <nom> ») ;
+- pilote : pool de connexions (anch::ResourcePool, connexion cassée non rendue au pool), paramètres pool et timeout
+  (1000 ms par défaut, réponses et connexion libre) ; UNLINK sans détection (Redis >= 4) ;
+- pas de délai de reprise comme memcached (failures=throw par défaut : une connexion est tentée à chaque opération) ;
+- tests : mêmes serveurs que le pilote Redis d'anch-msg (Valkey, Redis 8, Valkey en TLS : tous les tests et tests
+  TLS), base de données dans l'URL testée.

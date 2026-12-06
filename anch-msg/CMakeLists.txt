@@ -74,22 +74,16 @@ set(ANCH_MSG_KAFKA_ENABLED ${ANCH_MSG_KAFKA_ENABLED} PARENT_SCOPE)
 
 # Redis streams driver (anch-network: TCP and TLS ; hiredis: commands and replies), loaded by ConnectionFactory
 # (libanch-msg-redis.so) or linked +
+# (connections of the internal Redis client, anch-redis)
 set(ANCH_MSG_REDIS_ENABLED OFF)
-if(ANCH_MSG_REDIS)
-  find_package(PkgConfig QUIET)
-  if(PkgConfig_FOUND)
-    pkg_search_module(Hiredis QUIET IMPORTED_TARGET hiredis)
-  endif()
-  if(TARGET PkgConfig::Hiredis)
-    set(ANCH_MSG_REDIS_ENABLED ON)
-    anch_add_library(anch-msg-redis
-      INCLUDE_DIRS redis/inc
-      SOURCES redis/src/msg/redis.cpp
-      PUBLIC_DEPS anch::msg
-      PRIVATE_DEPS anch::log anch::network PkgConfig::Hiredis)
-  else()
-    message(STATUS "hiredis not found: anch-msg-redis is not built")
-  endif()
+if(ANCH_MSG_REDIS AND ANCH_REDIS_CLIENT_ENABLED)
+  set(ANCH_MSG_REDIS_ENABLED ON)
+  anch_add_library(anch-msg-redis
+    INCLUDE_DIRS redis/inc
+    SOURCES redis/src/msg/redis.cpp $<TARGET_OBJECTS:anch-redis-client>
+    PUBLIC_DEPS anch::msg
+    PRIVATE_DEPS anch::log anch::network anch::crypto PkgConfig::Hiredis)
+  target_include_directories(anch-msg-redis PRIVATE ${PROJECT_SOURCE_DIR}/anch-redis/inc)
 endif()
 set(ANCH_MSG_REDIS_ENABLED ${ANCH_MSG_REDIS_ENABLED} PARENT_SCOPE)
 # Redis streams driver -
