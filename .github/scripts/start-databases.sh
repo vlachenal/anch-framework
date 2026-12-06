@@ -1,5 +1,6 @@
 #!/bin/sh
-# Start MariaDB, PostgreSQL, RabbitMQ and Valkey in the CI container (no systemd) and create anch-sql test databases.
+# Start MariaDB, PostgreSQL, RabbitMQ, Valkey and memcached in the CI container (no systemd) and create anch-sql
+# test databases.
 # Tests connect to localhost: MariaDB through /run/mysqld/mysqld.sock, PostgreSQL and RabbitMQ (guest account,
 # anch-msg tests) through TCP.
 # Usage: start-databases.sh <repository root>
@@ -75,3 +76,9 @@ for _ in $(seq 30); do
 done
 valkey-cli -p 6379 ping
 # Valkey -
+
+# memcached +
+# anch-cache memcached driver tests (ANCH_TEST_MEMCACHED_SERVERS, ANCH_TEST_MEMCACHED_AUTH_SERVER): the Arch Linux
+# package is built without TLS
+sh "${root}/.github/scripts/start-memcached.sh" "${root}" /etc/memcached/tls
+# memcached -

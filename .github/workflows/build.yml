@@ -64,10 +64,12 @@ jobs:
       ANCH_TEST_KAFKA_URL: kafka://kafka:9092
       ANCH_TEST_VALKEY_URL: redis://localhost:6379
       ANCH_TEST_VALKEY_TLS_URL: rediss://localhost:6390
+      ANCH_TEST_MEMCACHED_SERVERS: localhost:11211,localhost:11212
+      ANCH_TEST_MEMCACHED_AUTH_SERVER: localhost:11213
       ANCH_TEST_REDIS_URL: redis://redis:6379
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey memcached ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 
@@ -84,7 +86,7 @@ jobs:
           key: ccache-v2-${{ matrix.preset }}-${{ github.sha }}
           restore-keys: ccache-v2-${{ matrix.preset }}-
 
-      - name: Start MariaDB, PostgreSQL, RabbitMQ and Valkey
+      - name: Start MariaDB, PostgreSQL, RabbitMQ, Valkey and memcached
         run: sh .github/scripts/start-databases.sh .
 
       - name: Configure
@@ -120,7 +122,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev tzdata
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev tzdata memcached
 
       - uses: actions/checkout@v7
 
@@ -136,6 +138,19 @@ jobs:
           path: .ccache
           key: ccache-v2-ubuntu-${{ github.sha }}
           restore-keys: ccache-v2-ubuntu-
+
+      - name: Start memcached
+        # Ubuntu package is built with TLS: TLS server of the anch-cache memcached driver tests ; the service started
+        # by the package is replaced by the test servers
+        run: |
+          sudo systemctl stop memcached
+          sudo sh .github/scripts/start-memcached.sh . /etc/memcached/tls
+          {
+            echo "ANCH_TEST_MEMCACHED_SERVERS=localhost:11211,localhost:11212"
+            echo "ANCH_TEST_MEMCACHED_AUTH_SERVER=localhost:11213"
+            echo "ANCH_TEST_MEMCACHED_TLS_SERVER=localhost:11214"
+            echo "ANCH_TEST_MEMCACHED_TLS_DIR=/etc/memcached/tls"
+          } >> "$GITHUB_ENV"
 
       - name: Configure
         run: |

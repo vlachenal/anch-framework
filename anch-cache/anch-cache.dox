@@ -5,16 +5,18 @@
  * \section cache_intro_seq Introduction
  *
  * AnCH cache library provides a cache API and its implementations: an in-process cache for values read very often
- * and, in next versions, distributed caches (memcached: volatile, Redis: durable). Code which uses the common API does
- * not change when the cache implementation changes.
+ * and distributed caches (memcached: volatile ; Redis, durable, in a next version). Code which uses the common API
+ * does not change when the cache implementation changes.
  *
  * \section cache_prereq_sec Prerequisites
  *
- * None: anch-cache is header only (\c pthread library).
+ * anch-codec (values of distributed caches), anch-conf (stores configuration), anch-log ; memcached driver:
+ * anch-network and anch-crypto (TLS, keys hashing), without external dependency.
  *
  * \section cache_install_sec Installation
  *
- * CMake target \c anch::cache (option \c ANCH_BUILD_CACHE , \c ON by default):
+ * CMake target \c anch::cache (option \c ANCH_BUILD_CACHE , \c ON by default) ; the memcached driver
+ * (\c libanch-cache-memcached.so , option \c ANCH_CACHE_MEMCACHED , \c ON by default) is loaded by the stores factory:
  * \code{.cmake}
 find_package(Anch REQUIRED)
 target_link_libraries(my-app PRIVATE anch::cache)
@@ -53,4 +55,41 @@ target_link_libraries(my-app PRIVATE anch::cache)
  * Expired entries are removed when they are read, and a few of them when values are put in their segment: no thread
  * is started ; \c cleanUp removes all of them. Statistics (\ref anch::cache::CacheStats "CacheStats"):
  * \snippet{trimleft} anch-cache/examples/localCache.cpp stats
+  *
+ * \section cache_remote_sec Distributed caches
+ *
+ * \ref anch::cache::RemoteCache "RemoteCache<K, V, C>" stores values in a \ref anch::cache::Store "Store" (bytes by
+ * text keys, implemented by drivers): keys are formatted by \c std::format and prefixed by the cache name, values
+ * are serialized by the codec \c C of anch-codec (\c anch::codec::Json , \c anch::codec::Text , ...). A value which
+ * can not be read (codec changed between two versions of the application) is a missing value, removed from the
+ * store. \c getOrLoad loads a key once at a time in the process.
+ *
+ * Stores are created by \ref anch::cache::StoreFactory "StoreFactory" from the \c anch::cache configuration section
+ * (\c driver key and driver parameters) and shared by the caches:
+ * \snippet{trimleft} anch-cache/examples/remoteCache.cpp factory
+ * \snippet{trimleft} anch-cache/examples/remoteCache.cpp remote
+ *
+ * Parameters of every driver: \c ttl (default time to live in milliseconds) and \c failures : \c miss (a failed
+ * read is a missing value, a failed write is ignored, a warning is logged) or \c throw
+ * (\ref anch::cache::CacheException "CacheException"). The \c memory driver
+ * (\ref anch::cache::MemoryStore "MemoryStore", tests and development) raises exceptions by default.
+ *
+ * \section cache_memcached_sec memcached
+ *
+ * The memcached driver (meta protocol, memcached >= 1.6) uses anch-network connections, TLS with the TLS API of
+ * anch-crypto, without external dependency. Its parameters are described in
+ * \ref anch::cache::memcached::connect "connect":
+ * \code{.ini}
+[anch::cache.sessions]
+driver=memcached
+servers=cache1:11211,cache2:11211
+ttl=1800000
+\endcode
+ * - keys are spread on servers by consistent hashing (\ref anch::cache::memcached::Ring "Ring": ketama of
+ *   libmemcached with equal weights), keys which are not valid memcached keys are replaced by their SHA-256 ;
+ * - each server has a pool of connections (\c pool ) ; a server which fails is not used during \c retry-delay : its
+ *   values are missing values (\c failures=miss by default: memcached is a volatile cache) ;
+ * - times to live are rounded up to the second ;
+ * - TLS (\c tls=true , memcached \c -Z ) with the \c tls-* parameters of the anch-msg drivers ; authentication
+ *   (\c user and \c password , memcached \c -Y ).
  */

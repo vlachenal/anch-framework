@@ -199,3 +199,24 @@ tester autrement (image Docker ou compilation) à l'étape 2.
 - purge : 4 entrées expirées au plus vérifiées à chaque put (depuis la moins récemment utilisée), cleanUp() pour
   tout purger ;
 - horloge : paramètre de modèle Clock (now() statique), une horloge manuelle dans les tests.
+
+Écarts de l'implémentation (étape 2, 2026-12-06)
+------------------------------------------------
+- Store : paramètres communs ttl et failures lus par le constructeur de Store (miss par défaut pour memcached, throw
+  pour le magasin mémoire) ; getAll par défaut (un get par clé), redéfini par memcached (une requête par serveur) ;
+- StoreFactory::store(nom) crée le magasin une fois et le garde (pool de connexions partagé) ; create(configuration)
+  en crée un nouveau ; magasin mémoire partagé par paramètre instance (comme MemoryBroker d'anch-msg) ;
+- RemoteCache : getOrLoad charge une clé une fois à la fois dans le processus ; un chargement réussi est rangé même
+  si le magasin échoue (failures=miss) ; type de contenu du codec : C::mediaType() à la lecture, contentTypeOf à
+  l'écriture ;
+- memcached : paramètre tls=true (pas de schéma d'URL : liste de serveurs) ; pas de paramètre de taille maximale
+  (analyseur limité à 128 Mio par valeur) ; pas de délai de connexion (anch-network) ; un serveur en échec (connexion
+  ou entrée / sortie) est écarté pendant retry-delay, une erreur de protocole (CLIENT_ERROR, ...) ne l'écarte pas ;
+  getAll : avec failures=miss, les valeurs des autres serveurs sont gardées ;
+- clés invalides : <préfixe jusqu'au premier ':'>#<base64 du SHA-256> ;
+- ketama : 160 points par serveur, noms <hôte>-<i> (port 11211) ou <hôte>:<port>-<i>, i de 0 à 39, 4 points par MD5
+  (petit-boutiste) ; compatibilité avec libmemcached non vérifiée (libmemcached non installé) ;
+- TLS : le paquet memcached d'Arch n'a pas TLS : tests TLS en local avec l'image Docker memcached:1.6 et en CI dans
+  le job Ubuntu (paquet compilé avec TLS) ; .github/scripts/start-memcached.sh démarre les serveurs de test (11211,
+  11212, 11213 avec -Y, 11214 avec -Z si disponible) ;
+- authentification : fichier -Y (set auth du protocole texte), réponse STORED attendue.

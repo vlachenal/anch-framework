@@ -131,7 +131,15 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `anch::cache::Cache<K, V>` (`get`, `getAll`, `put` with a time to live, `putIfAbsent`, `remove`, `getOrLoad`) and
   in-process cache `LocalCache<K, V>`: segments with their own lock, LRU eviction by number of entries or weight,
   expiration after write or access, removal listener, statistics, a single load of a key at a time by `getOrLoad`.
-  Distributed caches (memcached, Redis) come next (see `anch-cache/anch-cache.todo`).
+  Distributed caches: `RemoteCache<K, V, C>` (values serialized by an anch-codec codec, keys prefixed by the cache
+  name) over a `Store` (bytes by text keys) created by `StoreFactory` from the `anch::cache` configuration section
+  (drivers loaded with `dlopen("libanch-cache-<driver>.so")`, `memory` driver), failures policy (`failures=miss` or
+  `throw`). Redis driver comes next (see `anch-cache/anch-cache.todo`).
+- anch-cache-memcached (target `anch::cache-memcached`, option `ANCH_CACHE_MEMCACHED`, ON by default, without external
+  dependency): memcached driver (`driver=memcached`, meta protocol of memcached >= 1.6, anch-network connections):
+  several servers (consistent hashing compatible with the ketama distribution of libmemcached), connections pool,
+  unavailable servers skipped during `retry-delay`, TLS (`tls=true` and `tls-*` parameters), authentication,
+  invalid keys hashed. Replies parser fuzzed by `memcached-response`.
 - anch-msg (target `anch::msg`, option `ANCH_BUILD_MSG`, ON by default): messaging API inspired by JMS 2.0, with
   interchangeable providers. `Message` (UUID v7 identifier, timestamp, correlation identifier, reply destination,
   ordering key, properties, body written and read by anch-codec codecs: `Message::of<C>`, `body<C>`), destinations
