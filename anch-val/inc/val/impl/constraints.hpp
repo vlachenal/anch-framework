@@ -109,8 +109,8 @@ namespace anch::val::detail {
   template<typename C, typename P, typename X>
   void
   applyConstraint(const C& constraint, const P& value, X& context) {
-    if constexpr (std::same_as<C, anch::val::Required>) {
-      // Required is checked by object mapper
+    if constexpr (std::same_as<C, anch::val::Required> || anch::FieldOption<C>) {
+      // Required is checked by object mapper ; field options are used by formats
     } else if constexpr (anch::val::isNullable<P>()) {
       if(value) {
 	applyConstraint(constraint, *value, context);

@@ -120,7 +120,13 @@ Compatibilité et dépréciation
 3. anch-csv : Reader / Writer (anch-csv/anch-csv.todo), puis mapper sur anch::Mapping<T>.
 4. Faite le 2026-11-21 (anch-codec étape 5) : concepts DataFormat / FormatSerializer / FormatDeserializer, formats
    anch::json::JsonFormat et anch::csv::CsvFormat, codec générique FormatCodec<F> dans anch-codec.
-5. ScalarMapping pour les énumérations et types simples (anch-json, anch-csv, anch-oas).
+5. Faite le 2026-12-06 (anch-xml étape 1). ScalarMapping pour les énumérations et types simples (anch-json, anch-csv,
+   anch-oas) : valeurs énumérées (values, tableau d'anch::ScalarValue<T> : lisibles par les générateurs de schémas)
+   ou fonctions toString / fromString ; anch::scalarToString / scalarFromString (std::invalid_argument) ; anch-json
+   (ScalarMapper<T>, chaîne JSON ; une spécialisation de PrimitiveMapper pour une énumération reste possible),
+   anch-csv (champs), anch-val (IsScalar) ; anch-oas génère les ScalarMapping dans l'en-tête des modèles. Options de
+   champ (question 4) : concept anch::FieldOption (type marqué FieldOption), accepté par
+   anch::val::FieldConstraint et ignoré par anch-val, anch-json et anch-csv.
 
 Questions (toutes tranchées)
 ----------------------------

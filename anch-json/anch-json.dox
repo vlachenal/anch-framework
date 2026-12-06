@@ -31,7 +31,8 @@ target_link_libraries(my-app PRIVATE anch::json)
  * (\ref anch::json::MappingOptions ) control unknown fields, \c null values and limits (depth, payload size).\n
  * With \c ANCH_UUID and \c ANCH_DATE options, \c anch::UUID , \c anch::date::DateTime and
  * \c anch::date::Date , \c anch::date::Time and \c anch::date::OffsetTime are mapped as strings (RFC 3339 for dates and
- * times: \c full-time , with its offset, for \c OffsetTime ).
+ * times: \c full-time , with its offset, for \c OffsetTime ). Value types mapped by \c anch::ScalarMapping
+ * (enumerations, identifiers, ...) are JSON strings: their text is shared by every format.
  *
  * \section json_example_sec Examples
  *

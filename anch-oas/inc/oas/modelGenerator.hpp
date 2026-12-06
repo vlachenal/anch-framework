@@ -93,7 +93,7 @@ namespace anch::oas {
     /*! Header content: models declaration */
     std::string header;
 
-    /*! Source content: anch-json mappers */
+    /*! Source content: includes the header (models, descriptions and enumerations texts are in the header) */
     std::string source;
 
     /*! Server header content: service interface (when \c server option is set)
@@ -164,7 +164,8 @@ namespace anch::oas {
    *    \c number → \c float / \c double , \c boolean → \c bool ;
    *  - objects with properties and \c allOf compositions → structures, inline objects get a name built from their
    *    path (\<Model\>\<Property\>) ;
-   *  - string enumerations → <tt>enum class</tt> (unknown values are rejected on deserialization) ;
+   *  - string enumerations → <tt>enum class</tt> and their texts ( \c anch::ScalarMapping : unknown values are rejected
+   *    on deserialization) ;
    *  - \c array → \c std::vector , objects with \c additionalProperties schema only → <tt>std::map<std::string,T></tt> ;
    *  - optional and \c nullable properties → \c std::optional , arrays and maps are empty when absent ;
    *  - required properties are registered with \c anch::val::required (absent or not nullable \c null value is

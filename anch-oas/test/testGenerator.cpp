@@ -174,8 +174,8 @@ testEnumValues() {
   contains(models.header, "NULL_, ");
   contains(models.header, "A_B_C, ");
   contains(models.header, "_2X ");
-  contains(models.source, "{\"a\\\"b\\\\c\", ::model::E::A_B_C}");
-  anch::ut::assertThat(models.source.find("{\"in-stock\", ::model::E::IN_STOCK_2}") == std::string::npos, "Duplicated value should be ignored");
+  contains(models.header, "anch::ScalarValue<::model::E>{::model::E::A_B_C, \"a\\\"b\\\\c\"}");
+  anch::ut::assertThat(models.header.find("{::model::E::IN_STOCK_2, \"in-stock\"}") == std::string::npos, "Duplicated value should be ignored");
 }
 
 void
@@ -384,7 +384,7 @@ testTrigraphs() {
   anch::ut::assertThat(models.source.find("??") == std::string::npos, "Trigraph in source:\n{}", models.source);
   contains(models.header, "Line ending with ? ?/");
   contains(models.header, R"(anch::val::pattern("^a?\?/$"))");
-  contains(models.source, R"(text = "x?\?=y";)");
+  contains(models.header, R"(::model::AE::X_Y, "x?\?=y"})");
 }
 
 /*!

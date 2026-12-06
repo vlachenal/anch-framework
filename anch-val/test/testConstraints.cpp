@@ -20,6 +20,7 @@
 #include "val/constraints.hpp"
 #include "val/validation.hpp"
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <chrono>
@@ -392,6 +393,27 @@ namespace {
     Money balance;
   };
 
+  enum class Level {
+    LOW,
+    HIGH
+  };
+
+  // Value type mapped by formats (anch::ScalarMapping)
+  struct Grade {
+    int value;
+  };
+
+  struct Profile {
+    std::string name;
+    Level level;
+    Grade grade;
+  };
+
+  // Option of a format
+  struct FormatOption {
+    using FieldOption = void;
+  };
+
 }
 
 template<>
@@ -405,6 +427,38 @@ struct anch::Mapping<Wallet> {
 									       "Balance can not be negative"));
   }
 };
+
+template<>
+struct anch::ScalarMapping<Level> {
+  static constexpr std::array values{anch::ScalarValue<Level>{Level::LOW, "low"},
+				     anch::ScalarValue<Level>{Level::HIGH, "high"}};
+};
+
+template<>
+struct anch::ScalarMapping<Grade> {
+  static std::string toString(const Grade& grade) {
+    return std::to_string(grade.value);
+  }
+  static Grade fromString(std::string_view text) {
+    return Grade{std::stoi(std::string(text))};
+  }
+};
+
+template<>
+struct anch::Mapping<Profile> {
+  static void
+  registerObject(anch::ObjectMapper<Profile> auto& mapper) {
+    mapper
+      .registerField("name", &Profile::name, FormatOption(), anch::val::minLength(1))
+      .registerField("level", &Profile::level, FormatOption())
+      .registerField("grade", &Profile::grade,
+		     anch::val::custom<Grade>([](const Grade& grade) { return grade.value > 0; }, "Grade has to be positive"));
+  }
+};
+
+static_assert(anch::val::Validatable<Grade> && anch::val::Validatable<Profile>, "Mapped scalars are scalars");
+static_assert(anch::val::FieldConstraint<FormatOption, std::string> && !anch::val::hasValueConstraints<FormatOption>()
+	      && !anch::val::FieldConstraint<int, std::string>);
 
 static_assert(anch::val::Validatable<Pet> && anch::val::Validatable<std::vector<std::optional<Tag>>>
 	      && anch::val::Validatable<std::map<std::string, Pet*>>);
@@ -447,6 +501,15 @@ testValidate() {
 }
 
 void
+testScalarMapping() {
+  const std::vector<Violation> violations = anch::val::validate(Profile{"", Level::HIGH, Grade{0}});
+  anch::ut::assertThat(violations.size() == 2 && violations[0].path.pointer() == "/name" && violations[1].path.pointer() == "/grade",
+		       "name and grade violations expected, {} found", violations.size());
+  anch::ut::assertTrue(anch::val::isValid(Profile{"a", Level::LOW, Grade{1}}), "Valid profile");
+  anch::ut::assertTrue(anch::scalarToString(Level::HIGH) == "high", "Text of a mapped enumeration");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH validation unit tests")
@@ -463,5 +526,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("digits", testDigits)
     .add("xsd-pattern", testXsdPattern)
     .add("validate", testValidate)
+    .add("scalar-mapping", testScalarMapping)
     ;
 }

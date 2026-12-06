@@ -21,6 +21,8 @@
 
 #include "anch-val-export.hpp"
 
+#include "mapping.hpp"
+
 #include <chrono>
 #include <concepts>
 #include <cstddef>
@@ -273,7 +275,8 @@ namespace anch::val {
    * \since 0.3
    */
   template<typename T>
-  struct IsScalar: std::bool_constant<std::is_arithmetic_v<T> || std::is_enum_v<T> || anch::val::StringLike<T>> {};
+  struct IsScalar: std::bool_constant<std::is_arithmetic_v<T> || std::is_enum_v<T> || anch::val::StringLike<T>
+				      || anch::MappedScalar<T>> {};
 
   /*! \c anch::UUID is a scalar */
   template<>
@@ -1158,8 +1161,9 @@ namespace anch::val {
   concept ValueConstraint = anch::val::detail::IsValueConstraint<std::remove_cvref_t<C>, V>::value;
 
   /*!
-   * Field constraint which can be given to \c ObjectMapper::registerField for field of type \c P : \ref anch::val::Required or
-   * value constraint which can check the value type ( \c std::optional and pointers are unwrapped)
+   * Field constraint which can be given to \c ObjectMapper::registerField for field of type \c P :
+   * \ref anch::val::Required , value constraint which can check the value type ( \c std::optional and pointers are
+   * unwrapped), or field option of a format ( \c anch::FieldOption , not checked)
    *
    * \tparam C the constraint type
    * \tparam P the field type
@@ -1168,7 +1172,8 @@ namespace anch::val {
    */
   template<typename C, typename P>
   concept FieldConstraint = std::same_as<std::remove_cvref_t<C>, anch::val::Required>
-    || anch::val::ValueConstraint<C, anch::val::detail::Unwrap<P>>;
+    || anch::val::ValueConstraint<C, anch::val::detail::Unwrap<P>>
+    || anch::FieldOption<C>;
 
   /*!
    * Check if constraints contain \ref Required
@@ -1185,7 +1190,7 @@ namespace anch::val {
   }
 
   /*!
-   * Check if constraints contain value constraints (other than \ref anch::val::Required )
+   * Check if constraints contain value constraints (other than \ref anch::val::Required and field options)
    *
    * \tparam C the constraints types
    *
@@ -1195,7 +1200,7 @@ namespace anch::val {
    */
   template<typename... C>
   constexpr bool hasValueConstraints() {
-    return (!std::same_as<std::remove_cvref_t<C>, anch::val::Required> || ...);
+    return ((!std::same_as<std::remove_cvref_t<C>, anch::val::Required> && !anch::FieldOption<C>) || ...);
   }
 
   /*!

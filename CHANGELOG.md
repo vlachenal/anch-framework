@@ -12,6 +12,20 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+### Added
+
+- anch-utils: `anch::ScalarMapping<T>`, text form of value types (enumerations, identifiers, ...) shared by every
+  format: enumerated values (`values` of `anch::ScalarValue<T>`) or `toString` / `fromString` functions;
+  `anch::scalarToString`, `anch::scalarFromString`, concepts `anch::MappedScalar` and `anch::EnumeratedScalar`.
+  anch-json writes mapped values as JSON strings, anch-csv as fields, anch-val considers them as scalars.
+- anch-utils: field options of a format (concept `anch::FieldOption`), given to `registerField` with the constraints:
+  formats and anch-val ignore the options they do not know (an XML attribute option does not change JSON).
+
+### Changed
+
+- anch-oas: enumerations are generated with their `anch::ScalarMapping` in the models header, instead of anch-json
+  mappers in the source file (the source only includes the header). Their texts are used by every format.
+
 ## [0.3.0] - 2026-12-06
 
 ### Breaking changes

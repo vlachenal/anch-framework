@@ -63,7 +63,8 @@ target_link_libraries(petstore PRIVATE anch::json anch::uuid)
  * \endcode
  *
  * The models header holds the types and their descriptions ( \c anch::Mapping specializations, shared by formats,
- * with their constraints) ; the source holds the anch-json mappers of enumerations.\n
+ * with their constraints) and the texts of enumerations ( \c anch::ScalarMapping specializations, shared by formats
+ * too) ; the source only includes the header.\n
  * Generated models are used with anch-json:
  * \snippet{trimleft} anch-oas/examples/models.cpp models
  *
@@ -78,7 +79,7 @@ target_link_libraries(petstore PRIVATE anch::json anch::uuid)
  * | \c integer ( \c int32 format) | \c int64_t ( \c int32_t ) |
  * | \c number ( \c float format) | \c double ( \c float ) |
  * | \c boolean | \c bool |
- * | string \c enum | <tt>enum class</tt> (unknown values are refused) |
+ * | string \c enum | <tt>enum class</tt> and its texts ( \c anch::ScalarMapping , unknown values are refused) |
  * | object with \c properties , \c allOf | \c struct |
  * | \c array | \c std::vector |
  * | object with \c additionalProperties schema only | <tt>std::map<std::string,T></tt> |

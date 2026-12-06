@@ -26,6 +26,7 @@
 
 #include "json/mapper.hpp"
 #include "json/primitiveMapper.hpp"
+#include "json/scalarMapper.hpp"
 
 #ifdef ANCH_UUID
 #include "uuid.hpp"
@@ -56,8 +57,11 @@ namespace anch::json {
     if constexpr (isPrimitive<T>()) {
       static anch::json::PrimitiveMapper<T> instance;
       return instance;
+    } else if constexpr (anch::MappedScalar<T>) {
+      static anch::json::ScalarMapper<T> instance;
+      return instance;
     } else if constexpr (std::is_enum<T>::value) {
-      static anch::json::PrimitiveMapper<T> instance; // \todo define EnumMapper
+      static anch::json::PrimitiveMapper<T> instance; // specialized by the user (anch::ScalarMapping is preferred)
       return instance;
     } else {
       static anch::json::ObjectMapper<T> instance;

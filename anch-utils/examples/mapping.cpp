@@ -20,9 +20,11 @@
 // anch-utils documentation examples (anch-utils.dox): objects description
 #include "mapping.hpp"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -58,6 +60,47 @@ struct anch::Mapping<std::pair<std::string, int>> {
   }
 };
 //! [mapping]
+
+//! [scalar]
+enum class Status {
+  AVAILABLE,
+  SOLD
+};
+
+// Text of the values in every format ("available", "sold")
+template<>
+struct anch::ScalarMapping<Status> {
+  static constexpr std::array values{
+    anch::ScalarValue<Status>{Status::AVAILABLE, "available"},
+    anch::ScalarValue<Status>{Status::SOLD, "sold"}
+  };
+};
+
+// Value type with conversion functions
+struct Code {
+  std::string value;
+};
+
+template<>
+struct anch::ScalarMapping<Code> {
+  static std::string toString(const Code& code) {
+    return "C-" + code.value;
+  }
+
+  static Code fromString(std::string_view text) {
+    if(!text.starts_with("C-")) {
+      throw std::invalid_argument("invalid code");
+    }
+    return Code{std::string(text.substr(2))};
+  }
+};
+
+// A field option of a format: other formats ignore it
+struct Attribute {
+  using FieldOption = void;
+};
+static_assert(anch::FieldOption<Attribute>);
+//! [scalar]
 
 //! [mapper]
 // Mapper of a format: here, it lists the fields of a description
@@ -98,6 +141,11 @@ main() {
   FieldsPrinter<Pet> printer;
   anch::describe<Pet>(printer); // id (member), name (member), nickname (getter)
   //! [describe]
+  //! [scalar-use]
+  std::cout << anch::scalarToString(Status::SOLD) << ' ' << anch::scalarToString(Code{"42"}) << std::endl; // sold C-42
+  const bool available = anch::scalarFromString<Status>("available") == Status::AVAILABLE;
+  //! [scalar-use]
+  std::cout << std::boolalpha << available << std::endl;
   FieldsPrinter<std::pair<std::string, int>> pairPrinter;
   anch::describe<std::pair<std::string, int>>(pairPrinter);
   return 0;

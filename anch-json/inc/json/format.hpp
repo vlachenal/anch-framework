@@ -35,10 +35,10 @@ namespace anch::json {
    * \brief Type which the JSON format maps
    *
    * Its value type (the type itself, or the value type of \c std::optional , smart pointers, collections and maps,
-   * as for fields) is a primitive ( \c anch::json::isPrimitive ), an enumeration or a type
-   * described by an \c anch::Mapping<T> specialization ( \c anch::Described ). Types described by an external
-   * schema (Protobuf messages, Thrift structures) are not mapped: lists of codecs (anch-codec) select the codecs of
-   * their format.
+   * as for fields) is a primitive ( \c anch::json::isPrimitive ), a value type mapped by \c anch::ScalarMapping , an
+   * enumeration or a type described by an \c anch::Mapping<T> specialization ( \c anch::Described ). Types
+   * described by an external schema (Protobuf messages, Thrift structures) are not mapped: lists of codecs
+   * (anch-codec) select the codecs of their format.
    *
    * \tparam T the type
    *
@@ -46,6 +46,7 @@ namespace anch::json {
    */
   template<typename T>
   concept Mappable = anch::json::isPrimitive<anch::json::detail::MapperType<T>>()
+    || anch::MappedScalar<anch::json::detail::MapperType<T>>
     || std::is_enum_v<anch::json::detail::MapperType<T>>
     || anch::Described<anch::json::detail::MapperType<T>>;
 

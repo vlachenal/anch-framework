@@ -33,7 +33,14 @@ namespace anch::csv::detail {
   template<anch::csv::Scalar V>
   bool
   parse(std::string_view text, V& value, const anch::csv::Options& options) {
-    if constexpr (std::same_as<V, std::string>) {
+    if constexpr (anch::MappedScalar<V>) {
+      try {
+	value = anch::scalarFromString<V>(text);
+	return true;
+      } catch(const std::invalid_argument&) {
+	return false;
+      }
+    } else if constexpr (std::same_as<V, std::string>) {
       value.assign(text);
       return true;
     } else if constexpr (std::same_as<V, bool>) {
@@ -97,7 +104,9 @@ namespace anch::csv::detail {
   template<anch::csv::Scalar V>
   std::string
   format(const V& value, const anch::csv::Options& options) {
-    if constexpr (std::same_as<V, std::string>) {
+    if constexpr (anch::MappedScalar<V>) {
+      return anch::scalarToString(value);
+    } else if constexpr (std::same_as<V, std::string>) {
       return value;
     } else if constexpr (std::same_as<V, bool>) {
       return value ? options.trueValue : options.falseValue;
@@ -195,13 +204,18 @@ namespace anch::csv {
 	((void)cts, ...);
 	(void)context;
       }
-      if constexpr (anch::val::isNullable<P>()) {
-	if(!value) {
-	  return std::nullopt;
+      try {
+	if constexpr (anch::val::isNullable<P>()) {
+	  if(!value) {
+	    return std::nullopt;
+	  }
+	  return anch::csv::detail::format(*value, options);
+	} else {
+	  return anch::csv::detail::format(value, options);
 	}
-	return anch::csv::detail::format(*value, options);
-      } else {
-	return anch::csv::detail::format(value, options);
+      } catch(const std::invalid_argument& error) { // value of a scalar mapping without text
+	throw anch::csv::CsvError(anch::csv::ErrorCode::CONVERSION, context.name + ": " + error.what(), context.line,
+				  context.column);
       }
     };
   }

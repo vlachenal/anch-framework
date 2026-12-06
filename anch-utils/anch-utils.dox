@@ -28,7 +28,8 @@ target_link_libraries(my-app PRIVATE anch::utils)
  *   borrowed with RAII and validated when they are returned.
  * - \ref anch::Singleton "Singleton" (\c singleton.hpp ): Meyers' singleton base class.
  * - \ref anch::Mapping "Mapping" (\c mapping.hpp ): description of objects shared by formats (concepts
- *   \ref anch::ObjectMapper "ObjectMapper" and \ref anch::Described "Described", see below).
+ *   \ref anch::ObjectMapper "ObjectMapper" and \ref anch::Described "Described", see below), text form of value
+ *   types ( \ref anch::ScalarMapping "ScalarMapping" ) and field options of formats.
  * - \c Flux , \c Fluent , \c collectors.hpp : streaming and fluent collection processing.
  * - \c endianness.hpp , \c stringUtils.hpp , \c lessPtrCompare.hpp , \c optional.hpp : small helpers.
  *
@@ -45,6 +46,14 @@ target_link_libraries(my-app PRIVATE anch::utils)
  * \snippet{trimleft} anch-utils/examples/mapping.cpp mapper
  *
  * \snippet{trimleft} anch-utils/examples/mapping.cpp describe
+ *
+ * Value types (enumerations, identifiers, ...) get a text form for every format with
+ * \ref anch::ScalarMapping "ScalarMapping": enumerated values, which formats and schemas generators can list, or
+ * conversion functions. A field option ( \ref anch::FieldOption "FieldOption" ) changes how one format maps a field
+ * (XML attribute, ...); the other formats ignore it.
+ * \snippet{trimleft} anch-utils/examples/mapping.cpp scalar
+ *
+ * \snippet{trimleft} anch-utils/examples/mapping.cpp scalar-use
  *
  * \section utils_example_sec Example
  *
