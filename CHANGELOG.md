@@ -12,6 +12,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Breaking changes
 
 - anch-crypto is always built (option `ANCH_BUILD_CRYPTO` removed): anch-network depends on it (TLS API). The framework
@@ -474,5 +476,6 @@ Most fixes are described in the `ANALYSE.md` files of each library. Main ones:
 
 First version, never tagged: libraries written since 2012 (C++11 standard at first), built library by library.
 
-[Unreleased]: https://github.com/vlachenal/anch-framework/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/vlachenal/anch-framework/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/vlachenal/anch-framework/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vlachenal/anch-framework/releases/tag/v0.2.0
