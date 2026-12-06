@@ -34,6 +34,9 @@
 #endif
 #ifdef ANCH_TEST_CACHE
 #include "cache/localCache.hpp"
+#include "cache/memoryStore.hpp"
+#include "cache/remoteCache.hpp"
+#include "codec/text.hpp"
 #endif
 #ifdef ANCH_TEST_MSG
 #include "msg/connection.hpp"
@@ -147,6 +150,10 @@ main() {
     anch::cache::LocalCache<int, std::string> cache;
     const std::string value = cache.getOrLoad(1, []() { return std::string("cached"); });
     check(value == "cached" && cache.get(1) == "cached", "anch-cache: '" + value + "'");
+    anch::cache::RemoteCache<int, std::string, anch::codec::Text> remote(std::make_shared<anch::cache::MemoryStore>(),
+									 "install");
+    remote.put(1, "remote");
+    check(remote.get(1) == "remote", "anch-cache remote: '" + remote.get(1).value_or("<none>") + "'");
   }
 #endif
   std::cout << failures << " failure(s)" << std::endl;

@@ -54,10 +54,12 @@ jobs:
       ANCH_TEST_KAFKA_URL: kafka://kafka:9092
       ANCH_TEST_VALKEY_URL: redis://localhost:6379
       ANCH_TEST_VALKEY_TLS_URL: rediss://localhost:6390
+      ANCH_TEST_MEMCACHED_SERVERS: localhost:11211,localhost:11212
+      ANCH_TEST_MEMCACHED_AUTH_SERVER: localhost:11213
       ANCH_TEST_REDIS_URL: redis://redis:6379
     steps:
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache clang llvm compiler-rt openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache clang llvm compiler-rt openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey memcached
 
       - uses: actions/checkout@v7
 
@@ -74,7 +76,7 @@ jobs:
           key: ccache-v2-coverage-${{ github.sha }}
           restore-keys: ccache-v2-coverage-
 
-      - name: Start MariaDB, PostgreSQL, RabbitMQ and Valkey
+      - name: Start MariaDB, PostgreSQL, RabbitMQ, Valkey and memcached
         run: sh .github/scripts/start-databases.sh .
 
       - name: Build

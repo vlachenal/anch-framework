@@ -1,0 +1,23 @@
+/*!
+ * \namespace anch::cache
+ *
+ * \brief AnCH cache library namespace.
+ *
+ * It contains the cache API (\ref anch::cache::Cache "Cache"), the local cache (\ref anch::cache::LocalCache
+ * "LocalCache"), distributed caches (\ref anch::cache::RemoteCache "RemoteCache") and their stores
+ * (\ref anch::cache::Store "Store", \ref anch::cache::StoreFactory "StoreFactory", \ref anch::cache::MemoryStore
+ * "MemoryStore"). See \ref page_cache "AnCH cache library documentation".
+ */
+/*!
+ * \namespace anch::cache::detail
+ *
+ * \brief Implementation details of distributed caches.
+ */
+/*!
+ * \namespace anch::cache::memcached
+ *
+ * \brief memcached driver (library anch-cache-memcached, anch-network).
+ *
+ * Usually loaded by \ref anch::cache::StoreFactory "StoreFactory" (driver \c memcached ) ;
+ * \ref anch::cache::memcached::connect "connect" creates a store when the library is linked.
+ */

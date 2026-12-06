@@ -69,11 +69,13 @@ jobs:
       ANCH_TEST_KAFKA_URL: kafka://kafka:9092
       ANCH_TEST_VALKEY_URL: redis://localhost:6379
       ANCH_TEST_VALKEY_TLS_URL: rediss://localhost:6390
+      ANCH_TEST_MEMCACHED_SERVERS: localhost:11211,localhost:11212
+      ANCH_TEST_MEMCACHED_AUTH_SERVER: localhost:11213
       ANCH_TEST_REDIS_URL: redis://redis:6379
     steps:
       - name: Install dependencies
         # thrift, boost (Thrift C++ headers), protobuf and grpc: anch-rest RPC libraries
-        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey ${{ matrix.packages }}
+        run: pacman -Syu --noconfirm --needed git cmake ninja pkgconf ccache openssl sqlite mariadb postgresql curl thrift boost protobuf grpc librabbitmq-c librdkafka hiredis rabbitmq valkey memcached ${{ matrix.packages }}
 
       - uses: actions/checkout@v7
 
@@ -92,7 +94,7 @@ jobs:
           key: ccache-v2-${{ matrix.preset }}-${{ github.sha }}
           restore-keys: ccache-v2-${{ matrix.preset }}-
 
-      - name: Start MariaDB, PostgreSQL, RabbitMQ and Valkey
+      - name: Start MariaDB, PostgreSQL, RabbitMQ, Valkey and memcached
         run: sh .github/scripts/start-databases.sh .
 
       - name: Configure
