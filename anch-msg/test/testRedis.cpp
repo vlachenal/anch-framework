@@ -51,8 +51,9 @@ using anch::codec::Text;
 using namespace std::chrono_literals;
 
 // Integration tests of the Redis streams driver with a running server: ANCH_TEST_REDIS_URL (redis://localhost:6379
-// by default), ANCH_TEST_REDIS_COMMANDS (auto or compatible) and ANCH_TEST_REDIS_NACK (1 when the server has XNACK
-// and commands are detected). Each test process uses its own streams (random key prefix).
+// by default ; rediss:// for TLS, with the certificates of cmake/tls-certificates.sh in ANCH_TEST_REDIS_TLS_DIR,
+// /etc/valkey/tls by default), ANCH_TEST_REDIS_COMMANDS (auto or compatible) and ANCH_TEST_REDIS_NACK (1 when the
+// server has XNACK and commands are detected). Each test process uses its own streams (random key prefix).
 
 namespace {
 
@@ -83,6 +84,18 @@ namespace {
   const std::string DEAD_LETTER = "dead-letter";
 
   /*!
+   * TLS test file (created by cmake/tls-certificates.sh)
+   *
+   * \param file the file name
+   *
+   * \return the file path
+   */
+  std::string
+  tlsFile(std::string_view file) {
+    return env("ANCH_TEST_REDIS_TLS_DIR", "/etc/valkey/tls") + '/' + std::string(file);
+  }
+
+  /*!
    * Connection configuration
    *
    * \param parameters parameters added to the default ones
@@ -98,6 +111,9 @@ namespace {
 	{"dead-letter-stream", DEAD_LETTER},
 	{"claim-idle", "500"}
       }};
+    if(config.parameters.at("url").starts_with("rediss://")) {
+      config.parameters.emplace("tls-ca", tlsFile("ca.pem"));
+    }
     for(const auto& [key, value] : parameters) {
       config.parameters.insert_or_assign(key, value);
     }
@@ -236,7 +252,8 @@ testConnect() {
   anch::ut::assertThat(!caps.has(Capability::PRIORITY) && !caps.has(Capability::DELAY),
 		       "Redis driver has neither priority nor delay");
   expectError([]() { connect({{"url", "redis://localhost:1"}}); }, "Connection to a closed port");
-  expectError([]() { connect({{"url", "rediss://localhost:6379"}}); }, "TLS URL");
+  expectError([]() { connect({{"url", "redis://localhost:6379"}, {"tls-verify", "false"}}); },
+	      "TLS parameter with a redis URL");
   expectError([]() { connect({{"url", "redis://localhost:6379/x"}}); }, "Invalid database");
   expectError([]() { connect({{"commands", "unknown"}}); }, "Unknown commands mode");
   expectError([]() { connect({{"url", "redis://unknown:wrong@localhost:6379"}}); }, "Wrong credentials");
@@ -504,6 +521,71 @@ testListener() {
   anch::ut::assertThat(failures == 3, "Failing message should be delivered 3 times ; found {}", failures.load());
 }
 
+// TLS (server URL in ANCH_TEST_REDIS_URL: rediss://) +
+namespace {
+
+  /*!
+   * Send and receive a message through a connection
+   *
+   * \param connection the connection
+   * \param queue the queue name
+   */
+  void
+  roundTrip(const std::shared_ptr<Connection>& connection, std::string_view queue) {
+    std::unique_ptr<Session> session = connection->session();
+    session->send<Text>(Queue{std::string(queue)}, std::string("secret"));
+    std::unique_ptr<Receiver> receiver = session->receiver(Queue{std::string(queue)});
+    const std::string body = text(expect(*receiver).message());
+    anch::ut::assertThat(body == "secret", "Unexpected message {}", body);
+  }
+
+}
+
+void
+testTlsAuthority() {
+  roundTrip(connect(), "tls");
+  expectError([]() { connect({{"tls-ca", tlsFile("other-ca.pem")}}); }, "Server certificate of another authority");
+  // Without verification: tls-ca removed
+  ConnectionConfiguration config = configuration({{"tls-verify", "false"}});
+  config.parameters.erase("tls-ca");
+  roundTrip(ConnectionFactory::connect(config), "tls-unverified");
+}
+
+void
+testTlsHostname() {
+  std::string url = env("ANCH_TEST_REDIS_URL", "rediss://localhost:6390");
+  const std::size_t host = url.find("localhost");
+  anch::ut::assertThat(host != std::string::npos, "TLS test URL host has to be localhost: {}", url);
+  url.replace(host, 9, "127.0.0.1");
+  expectError([&url]() { connect({{"url", url}}); }, "Address which is not in the server certificate");
+}
+
+void
+testTlsClientCertificate() {
+  roundTrip(connect({{"tls-cert", tlsFile("client.pem")}, {"tls-key", tlsFile("client.key")}}), "tls-client");
+  roundTrip(connect({
+	{"tls-cert", tlsFile("client.pem")},
+	{"tls-key", tlsFile("client-protected.key")},
+	{"tls-key-password", "anch"}
+      }), "tls-client");
+  expectError([]() {
+    connect({
+	{"tls-cert", tlsFile("client.pem")},
+	{"tls-key", tlsFile("client-protected.key")},
+	{"tls-key-password", "wrong"}
+      });
+  }, "Wrong key password");
+}
+
+void
+testTlsConfiguration() {
+  expectError([]() { connect({{"tls-ca", tlsFile("missing.pem")}}); }, "Missing authority file");
+  expectError([]() { connect({{"tls-cert", tlsFile("client.pem")}}); }, "Certificate without key");
+  expectError([]() { connect({{"tls-key-password", "anch"}}); }, "Key password without key");
+  expectError([]() { connect({{"tls-verify", "maybe"}}); }, "Invalid tls-verify");
+}
+// TLS -
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -519,5 +601,9 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("msg-redis-transaction", testTransaction)
     .add("msg-redis-expiration", testExpiration)
     .add("msg-redis-listener", testListener)
+    .add("msg-redis-tls-authority", testTlsAuthority)
+    .add("msg-redis-tls-hostname", testTlsHostname)
+    .add("msg-redis-tls-client-certificate", testTlsClientCertificate)
+    .add("msg-redis-tls-configuration", testTlsConfiguration)
     ;
 }

@@ -151,8 +151,9 @@ kafka.linger.ms=5
  * \section msg_redis_sec Redis streams
  *
  * The Redis streams driver (target \c anch::msg-redis , library \c libanch-msg-redis.so , option \c ANCH_MSG_REDIS )
- * uses hiredis and works with Redis (6.2 at least) and Valkey ; it is skipped with a CMake status message when hiredis
- * is not found. Its parameters are described in \ref anch::msg::redis::connect "connect":
+ * uses anch-network connections and hiredis (commands and replies) and works with Redis (6.2 at least) and Valkey ; it
+ * is skipped with a CMake status message when hiredis is not found. Its parameters are described in
+ * \ref anch::msg::redis::connect "connect":
  * \code{.ini}
 [anch::msg.jobs]
 driver=Redis
@@ -173,7 +174,9 @@ claim-idle=60000
  * - messages rejected without new delivery are copied to the dead letter stream ; expired messages are discarded by
  *   receivers ;
  * - capabilities (\ref anch::msg::redis::capabilities "capabilities"): everything but priority and delay ;
- * - TLS (\c rediss ) is not supported yet.
+ * - TLS: \c rediss:// URLs, with anch-network \ref anch::network::TlsSocket "TlsSocket" (TLS provider of
+ *   anch-crypto ; hiredis only formats commands and parses replies) ; parameters \c tls-ca , \c tls-cert , \c tls-key ,
+ *   \c tls-key-password and \c tls-verify , as the STOMP and RabbitMQ drivers.
  *
  * \section msg_events_sec anch-events adapter
  *

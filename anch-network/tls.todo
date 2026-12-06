@@ -228,3 +228,17 @@ anch-network, setTlsProvider sans dlopen pour l'instant, anch-crypto obligatoire
   ajoutée à /etc/rabbitmq/rabbitmq.conf) ;
 - tests (RabbitMQ, labels stomp et rabbitmq) : msg-stomp-rabbitmq-tls-authority, -hostname, -client-certificate,
   -configuration, comme ceux du pilote RabbitMQ.
+
+Étape 3 : pilote Redis (2026-12-06)
+-----------------------------------
+- Link : Socket ou TlsSocket d'anch-network, commandes formées par redisFormatCommandArgv, réponses analysées par
+  redisReader (plus de redisContext ni de dépendance à hiredis_ssl) ; une seule fonction pipeline (send = pipeline
+  d'une commande) ; après une erreur de connexion ou un délai écoulé au milieu d'une réponse, le Link est marqué
+  cassé (exceptions fatales ensuite) ;
+- plus de délai de connexion (anch-network n'en a pas, connexion bloquante) ; délais d'envoi et de réception de
+  30 s, lecture bloquante de XREADGROUP BLOCK comme avant (délai de réception allongé) ;
+- rediss:// (port 6379 par défaut, comme redis://) ; paramètres tls-* comme les pilotes STOMP et RabbitMQ ;
+- tests : exécution valkey-tls (ANCH_TEST_VALKEY_TLS_URL, certificats dans ANCH_TEST_VALKEY_TLS_DIR) avec tous les
+  tests du pilote et 4 tests TLS (autorité, nom d'hôte, certificat client, configuration) ; Valkey en CI : port TLS
+  6390 sur l'instance démarrée par start-databases.sh, certificats dans /etc/valkey/tls ; Redis 8 en TLS non testé
+  (conteneur de service sans arguments).

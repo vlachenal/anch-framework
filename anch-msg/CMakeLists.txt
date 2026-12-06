@@ -72,7 +72,8 @@ endif()
 set(ANCH_MSG_KAFKA_ENABLED ${ANCH_MSG_KAFKA_ENABLED} PARENT_SCOPE)
 # Kafka driver -
 
-# Redis streams driver (hiredis), loaded by ConnectionFactory (libanch-msg-redis.so) or linked +
+# Redis streams driver (anch-network: TCP and TLS ; hiredis: commands and replies), loaded by ConnectionFactory
+# (libanch-msg-redis.so) or linked +
 set(ANCH_MSG_REDIS_ENABLED OFF)
 if(ANCH_MSG_REDIS)
   find_package(PkgConfig QUIET)
@@ -85,7 +86,7 @@ if(ANCH_MSG_REDIS)
       INCLUDE_DIRS redis/inc
       SOURCES redis/src/msg/redis.cpp
       PUBLIC_DEPS anch::msg
-      PRIVATE_DEPS anch::log PkgConfig::Hiredis)
+      PRIVATE_DEPS anch::log anch::network PkgConfig::Hiredis)
   else()
     message(STATUS "hiredis not found: anch-msg-redis is not built")
   endif()

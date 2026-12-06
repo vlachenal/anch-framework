@@ -62,8 +62,13 @@ as_rabbitmq /usr/lib/rabbitmq/bin/rabbitmqctl --timeout 120 await_startup
 # RabbitMQ -
 
 # Valkey +
-# anch-msg Redis streams driver tests (ANCH_TEST_VALKEY_URL), without persistence
-valkey-server --daemonize yes --port 6379 --bind 127.0.0.1 --save "" --appendonly no --logfile /tmp/valkey.log
+# anch-msg Redis streams driver tests (ANCH_TEST_VALKEY_URL), without persistence ; TLS port 6390
+# (ANCH_TEST_VALKEY_TLS_URL), certificates of cmake/tls-certificates.sh in /etc/valkey/tls, client certificates
+# checked when there is one
+sh "${root}/cmake/tls-certificates.sh" /etc/valkey/tls
+valkey-server --daemonize yes --port 6379 --bind 127.0.0.1 --save "" --appendonly no --logfile /tmp/valkey.log \
+  --tls-port 6390 --tls-cert-file /etc/valkey/tls/server.pem --tls-key-file /etc/valkey/tls/server.key \
+  --tls-ca-cert-file /etc/valkey/tls/ca.pem --tls-auth-clients optional
 for _ in $(seq 30); do
   valkey-cli -p 6379 ping > /dev/null 2>&1 && break
   sleep 1

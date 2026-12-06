@@ -30,11 +30,18 @@
 namespace anch::msg::redis {
 
   /*!
-   * Connect to a Redis or Valkey server: streams and consumer groups (hiredis)
+   * Connect to a Redis or Valkey server: streams and consumer groups (anch-network connections, commands and replies
+   * of hiredis)
    *
    * Parameters of the configuration:
-   * - \c url : \c redis://[user:password\@]host:6379[/database] (\c redis://localhost:6379/0 by default) ; TLS
-   *   (\c rediss ) is not supported yet ;
+   * - \c url : \c redis://[user:password\@]host:6379[/database] (\c redis://localhost:6379/0 by default) ;
+   *   \c rediss:// for TLS (anch-network \ref anch::network::TlsSocket "TlsSocket", TLS provider of anch-crypto): the
+   *   server certificate and host name are verified ;
+   * - \c tls-ca : trusted authorities (PEM file or directory) of TLS URLs, those of the system by default ;
+   * - \c tls-cert and \c tls-key : client certificate and its private key (PEM), for mutual authentication ;
+   * - \c tls-key-password : password of an encrypted \c tls-key ;
+   * - \c tls-verify : \c true (default) ; \c false accepts any server certificate (tests only: a warning is
+   *   logged) ;
    * - \c key-prefix : prefix of the streams keys, none by default ;
    * - \c dead-letter-stream : stream of rejected messages, \c anch.msg.dead-letter by default ;
    * - \c claim-idle : delay in milliseconds after which a message which is not acknowledged by its consumer (stopped
@@ -58,7 +65,7 @@ namespace anch::msg::redis {
    * the messages of a closed receiver are delivered again after \c claim-idle . Messages rejected without new delivery
    * are copied to the dead letter stream. Expired messages are discarded by receivers.
    *
-   * Each session has its own Redis connection (hiredis connections are not thread safe), shared by its receivers.
+   * Each session has its own Redis connection (sessions are confined to a thread), shared by its receivers.
    * Transacted sessions send their messages and acknowledgements in \c MULTI / \c EXEC when they are committed.
    *
    * \param configuration the connection configuration
