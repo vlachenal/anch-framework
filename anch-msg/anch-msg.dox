@@ -5,8 +5,8 @@
  * \section msg_intro_sec Introduction
  *
  * AnCH messaging library sends and receives messages through named destinations, with the same API whatever the
- * provider: in the process (memory provider), or through a broker (RabbitMQ, or STOMP brokers). Its model is inspired by
- * JMS 2.0. Message bodies are written and read with anch-codec codecs (see \ref page_codec ).
+ * provider: in the process (memory provider), or through a broker (RabbitMQ, STOMP brokers or Apache Kafka). Its model
+ * is inspired by JMS 2.0. Message bodies are written and read with anch-codec codecs (see \ref page_codec ).
  *
  * anch-msg is built with \c ANCH_BUILD_MSG (\c ON by default), with anch-codec:
  * \code{.cmake}
@@ -114,6 +114,36 @@ broker=activemq
  *   \c DELAY ; ActiveMQ: neither \c SHARED_SUBSCRIPTIONS , \c PRIORITY nor \c DELAY ; generic: queues, topics,
  *   acknowledgements, delivery count, dead letter queue, properties and transactions ;
  * - TLS is not supported yet.
+ *
+ * \section msg_kafka_sec Kafka
+ *
+ * The Kafka driver (target \c anch::msg-kafka , library \c libanch-msg-kafka.so , option \c ANCH_MSG_KAFKA ) uses
+ * librdkafka ; it is skipped with a CMake status message when librdkafka is not found. Its parameters are described
+ * in \ref anch::msg::kafka::connect "connect":
+ * \code{.ini}
+[anch::msg.events]
+driver=Kafka
+url=kafka://localhost:9092
+queues=share
+kafka.linger.ms=5
+\endcode
+ * - queues and topics are Kafka topics of the same name, created at their first use (parameter \c create-topics ) ;
+ *   the group key of messages is their Kafka key: messages with the same key keep their order ;
+ * - queues are read by consumer groups (default: each partition is read by one receiver, at most as many active
+ *   receivers as partitions) or by share groups (\c queues=share , Kafka 4.2, preview in librdkafka: messages
+ *   acknowledged one by one by several receivers of a partition, delivery count of the broker) ;
+ * - durable subscriptions are consumer groups, read from the end of the topic when they are created ; they have to be
+ *   shared: Kafka cannot ensure that a subscription has a single receiver ;
+ * - with consumer groups, the position of a partition is committed when its previous messages are acknowledged: a
+ *   message rejected with new delivery is read again with the following messages of its partition, and delivery
+ *   counts are those of the receiver ; with share groups, previous messages have to be acknowledged before reading new
+ *   ones ;
+ * - messages rejected without new delivery are copied to the dead letter topic (\c dead-letter-topic , headers
+ *   \c x-anch-dead-letter-* ) ; expired messages are discarded by receivers ;
+ * - each sending waits for the broker acknowledgement (idempotent producer) ; TLS and SASL are handled by librdkafka
+ *   (\c kafka+ssl URLs, \c kafka.\<property\> parameters) ;
+ * - capabilities (\ref anch::msg::kafka::capabilities "capabilities"): no priority, delay nor transaction ; delivery
+ *   count with share groups only.
  *
  * \section msg_events_sec anch-events adapter
  *

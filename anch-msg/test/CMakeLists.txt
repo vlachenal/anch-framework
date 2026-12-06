@@ -91,3 +91,33 @@ if(ANCH_MSG_STOMP)
   endforeach()
 endif()
 # STOMP driver -
+
+# Kafka driver: tests registered when ANCH_TEST_KAFKA_URL (CMake or environment variable) is set at configuration
+# time, once by queues mode (consumer groups, and share groups when librdkafka has them) +
+if(ANCH_MSG_KAFKA_ENABLED)
+  if(NOT ANCH_TEST_KAFKA_URL AND DEFINED ENV{ANCH_TEST_KAFKA_URL})
+    set(ANCH_TEST_KAFKA_URL "$ENV{ANCH_TEST_KAFKA_URL}")
+  endif()
+  # The driver is loaded with dlopen by the connections factory
+  anch_add_executable(anch-msg-kafka-test SOURCES testKafka.cpp LIBS anch::msg anch::ut)
+  add_dependencies(anch-msg-kafka-test anch-msg-kafka)
+  if(ANCH_TEST_KAFKA_URL AND CMAKE_CXX_FLAGS MATCHES "-fsanitize=thread")
+    # librdkafka creates its threads with thrd_create, which ThreadSanitizer does not intercept (crash)
+    message(STATUS "ThreadSanitizer: anch-msg Kafka driver tests are not registered (librdkafka threads)")
+  elseif(ANCH_TEST_KAFKA_URL)
+    set(kafka_modes consumer-group)
+    if(ANCH_MSG_KAFKA_SHARE_ENABLED)
+      list(APPEND kafka_modes share)
+    endif()
+    set(kafka_tests connect queue competing topic shared acknowledge requeue-order expiration listener)
+    foreach(mode IN LISTS kafka_modes)
+      foreach(test IN LISTS kafka_tests)
+	add_test(NAME msg-kafka-${mode}-${test} COMMAND anch-msg-kafka-test -t msg-kafka-${test})
+	set_tests_properties(msg-kafka-${mode}-${test} PROPERTIES
+	  LABELS "msg;kafka"
+	  ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-msg-kafka>;ANCH_TEST_KAFKA_URL=${ANCH_TEST_KAFKA_URL};ANCH_TEST_KAFKA_QUEUES=${mode}")
+      endforeach()
+    endforeach()
+  endif()
+endif()
+# Kafka driver -

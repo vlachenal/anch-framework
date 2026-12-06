@@ -34,3 +34,12 @@
  * Usually loaded by \ref anch::msg::ConnectionFactory "ConnectionFactory" (driver \c STOMP ) ;
  * \ref anch::msg::stomp::connect "connect" creates a connection when the library is linked.
  */
+
+/*!
+ * \namespace anch::msg::kafka
+ *
+ * \brief Apache Kafka provider (library anch-msg-kafka, librdkafka): consumer groups and share groups.
+ *
+ * Usually loaded by \ref anch::msg::ConnectionFactory "ConnectionFactory" (driver \c Kafka ) ;
+ * \ref anch::msg::kafka::connect "connect" creates a connection when the library is linked.
+ */

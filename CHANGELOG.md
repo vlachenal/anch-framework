@@ -153,6 +153,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   Artemis), acknowledgements, dead letter queue, delivery count, priorities (RabbitMQ, Artemis), expiration,
   properties, transactions, sendings confirmed by receipts. STOMP frames are encoded and parsed by
   `anch::msg::stomp::Frame` and `FrameParser` (`msg/stompFrame.hpp`, fuzz target `stomp-frame`).
+- anch-msg-kafka (target `anch::msg-kafka`, option `ANCH_MSG_KAFKA`, skipped when librdkafka is not found): Apache
+  Kafka driver (`driver=Kafka`): queues read by consumer groups or share groups (`queues=share`, Kafka 4.2, when
+  librdkafka has the share consumer), topics, shared durable and temporary subscriptions, acknowledgements (positions
+  committed by partition, message by message with share groups), new delivery, dead letter topic, expiration
+  (discarded by receivers), delivery count (share groups), properties, group key as Kafka key, topics created at
+  their first use, sendings confirmed by the brokers, TLS and SASL by librdkafka (`kafka.<property>` parameters).
 - anch-crypto: cryptography API implemented by backends (backend as template parameter, algorithms as types):
   `Digest` (MD5, SHA-1, SHA-2, SHA-3), `Mac` (`Hmac`, constant time `verify`), `Aead` (AES-128-GCM, AES-256-GCM,
   ChaCha20-Poly1305: `seal` generates the nonce, `open` returns `std::expected` and refuses modified messages), `Kdf`

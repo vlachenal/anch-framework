@@ -36,6 +36,12 @@ if(@ANCH_BUILD_MSG@ AND @ANCH_MSG_RABBITMQ_ENABLED@)
   pkg_search_module(RabbitMQ REQUIRED IMPORTED_TARGET librabbitmq)
 endif()
 
+# anch-msg-kafka links librdkafka (needed by static libraries)
+if(@ANCH_BUILD_MSG@ AND @ANCH_MSG_KAFKA_ENABLED@)
+  find_dependency(PkgConfig)
+  pkg_search_module(RdKafka REQUIRED IMPORTED_TARGET rdkafka)
+endif()
+
 # anch-codec Protobuf and Thrift plugins and anch-rest gRPC library public headers include these libraries headers
 if(@ANCH_CODEC_PROTOBUF_ENABLED@)
   find_dependency(Protobuf CONFIG)

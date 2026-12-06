@@ -36,6 +36,41 @@ if(ANCH_MSG_STOMP)
 endif()
 # STOMP driver -
 
+# Kafka driver (librdkafka), loaded by ConnectionFactory (libanch-msg-kafka.so) or linked ; share groups (KIP-932)
+# when librdkafka has the share consumer +
+set(ANCH_MSG_KAFKA_ENABLED OFF)
+set(ANCH_MSG_KAFKA_SHARE_ENABLED OFF)
+if(ANCH_MSG_KAFKA)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_search_module(RdKafka QUIET IMPORTED_TARGET rdkafka)
+  endif()
+  if(TARGET PkgConfig::RdKafka)
+    set(ANCH_MSG_KAFKA_ENABLED ON)
+    anch_add_library(anch-msg-kafka
+      INCLUDE_DIRS kafka/inc
+      SOURCES kafka/src/msg/kafka.cpp
+      PUBLIC_DEPS anch::msg
+      PRIVATE_DEPS anch::log PkgConfig::RdKafka)
+    include(CheckSymbolExists)
+    set(CMAKE_REQUIRED_INCLUDES ${RdKafka_INCLUDE_DIRS})
+    set(CMAKE_REQUIRED_LIBRARIES PkgConfig::RdKafka)
+    check_symbol_exists(rd_kafka_share_consumer_new "librdkafka/rdkafka.h" ANCH_MSG_KAFKA_SHARE_FOUND)
+    unset(CMAKE_REQUIRED_INCLUDES)
+    unset(CMAKE_REQUIRED_LIBRARIES)
+    if(ANCH_MSG_KAFKA_SHARE_FOUND)
+      set(ANCH_MSG_KAFKA_SHARE_ENABLED ON)
+      target_compile_definitions(anch-msg-kafka PRIVATE ANCH_MSG_KAFKA_SHARE)
+    else()
+      message(STATUS "librdkafka without share consumer: anch-msg-kafka is built without share groups")
+    endif()
+  else()
+    message(STATUS "librdkafka not found: anch-msg-kafka is not built")
+  endif()
+endif()
+set(ANCH_MSG_KAFKA_ENABLED ${ANCH_MSG_KAFKA_ENABLED} PARENT_SCOPE)
+# Kafka driver -
+
 if(ANCH_BUILD_TESTS)
   add_subdirectory(test)
 endif()
