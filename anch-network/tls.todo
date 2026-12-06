@@ -217,3 +217,14 @@ anch-network, setTlsProvider sans dlopen pour l'instant, anch-crypto obligatoire
   de flux, fermeture sans close_notify, délai de réception, autorité inconnue et verify=false, nom d'hôte et
   adresse IP, authentification mutuelle, contexte serveur exigé, serveur non TLS, version minimale, ALPN, contextes
   partagés entre threads, fournisseur remplacé à l'exécution).
+
+Étape 2 : pilote STOMP (2026-12-06)
+-----------------------------------
+- schémas stomp+ssl:// et stomps:// (port 61614 par défaut) ; paramètres tls-* comme le pilote RabbitMQ (refusés
+  avec stomp://, tls-cert et tls-key ensemble, tls-key-password avec tls-key, avertissement pour tls-verify=false) ;
+  contexte TLS créé une fois par connexion (Settings), erreurs de configuration TLS en MsgException ;
+- Link : Socket ou TlsSocket selon l'URL ; erreurs de connexion et de vérification en MsgException fatale ;
+- écouteur STOMP TLS de RabbitMQ (stomp.listeners.ssl.1 = 61614) ajouté par rabbitmq-tls.sh (CI ; en local, ligne
+  ajoutée à /etc/rabbitmq/rabbitmq.conf) ;
+- tests (RabbitMQ, labels stomp et rabbitmq) : msg-stomp-rabbitmq-tls-authority, -hostname, -client-certificate,
+  -configuration, comme ceux du pilote RabbitMQ.

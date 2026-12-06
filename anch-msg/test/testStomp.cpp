@@ -26,6 +26,7 @@
 #include "ut/unit.hpp"
 
 #include <atomic>
+#include <map>
 #include <chrono>
 #include <cstdlib>
 #include <set>
@@ -227,7 +228,6 @@ testConnect() {
   anch::ut::assertThat(!connection->capabilities().has(Capability::DELAY), "STOMP driver has no delay");
   expectError([]() { ConnectionFactory::connect(configuration("stomp://guest:guest@localhost:1/")); },
 	      "Connection to a closed port");
-  expectError([]() { ConnectionFactory::connect(configuration("stomp+ssl://guest:guest@localhost/")); }, "TLS URL");
   expectError([]() {
     ConnectionConfiguration config = configuration();
     config.parameters.insert_or_assign("broker", "unknown");
@@ -484,6 +484,114 @@ testListener() {
   anch::ut::assertThat(failures == 3, "Failing message should be delivered 3 times ; found {}", failures.load());
 }
 
+// TLS (RabbitMQ TLS listener of the STOMP plugin, port 61614) +
+namespace {
+
+  /*!
+   * TLS test file (created by .github/scripts/rabbitmq-tls.sh)
+   *
+   * \param file the file name
+   *
+   * \return the file path
+   */
+  std::string
+  tlsFile(std::string_view file) {
+    return env("ANCH_TEST_RABBITMQ_TLS_DIR", "/etc/rabbitmq/tls") + '/' + std::string(file);
+  }
+
+  /*!
+   * stomp+ssl connection configuration
+   *
+   * \param parameters the TLS parameters
+   * \param url the URL (environment or default when empty)
+   *
+   * \return the configuration
+   */
+  ConnectionConfiguration
+  tlsConfiguration(std::map<std::string, std::string, std::less<>> parameters, std::string url = std::string()) {
+    ConnectionConfiguration config = configuration(url.empty()
+						   ? env("ANCH_TEST_STOMP_TLS_URL", "stomp+ssl://guest:guest@localhost:61614/")
+						   : url);
+    config.parameters.merge(parameters);
+    return config;
+  }
+
+  /*!
+   * Send and receive a message through a connection
+   *
+   * \param connection the connection
+   * \param queue the queue name
+   */
+  void
+  roundTrip(const std::shared_ptr<Connection>& connection, std::string_view queue) {
+    std::unique_ptr<Session> session = connection->session();
+    session->send<Text>(Queue{name(queue)}, std::string("secret"));
+    std::unique_ptr<Receiver> receiver = session->receiver(Queue{name(queue)});
+    const std::string body = text(expect(*receiver).message());
+    anch::ut::assertThat(body == "secret", "Unexpected message {}", body);
+  }
+
+}
+
+void
+testTlsAuthority() {
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({{"tls-ca", tlsFile("ca.pem")}})), "tls");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({})); },
+	      "Broker certificate signed by an authority which is not in the system store");
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({{"tls-verify", "false"}})), "tls-unverified");
+}
+
+void
+testTlsHostname() {
+  std::string url = env("ANCH_TEST_STOMP_TLS_URL", "stomp+ssl://guest:guest@localhost:61614/");
+  const std::size_t host = url.find("@localhost:");
+  anch::ut::assertThat(host != std::string::npos, "TLS test URL host has to be localhost: {}", url);
+  url.replace(host + 1, 9, "127.0.0.1");
+  expectError([&url]() { ConnectionFactory::connect(tlsConfiguration({{"tls-ca", tlsFile("ca.pem")}}, url)); },
+	      "Address which is not in the broker certificate");
+}
+
+void
+testTlsClientCertificate() {
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({
+	  {"tls-ca", tlsFile("ca.pem")},
+	  {"tls-cert", tlsFile("client.pem")},
+	  {"tls-key", tlsFile("client.key")}
+	})), "tls-client");
+  roundTrip(ConnectionFactory::connect(tlsConfiguration({
+	  {"tls-ca", tlsFile("ca.pem")},
+	  {"tls-cert", tlsFile("client.pem")},
+	  {"tls-key", tlsFile("client-protected.key")},
+	  {"tls-key-password", "anch"}
+	})), "tls-client");
+  expectError([]() {
+    ConnectionFactory::connect(tlsConfiguration({
+	  {"tls-ca", tlsFile("ca.pem")},
+	  {"tls-cert", tlsFile("client.pem")},
+	  {"tls-key", tlsFile("client-protected.key")},
+	  {"tls-key-password", "wrong"}
+	}));
+  }, "Wrong key password");
+}
+
+void
+testTlsConfiguration() {
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-ca", tlsFile("missing.pem")}})); },
+	      "Missing authority file");
+  expectError([]() {
+    ConnectionConfiguration config = configuration();
+    config.parameters.emplace("tls-ca", tlsFile("ca.pem"));
+    ConnectionFactory::connect(config);
+  }, "TLS parameter with a stomp URL");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-cert", tlsFile("client.pem")}})); },
+	      "Certificate without key");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-key-password", "anch"}})); },
+	      "Key password without key");
+  expectError([]() { ConnectionFactory::connect(tlsConfiguration({{"tls-verify", "maybe"}})); },
+	      "Invalid tls-verify");
+}
+// TLS -
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -498,5 +606,9 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("msg-stomp-priority-expiration", testPriorityExpiration)
     .add("msg-stomp-transaction", testTransaction)
     .add("msg-stomp-listener", testListener)
+    .add("msg-stomp-tls-authority", testTlsAuthority)
+    .add("msg-stomp-tls-hostname", testTlsHostname)
+    .add("msg-stomp-tls-client-certificate", testTlsClientCertificate)
+    .add("msg-stomp-tls-configuration", testTlsConfiguration)
     ;
 }

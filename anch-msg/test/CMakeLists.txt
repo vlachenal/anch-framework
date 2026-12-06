@@ -50,7 +50,8 @@ endif()
 # RabbitMQ driver -
 
 # STOMP driver: frames without broker ; integration tests with RabbitMQ (plugin rabbitmq_stomp,
-# ANCH_TEST_STOMP_URL at test time, stomp://guest:guest@localhost:61613/ by default), and with ActiveMQ / Artemis
+# ANCH_TEST_STOMP_URL at test time, stomp://guest:guest@localhost:61613/ by default ; TLS listener on port 61614,
+# ANCH_TEST_STOMP_TLS_URL and ANCH_TEST_RABBITMQ_TLS_DIR), and with ActiveMQ / Artemis
 # when ANCH_TEST_ACTIVEMQ_URL / ANCH_TEST_ARTEMIS_URL (CMake or environment variables) are set at configuration
 # time +
 if(ANCH_MSG_STOMP)
@@ -88,6 +89,13 @@ if(ANCH_MSG_STOMP)
 	LABELS "msg;stomp;${broker}"
 	ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-msg-stomp>;ANCH_TEST_STOMP_BROKER=${broker};ANCH_TEST_STOMP_URL=${stomp_url_${broker}}")
     endforeach()
+  endforeach()
+  # TLS: RabbitMQ TLS listener of the STOMP plugin (port 61614, .github/scripts/rabbitmq-tls.sh)
+  foreach(test IN ITEMS authority hostname client-certificate configuration)
+    add_test(NAME msg-stomp-rabbitmq-tls-${test} COMMAND anch-msg-stomp-test -t msg-stomp-tls-${test})
+    set_tests_properties(msg-stomp-rabbitmq-tls-${test} PROPERTIES
+      LABELS "msg;stomp;rabbitmq"
+      ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-msg-stomp>;ANCH_TEST_STOMP_BROKER=rabbitmq;ANCH_TEST_STOMP_URL=${stomp_url_rabbitmq}")
   endforeach()
 endif()
 # STOMP driver -
