@@ -1699,6 +1699,9 @@ namespace anch::oas::detail {
       if(_date) {
 	out << "#include <chrono>\n";
       }
+      if(!_enums.empty()) {
+	out << "#include <array>\n";
+      }
       out << "#include <cstdint>\n"
 	  << "#include <map>\n"
 	  << "#include <memory>\n"
@@ -1773,19 +1776,25 @@ namespace anch::oas::detail {
       }
       // Aliases -
       out << "}  // " << _options.ns << "\n";
-      // anch-json declarations +
+      // Enumerations texts (anch::ScalarMapping, for every format) +
       if(!_enums.empty()) {
-	out << "\nnamespace anch::json {\n\n";
+	out << "\n// Enumerations texts +\n";
 	for(const auto& [name, enumeration] : _enums) {
-	  out << "  /*! \\c ::" << _options.ns << "::" << name << " has a dedicated mapper (JSON string) */\n"
-	      << "  template<>\n"
-	      << "  constexpr bool isPrimitive<::" << _options.ns << "::" << name << ">() {\n"
-	      << "    return true;\n"
-	      << "  }\n\n";
+	  const std::string type = "::" + _options.ns + "::" + name;
+	  out << "template<>\n"
+	      << "struct anch::ScalarMapping<" << type << "> {\n"
+	      << "  static constexpr std::array values{\n";
+	  for(std::size_t i = 0 ; i < enumeration.values.size() ; ++i) {
+	    const auto& [value, identifier] = enumeration.values[i];
+	    out << "    anch::ScalarValue<" << type << ">{" << type << "::" << identifier << ", " << literal(value) << '}'
+		<< (i + 1 < enumeration.values.size() ? "," : "") << '\n';
+	  }
+	  out << "  };\n"
+	      << "};\n\n";
 	}
-	out << "}  // anch::json\n";
+	out << "// Enumerations texts -\n";
       }
-      // anch-json declarations -
+      // Enumerations texts -
       // Descriptions (anch::Mapping, for every format) +
       if(!order.empty()) {
 	out << "\n// Descriptions +\n";
@@ -1829,77 +1838,10 @@ namespace anch::oas::detail {
     }
 
     void
-    writeEnumMapper(std::ostream& out, const Enumeration& enumeration) const {
-      std::string type = "::" + _options.ns + "::" + enumeration.name;
-      std::string mapper = "PrimitiveMapper<" + type + ">";
-      out << "  // " << enumeration.name << " mapper +\n"
-	  << "  template<>\n"
-	  << "  " << mapper << "::PrimitiveMapper():\n"
-	  << "    anch::json::GenericMapper<" << mapper << "," << type << ">() {\n"
-	  << "    // Nothing to do\n"
-	  << "  }\n\n"
-	  << "  template<>\n"
-	  << "  " << mapper << "::~PrimitiveMapper() {\n"
-	  << "    // Nothing to do\n"
-	  << "  }\n\n"
-	  << "  template<>\n"
-	  << "  void\n"
-	  << "  " << mapper << "::serializeValue(const " << type << "& value, anch::json::WriterContext& context) const {\n"
-	  << "    std::string text;\n"
-	  << "    switch(value) {\n";
-      for(const auto& [value, identifier] : enumeration.values) {
-	out << "    case " << type << "::" << identifier << ":\n"
-	    << "      text = " << literal(value) << ";\n"
-	    << "      break;\n";
-      }
-      out << "    }\n"
-	  << "    anch::json::Factory<std::string>::getInstance().serialize(text, context);\n"
-	  << "  }\n\n"
-	  << "  template<>\n"
-	  << "  bool\n"
-	  << "  " << mapper << "::deserializeValue(" << type << "& value, anch::json::ReaderContext& context) const {\n"
-	  << "    static const std::map<std::string," << type << "> VALUES = {\n";
-      for(const auto& [value, identifier] : enumeration.values) {
-	out << "      {" << literal(value) << ", " << type << "::" << identifier << "},\n";
-      }
-      out << "    };\n"
-	  << "    std::string text;\n"
-	  << "    if(!anch::json::lexString(text, context)) {\n"
-	  << "      return false;\n"
-	  << "    }\n"
-	  << "    auto iter = VALUES.find(text);\n"
-	  << "    if(iter == VALUES.end()) {\n"
-	  << "      throw anch::json::MappingError(anch::json::ErrorCode::INVALID_FORMAT, context, \"Invalid "
-	  << enumeration.name << " value '\" + text + \"'\");\n"
-	  << "    }\n"
-	  << "    value = iter->second;\n"
-	  << "    return true;\n"
-	  << "  }\n\n"
-	  << "  template class " << mapper << ";\n"
-	  << "  // " << enumeration.name << " mapper -\n\n";
-    }
-
-    void
     writeSource(std::ostream& out) const {
       writeBanner(out);
-      out << "#include \"" << _options.name << ".hpp\"\n\n"
-	  << "#include <map>\n"
-	  << "#include <string>\n\n"
-	  << "#include \"json/json.hpp\"\n"
-	  << "#include \"json/lexer.hpp\"\n"
-	  << "#include \"json/mappingError.hpp\"\n"
-	  << "#include \"json/primitiveMapper.hpp\"\n";
-      // Enumerations mappers +
-      if(!_enums.empty()) {
-	out << "\n// Enumerations +\n"
-	    << "namespace anch::json {\n\n";
-	for(const auto& [name, enumeration] : _enums) {
-	  writeEnumMapper(out, enumeration);
-	}
-	out << "}  // anch::json\n"
-	    << "// Enumerations -\n";
-      }
-      // Enumerations mappers -
+      // Models are declared and described in the header: enumerations texts are anch::ScalarMapping specializations
+      out << "#include \"" << _options.name << ".hpp\"\n";
     }
 
   };

@@ -17,6 +17,7 @@ anch_add_executable(anch-csv-mapper-test SOURCES testMapper.cpp LIBS anch::csv a
 add_test(NAME anch-csv-read-by-name COMMAND anch-csv-mapper-test -t read-by-name)
 add_test(NAME anch-csv-read-by-position COMMAND anch-csv-mapper-test -t read-by-position)
 add_test(NAME anch-csv-position-round-trip COMMAND anch-csv-mapper-test -t position-round-trip)
+add_test(NAME anch-csv-scalars COMMAND anch-csv-mapper-test -t scalars)
 add_test(NAME anch-csv-read-errors COMMAND anch-csv-mapper-test -t read-errors)
 add_test(NAME anch-csv-write COMMAND anch-csv-mapper-test -t write)
 add_test(NAME anch-csv-write-constraints COMMAND anch-csv-mapper-test -t write-constraints)

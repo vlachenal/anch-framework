@@ -19,7 +19,9 @@
 */
 #include "mapping.hpp"
 
+#include <array>
 #include <cstdint>
+#include <stdexcept>
 #include <functional>
 #include <optional>
 #include <string>
@@ -143,6 +145,81 @@ static_assert(!anch::ObjectMapper<MembersOnly<Pet>, Pet>, "Accessors registratio
 static_assert(!anch::ObjectMapper<NotFluent<Pet>, Pet>, "Registration has to return the mapper");
 static_assert(!anch::ObjectMapper<Recorder<Pet>, int>, "Described types are classes");
 
+namespace {
+
+  enum class Color {
+    RED,
+    GREEN,
+    BLUE
+  };
+
+  struct Code {
+    int value;
+    bool operator==(const Code&) const = default;
+  };
+
+  struct Option {
+    using FieldOption = void;
+  };
+
+}
+
+template<>
+struct anch::ScalarMapping<Color> {
+  static constexpr std::array values{
+    anch::ScalarValue<Color>{Color::RED, "red"},
+    anch::ScalarValue<Color>{Color::GREEN, "green"}
+  };
+};
+
+template<>
+struct anch::ScalarMapping<Code> {
+  static std::string toString(const Code& code) {
+    return std::to_string(code.value);
+  }
+  static Code fromString(std::string_view text) {
+    if(text.empty() || text.find_first_not_of("0123456789") != std::string_view::npos) {
+      throw std::invalid_argument("invalid code");
+    }
+    return Code{std::stoi(std::string(text))};
+  }
+};
+
+static_assert(anch::MappedScalar<Color> && anch::EnumeratedScalar<Color>);
+static_assert(anch::MappedScalar<Code> && !anch::EnumeratedScalar<Code>);
+static_assert(!anch::MappedScalar<int> && !anch::MappedScalar<Pet>);
+static_assert(anch::FieldOption<Option> && anch::FieldOption<const Option&> && !anch::FieldOption<int>);
+
+namespace {
+
+  template<typename F>
+  bool
+  rejects(F function) {
+    try {
+      function();
+    } catch(const std::invalid_argument&) {
+      return true;
+    }
+    return false;
+  }
+
+}
+
+void
+testScalarEnumerated() {
+  anch::ut::assertThat(anch::scalarToString(Color::GREEN) == "green", "Text of GREEN: {}", anch::scalarToString(Color::GREEN));
+  anch::ut::assertTrue(anch::scalarFromString<Color>("red") == Color::RED, "Value of 'red'");
+  anch::ut::assertTrue(rejects([]() { anch::scalarFromString<Color>("Red"); }), "Unknown text");
+  anch::ut::assertTrue(rejects([]() { anch::scalarToString(Color::BLUE); }), "Value without text");
+}
+
+void
+testScalarFunctions() {
+  anch::ut::assertTrue(anch::scalarToString(Code{42}) == "42", "Text of a code");
+  anch::ut::assertTrue(anch::scalarFromString<Code>("7") == Code{7}, "Value of a code");
+  anch::ut::assertTrue(rejects([]() { anch::scalarFromString<Code>("x"); }), "Invalid code");
+}
+
 void
 testDescribe() {
   Recorder<Pet> recorder;
@@ -173,5 +250,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .description("Test anch::Mapping, anch::ObjectMapper and anch::Described")
     .add("describe", testDescribe)
     .add("third-party", testThirdParty)
+    .add("scalar-enumerated", testScalarEnumerated)
+    .add("scalar-functions", testScalarFunctions)
     ;
 }

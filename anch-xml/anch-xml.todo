@@ -120,8 +120,9 @@ Proposition
 
 Étapes proposées
 ----------------
-1. anch::ScalarMapping<T> et options de champ (anch-utils), pris en compte par anch-json, anch-csv et anch-val ;
-   anch-oas génère ScalarMapping pour les énumérations. Utile seul (énumérations en CSV).
+1. Faite le 2026-12-06. anch::ScalarMapping<T> et options de champ (anch-utils), pris en compte par anch-json,
+   anch-csv et anch-val ; anch-oas génère ScalarMapping pour les énumérations. Utile seul (énumérations en CSV).
+   Détail dans anch-utils/mapping.todo étape 5.
 2. anch-xml bas niveau : Reader, Writer, erreurs, limites, tests de conformité (espaces de noms, entités, CDATA,
    refus des DTD, encodages), fuzzing.
 3. Mapper sur anch::Mapping : XmlFormat, serialize / deserialize, options de champ XML, Element<T>, contraintes et

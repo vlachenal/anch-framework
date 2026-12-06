@@ -24,6 +24,7 @@
 #include "date/time.hpp"
 #endif
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -383,6 +384,86 @@ testVectors() {
   anch::ut::assertThat(none.str().empty(), "Nothing written without header and object");
 }
 
+// Value types +
+namespace {
+
+  enum class Status {
+    AVAILABLE,
+    SOLD,
+    LOST
+  };
+
+  struct Order {
+    std::string id;
+    Status status = Status::AVAILABLE;
+    std::optional<Status> previous;
+  };
+
+  // Option of another format
+  struct OtherFormat {
+    using FieldOption = void;
+  };
+
+}
+
+template<>
+struct anch::ScalarMapping<Status> {
+  static constexpr std::array values{
+    anch::ScalarValue<Status>{Status::AVAILABLE, "available"},
+    anch::ScalarValue<Status>{Status::SOLD, "sold"}
+  };
+};
+
+template<>
+struct anch::Mapping<Order> {
+  static void
+  registerObject(anch::ObjectMapper<Order> auto& mapper) {
+    mapper
+      .registerField("id", &Order::id, anch::val::required, OtherFormat(), anch::val::minLength(2))
+      .registerField("status", &Order::status, OtherFormat())
+      .registerField("previous", &Order::previous)
+      ;
+  }
+};
+// Value types -
+
+void
+testScalars() {
+  std::istringstream input("id,status,previous\r\no1,sold,available\r\no2,available,\r\n");
+  std::vector<Order> orders;
+  anch::csv::deserialize(orders, input);
+  anch::ut::assertThat(orders.size() == 2 && orders[0].status == Status::SOLD && orders[0].previous == Status::AVAILABLE
+		       && orders[1].status == Status::AVAILABLE && !orders[1].previous, "Enumerations read by their text");
+  std::ostringstream out;
+  anch::csv::serialize(orders, out);
+  anch::ut::assertThat(out.str() == "id,status,previous\r\no1,sold,available\r\no2,available,\r\n", "Written: '{}'", out.str());
+  // Unknown text, value without text, constraints with a field option
+  bool unknown = false;
+  try {
+    std::istringstream bad("id,status,previous\r\no1,SOLD,\r\n");
+    anch::csv::deserialize(orders, bad);
+  } catch(const CsvError& error) {
+    unknown = error.getErrorCode() == ErrorCode::CONVERSION;
+  }
+  anch::ut::assertTrue(unknown, "Unknown text has to be refused");
+  bool noText = false;
+  try {
+    std::ostringstream lost;
+    anch::csv::serialize(std::vector<Order>{Order{"o3", Status::LOST, std::nullopt}}, lost);
+  } catch(const CsvError& error) {
+    noText = error.getErrorCode() == ErrorCode::CONVERSION;
+  }
+  anch::ut::assertTrue(noText, "Value without text has to be refused");
+  bool constraint = false;
+  try {
+    std::istringstream shortId("id,status,previous\r\no,sold,\r\n");
+    anch::csv::deserialize(orders, shortId);
+  } catch(const CsvError& error) {
+    constraint = error.getErrorCode() == ErrorCode::CONSTRAINT_VIOLATION;
+  }
+  anch::ut::assertTrue(constraint, "Constraints given with a field option are checked");
+}
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -396,5 +477,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("write-constraints", testWriteConstraints)
     .add("records", testRecords)
     .add("vectors", testVectors)
+    .add("scalars", testScalars)
     ;
 }

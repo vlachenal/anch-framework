@@ -44,7 +44,8 @@ target_link_libraries(my-app PRIVATE anch::csv)
  * \section csv_objects_sec Objects
  *
  * Objects are described once for every format ( \c anch::Mapping ): fields are columns. CSV objects are flat: fields
- * are strings, booleans, numbers, \c anch::UUID , dates (RFC 3339) or \c std::optional of them ; nested objects and
+ * are strings, booleans, numbers, \c anch::UUID , dates (RFC 3339), value types mapped by \c anch::ScalarMapping
+ * (enumerations, ...) or \c std::optional of them ; nested objects and
  * collections are refused at compile time.
  * \snippet{trimleft} anch-csv/examples/csv.cpp mapping
  *

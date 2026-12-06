@@ -21,8 +21,11 @@
 
 #include <concepts>
 #include <functional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace anch {
 
@@ -106,6 +109,107 @@ namespace anch {
    */
   template<anch::Described T, anch::ObjectMapper<T> M>
   void describe(M& mapper);
+
+  /*!
+   * \brief Field option of a format, given to \c registerField with the constraints
+   *
+   * An option changes how a format maps a field (an XML attribute, ...): it is a type which declares
+   * <tt>using FieldOption = void;</tt> . Formats, and anch-val, ignore the options they do not know: a description
+   * stays common to every format.
+   *
+   * \tparam O the option type
+   *
+   * \since 0.4
+   */
+  template<typename O>
+  concept FieldOption = requires { typename std::remove_cvref_t<O>::FieldOption; };
+
+  /*!
+   * \brief Text form of a value type (enumerations, identifiers, ...) for every format
+   *
+   * A value type is mapped by specializing this class template, in the header of the type, just after it, with:
+   * - enumerated values: <tt>static constexpr std::array values</tt> of <tt>anch::ScalarValue<T></tt> (value and
+   *   text), which formats and schemas generators can list ;
+   * - or conversion functions: <tt>static std::string toString(const T&)</tt> and
+   *   <tt>static T fromString(std::string_view)</tt> (which throws \c std::invalid_argument on invalid text).
+   *
+   * \snippet{trimleft} anch-utils/examples/mapping.cpp scalar
+   *
+   * Formats write mapped values as strings (JSON strings, CSV fields, ...). anch-val considers them as scalars.
+   *
+   * \tparam T the value type
+   *
+   * \since 0.4
+   */
+  template<typename T>
+  struct ScalarMapping {
+    /*! Marker of the primary template: \c T is not mapped */
+    using Unmapped = void;
+  };
+
+  /*!
+   * \brief Enumerated value of an \ref anch::ScalarMapping : value and text
+   *
+   * \tparam T the value type
+   *
+   * \since 0.4
+   */
+  template<typename T>
+  using ScalarValue = std::pair<T, std::string_view>;
+
+  /*!
+   * \brief Value type mapped by an \ref anch::ScalarMapping specialization
+   *
+   * \tparam T the type
+   *
+   * \since 0.4
+   */
+  template<typename T>
+  concept MappedScalar = !requires { typename anch::ScalarMapping<T>::Unmapped; };
+
+  /*!
+   * \brief Value type mapped by enumerated values ( \c values of its \ref anch::ScalarMapping )
+   *
+   * \tparam T the type
+   *
+   * \since 0.4
+   */
+  template<typename T>
+  concept EnumeratedScalar = anch::MappedScalar<T> && requires {
+    { std::span(anch::ScalarMapping<T>::values) } -> std::convertible_to<std::span<const anch::ScalarValue<T>>>;
+  };
+
+  /*!
+   * Text of a mapped value
+   *
+   * \tparam T the value type
+   *
+   * \param value the value
+   *
+   * \return the text
+   *
+   * \throw std::invalid_argument when an enumerated value has no text
+   *
+   * \since 0.4
+   */
+  template<anch::MappedScalar T>
+  std::string scalarToString(const T& value);
+
+  /*!
+   * Value of a text
+   *
+   * \tparam T the value type
+   *
+   * \param text the text
+   *
+   * \return the value
+   *
+   * \throw std::invalid_argument when the text is not a value of \c T
+   *
+   * \since 0.4
+   */
+  template<anch::MappedScalar T>
+  T scalarFromString(std::string_view text);
 
 }
 

@@ -19,6 +19,8 @@
 */
 #pragma once
 
+#include <stdexcept>
+
 namespace anch {
 
   template<anch::Described T, anch::ObjectMapper<T> M>
@@ -27,6 +29,40 @@ namespace anch {
     static_assert(requires { anch::Mapping<T>::registerObject(mapper); },
 		  "anch::Mapping<T> has to define registerObject(anch::ObjectMapper<T> auto& mapper)");
     anch::Mapping<T>::registerObject(mapper);
+  }
+
+  template<anch::MappedScalar T>
+  std::string
+  scalarToString(const T& value) {
+    if constexpr (anch::EnumeratedScalar<T>) {
+      for(const auto& [mapped, text] : anch::ScalarMapping<T>::values) {
+	if(mapped == value) {
+	  return std::string(text);
+	}
+      }
+      throw std::invalid_argument("value without text");
+    } else {
+      static_assert(requires { { anch::ScalarMapping<T>::toString(value) } -> std::convertible_to<std::string>; },
+		    "anch::ScalarMapping<T> has to define values or toString(const T&) and fromString(std::string_view)");
+      return anch::ScalarMapping<T>::toString(value);
+    }
+  }
+
+  template<anch::MappedScalar T>
+  T
+  scalarFromString(std::string_view text) {
+    if constexpr (anch::EnumeratedScalar<T>) {
+      for(const auto& [value, mapped] : anch::ScalarMapping<T>::values) {
+	if(mapped == text) {
+	  return value;
+	}
+      }
+      throw std::invalid_argument("invalid value '" + std::string(text) + "'");
+    } else {
+      static_assert(requires { { anch::ScalarMapping<T>::fromString(text) } -> std::convertible_to<T>; },
+		    "anch::ScalarMapping<T> has to define values or toString(const T&) and fromString(std::string_view)");
+      return anch::ScalarMapping<T>::fromString(text);
+    }
   }
 
 }

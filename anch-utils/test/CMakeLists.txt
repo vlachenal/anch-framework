@@ -100,3 +100,5 @@ add_test(NAME anch-endianness-byte-swap-in-place COMMAND anch-endianness-test -t
 
 add_test(NAME anch-mapping-describe COMMAND anch-mapping-test -t describe)
 add_test(NAME anch-mapping-third-party COMMAND anch-mapping-test -t third-party)
+add_test(NAME anch-mapping-scalar-enumerated COMMAND anch-mapping-test -t scalar-enumerated)
+add_test(NAME anch-mapping-scalar-functions COMMAND anch-mapping-test -t scalar-functions)
