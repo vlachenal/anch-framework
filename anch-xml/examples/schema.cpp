@@ -19,6 +19,7 @@
 */
 // anch-xml documentation examples (anch-xml.dox): XML schemas
 #include "xml/xsd/generator.hpp"
+#include "xml/xsd/validator.hpp"
 
 #include <iostream>
 #include <optional>
@@ -66,5 +67,15 @@ main() {
     std::cerr << warning << std::endl;
   }
   //! [generate]
+  //! [validate]
+  // Schemas compiled once, documents validated in a stream: the first error is raised with its path
+  anch::xml::xsd::Validator validator(generated.schemas);
+  validator.validate(R"(<pet xmlns="urn:example:pets" id="1"><name>Rex</name></pet>)");
+  try {
+    validator.validate(R"(<pet xmlns="urn:example:pets" id="0"><name>Rex</name></pet>)");
+  } catch(const anch::xml::MappingError& error) {
+    std::cerr << error.what() << std::endl; // line 1, column 37: /pet/@id: '0' does not respect minInclusive 1
+  }
+  //! [validate]
   return 0;
 }

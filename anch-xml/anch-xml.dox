@@ -8,8 +8,8 @@
  * AnCH XML library reads and writes XML 1.0 documents with namespaces, with an API shaped like anch-json: objects
  * described by \c anch::Mapping written and read on streams, a DOM (documents as modifiable trees), a SAX reader
  * based on events, and reader and writer contexts. It has no external dependency.\n
- * It generates and reads XML schemas (XSD). Validating documents against them, then the \c anch-xml-gen generator,
- * are the next steps of its design (\c anch-xml/anch-xml.todo ).
+ * It generates and reads XML schemas (XSD) and validates documents against them. The \c anch-xml-gen generator is
+ * the next step of its design (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
  *
@@ -91,6 +91,18 @@
  * facets, \c xs:list ), \c xs:annotation , \c xs:include and \c xs:import . Other constructs ( \c xs:choice ,
  * \c xs:all , \c xs:any , \c xs:group , \c xs:union , substitution groups, ...) are refused with their path in the
  * schema document ( \ref anch::xml::xsd::SchemaError "SchemaError").
+ *
+ * \ref anch::xml::xsd::Validator "anch::xml::xsd::Validator" validates documents against schemas, read or generated,
+ * without other library: the schemas are compiled once, the documents are read in a stream and the first error is
+ * raised as by the objects mapping ( \c anch::xml::MappingError , with its line, column and path):
+ * \snippet{trimleft} anch-xml/examples/schema.cpp validate
+ *
+ * It checks the sequences (order, \c minOccurs and \c maxOccurs ), the attributes ( \c use , \c fixed ),
+ * \c xsi:nil , the lexical forms of the built-in types (XML Schema 1.1: \c +INF is a double) after their white
+ * spaces normalization, the facets (lengths in characters, items of lists, patterns, enumerations, numeric bounds,
+ * digits) and the \c default and \c fixed values. Identity constraints ( \c xs:ID uniqueness, \c xs:IDREF targets)
+ * and the prefixes of \c xs:QName values are not checked, \c xsi:type is refused. A document read by the objects
+ * mapping is valid for the schemas generated from the descriptions of its objects (fuzzed by \c xsd-validator ).
  *
  * \section xml_dom_sec DOM
  *

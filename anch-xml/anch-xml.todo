@@ -322,6 +322,12 @@ Réalisation de la révision (2026-12-08, PR #58)
 - X3. Validateur public (anch::xml::xsd::Validator) en flux sur ReaderContext : séquences (ordre, minOccurs /
   maxOccurs), attributs (use, fixed), xsi:nil, formes lexicales des types prédéfinis (XSD 1.1 pour INF), facettes
   (motifs par anch-val xsdPattern) ; erreurs MappingError avec le chemin XPath.
+  Fait : schémas compilés une fois (types résolus, motifs compilés, cycles de dérivation refusés, récursion par le
+  contenu acceptée), valeurs normalisées selon whiteSpace, longueurs en caractères, nombre d'éléments des listes,
+  bornes numériques seulement (decimal comparé sans conversion, float / double avec INF et NaN), default appliqué à
+  un élément vide, chemins comme le mapping (text() du contenu simple d'un type complexe). Non vérifiés : unicité
+  des ID, cibles des IDREF, préfixes des valeurs xs:QName ; xsi:type refusé. Le mapping est aligné sur le schéma :
+  xsi:nil="true" refusé sur une valeur non nullable, contenu d'un élément nil refusé, xsi:type refusé.
 - Tests sans outil externe : aller-retour du schéma (généré -> écrit -> relu -> même modèle), documents écrits par
   anch-xml valides pour le schéma de leurs descriptions, documents invalides refusés avec le bon chemin, schémas et
   documents écrits à la main de validité connue (spécification). Fuzzing xsd-reader et xsd-validator (dont : objets

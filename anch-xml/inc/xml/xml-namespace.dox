@@ -12,6 +12,6 @@
  *
  * \brief XML schemas namespace.
  *
- * Provides the model of XML schemas (XSD), their generation from the descriptions of objects, their writing and their
- * reading.
+ * Provides the model of XML schemas (XSD), their generation from the descriptions of objects, their writing, their
+ * reading and the validation of documents.
  */

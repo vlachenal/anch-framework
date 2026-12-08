@@ -238,12 +238,44 @@ namespace anch::xml::detail {
   }
 
   /*!
+   * Check the \c xsi attributes of a value which is not nil: \c xsi:type is not supported, \c xsi:nil="true" is
+   * refused (value which is not nullable), other ones are \c xsi:schemaLocation and
+   * \c xsi:noNamespaceSchemaLocation
+   *
+   * \param reader the reader context
+   */
+  inline void
+  checkXsi(const anch::xml::ReaderContext& reader) {
+    for(const anch::xml::Attribute& attribute : reader.attributes()) {
+      if(attribute.name.uri != XSI_URI) {
+	continue;
+      }
+      const std::string_view local = attribute.name.local;
+      if(local == "type") {
+	reader.fail(anch::xml::ErrorCode::UNEXPECTED_FIELD, "xsi:type is not supported");
+      }
+      if(local == "nil") {
+	const std::string_view value = trim(attribute.value);
+	if(value == "true" || value == "1") {
+	  reader.fail(anch::xml::ErrorCode::UNEXPECTED_FIELD, "xsi:nil on a value which is not nullable");
+	}
+	if(value != "false" && value != "0") {
+	  reader.fail(anch::xml::ErrorCode::INVALID_FORMAT, "xsi:nil is not a boolean");
+	}
+      } else if(local != "schemaLocation" && local != "noNamespaceSchemaLocation") {
+	reader.fail(anch::xml::ErrorCode::UNEXPECTED_FIELD, "unknown attribute 'xsi:" + std::string(local) + "'");
+      }
+    }
+  }
+
+  /*!
    * Check the attributes of an element which has no attribute field: \c xsi and \c xml attributes only
    *
    * \param reader the reader context
    */
   inline void
   checkNoAttribute(const anch::xml::ReaderContext& reader) {
+    checkXsi(reader);
     if(reader.options().deserialize_ignore_unknown_field) {
       return;
     }
@@ -293,6 +325,37 @@ namespace anch::xml::detail {
   isNil(const anch::xml::ReaderContext& reader) {
     const std::optional<std::string_view> nil = reader.attribute("nil", XSI_URI);
     return nil && (trim(*nil) == "true" || trim(*nil) == "1");
+  }
+
+  /*!
+   * Read a nil element: \c xsi and \c xml attributes only (other ones are unknown fields), no content (as XML
+   * Schema: no text, even white spaces, and no element)
+   *
+   * \param reader the reader context (on the element start, on its end after the call)
+   */
+  inline void
+  readNil(anch::xml::ReaderContext& reader) {
+    for(const anch::xml::Attribute& attribute : reader.attributes()) {
+      if(attribute.name.uri == XSI_URI && attribute.name.local == "type") {
+	reader.fail(anch::xml::ErrorCode::UNEXPECTED_FIELD, "xsi:type is not supported");
+      }
+      if(attribute.name.uri != XSI_URI && attribute.name.uri != XML_URI
+	 && !reader.options().deserialize_ignore_unknown_field) {
+	reader.fail(anch::xml::ErrorCode::UNEXPECTED_FIELD, "unknown attribute '" + std::string(attribute.name.local)
+		    + "' of a nil element");
+      }
+    }
+    while(true) {
+      switch(reader.next()) {
+      case anch::xml::EventType::END_ELEMENT:
+	return;
+      case anch::xml::EventType::TEXT:
+      case anch::xml::EventType::START_ELEMENT:
+	reader.fail(anch::xml::ErrorCode::INVALID_FORMAT, "a nil element has no content");
+      default:
+	break;
+      }
+    }
   }
 
   /*!
@@ -407,7 +470,7 @@ namespace anch::xml::detail {
       using U = anch::val::detail::Unwrap<V>;
       if(isNil(reader)) {
 	value = V();
-	reader.skip();
+	readNil(reader);
 	return;
       }
       if constexpr (std::is_pointer_v<V>) {
@@ -752,6 +815,7 @@ namespace anch::xml {
     const anch::xml::MappingOptions& options = reader.options();
     const bool check = options.deserialize_check_constraints;
     const std::string uri(reader.name().uri);
+    anch::xml::detail::checkXsi(reader);
     // Attributes +
     std::vector<bool> attributes(_attributes.size(), false);
     for(const anch::xml::Attribute& attribute : reader.attributes()) {
