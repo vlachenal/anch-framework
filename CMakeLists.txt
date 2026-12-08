@@ -33,6 +33,7 @@ option(ANCH_INSTALL_RPATH "Relative RPATH on installed binaries: libraries find 
 
 # Optional modules
 option(ANCH_BUILD_CSV "Build anch-csv" ON)
+option(ANCH_BUILD_XML "Build anch-xml" ON)
 option(ANCH_BUILD_SQL "Build anch-sql" ON)
 option(ANCH_BUILD_REST "Build anch-rest" ON)
 option(ANCH_BUILD_MSG "Build anch-msg (messaging API, memory provider)" ON)
@@ -125,6 +126,9 @@ add_subdirectory(anch-val)
 add_subdirectory(anch-json)
 if(ANCH_BUILD_CSV)
   add_subdirectory(anch-csv)
+endif()
+if(ANCH_BUILD_XML)
+  add_subdirectory(anch-xml)
 endif()
 if(ANCH_BUILD_SQL)
   add_subdirectory(anch-sql)

@@ -38,6 +38,10 @@
 #include "cache/remoteCache.hpp"
 #include "codec/text.hpp"
 #endif
+#ifdef ANCH_TEST_XML
+#include "xml/readerContext.hpp"
+#include "xml/writerContext.hpp"
+#endif
 #ifdef ANCH_TEST_MSG
 #include "msg/connection.hpp"
 #include "msg/memoryBroker.hpp"
@@ -154,6 +158,20 @@ main() {
 									 "install");
     remote.put(1, "remote");
     check(remote.get(1) == "remote", "anch-cache remote: '" + remote.get(1).value_or("<none>") + "'");
+  }
+#endif
+#ifdef ANCH_TEST_XML
+  // anch-xml
+  {
+    std::ostringstream out;
+    anch::xml::WriterContext writer(out);
+    writer.startElement("pet");
+    writer.attribute("name", "Rex");
+    writer.end();
+    std::istringstream input(out.str());
+    anch::xml::ReaderContext reader(input);
+    reader.next();
+    check(reader.attribute("name") == "Rex", "anch-xml: '" + out.str() + "'");
   }
 #endif
   std::cout << failures << " failure(s)" << std::endl;

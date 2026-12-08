@@ -2498,6 +2498,7 @@ PREDEFINED             = ANCH_POSIX \
                          ANCH_CRYPTO_EXPORT= \
                          ANCH_CRYPTO_EXPERIMENTAL_EXPORT= \
                          ANCH_CSV_EXPORT= \
+                         ANCH_XML_EXPORT= \
                          ANCH_CUTILS_EXPORT= \
                          ANCH_DATE_EXPORT= \
                          ANCH_DEVICE_EXPORT= \

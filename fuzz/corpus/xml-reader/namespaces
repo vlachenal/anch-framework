@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- pets -->
+<p:pets xmlns:p="urn:pets" xmlns="urn:default">
+  <p:pet id="1" p:note="a&lt;b">Rex &amp; Médor</p:pet>
+  <empty/>
+  <code><![CDATA[<a>]]></code><?pi data?>
+</p:pets>

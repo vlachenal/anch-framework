@@ -1,0 +1,58 @@
+/*!
+ * \page page_xml AnCH XML library
+ *
+ * \tableofcontents
+ *
+ * \section xml_intro_sec Introduction
+ *
+ * AnCH XML library reads and writes XML 1.0 documents with namespaces, as anch-json does for JSON: a SAX reader
+ * based on events, and reader and writer contexts on streams. It has no external dependency.\n
+ * The DOM, the mapping of objects described by \c anch::Mapping , the XSD generation and the \c anch-xml-gen generator are
+ * the next steps of its design (\c anch-xml/anch-xml.todo ).
+ *
+ * \section xml_req_sec Prerequisites
+ *
+ * AnCH XML library needs a C++23 compiler ; it depends on anch-utils and anch-events.
+ *
+ * \section xml_install_sec Installation
+ *
+ * anch-xml is built with the framework (option \c ANCH_BUILD_XML , \c ON by default) ; consumers link
+ * \c anch::xml .
+ *
+ * \section xml_sax_sec SAX reader
+ *
+ * \ref anch::xml::Reader reads a whole document with \ref anch::xml::Reader::parse "parse" and notifies its
+ * observers (\c anch::events , synchronous notifications in document order), as the anch-json SAX reader does:
+ * - \ref anch::xml::XMLItem for each event (\c itemObs ): start and end of elements (name with its namespace,
+ *   attributes), texts, end of document, and comments and processing instructions when
+ *   \ref anch::xml::MappingOptions::read_comments "read_comments" is \c true ; names, attributes and texts are
+ *   views valid during the notification ;
+ * - the number of bytes read on each read of the input stream (\c sizeObs ) ;
+ * - the error which stops the parsing (\c errorObs , \ref anch::xml::MappingError ): \c parse does not throw.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp sax observers
+ * \snippet{trimleft} anch-xml/examples/xml.cpp sax
+ *
+ * \section xml_context_sec Reader and writer contexts
+ *
+ * \ref anch::xml::ReaderContext is the pull reader on which the SAX reader (and the objects mapping, next step) is
+ * built: \ref anch::xml::ReaderContext::next "next" gives the events of the document one by one. Element and
+ * attribute names are resolved with their namespace (\ref anch::xml::QName : URI, prefix and local name). Texts
+ * gather character data, CDATA sections and references (comments and processing instructions are skipped, or split
+ * the texts when they are read) ; line ends are normalized and attribute values have their white spaces replaced by
+ * spaces, as XML requires.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp context
+ *
+ * The readers refuse documents which are not well-formed ( \ref anch::xml::MappingError with its line and column).
+ * They are safe by construction for untrusted documents:
+ * - document type declarations ( \c &lt;!DOCTYPE ) are refused: no external entity (XXE), no entity expansion
+ *   ("billion laughs") ;
+ * - only UTF-8 documents are read (declared encoding \c UTF-8 or none, optional byte order mark) ; invalid UTF-8
+ *   sequences and characters that XML does not allow are refused ;
+ * - \ref anch::xml::MappingOptions "MappingOptions" limit the payload, the depth, the names size, the attributes
+ *   count and the texts size.
+ *
+ * \ref anch::xml::WriterContext writes elements, attributes and texts in document order, with an optional
+ * indentation. Texts and attribute values are escaped ; names which are not XML names and characters that XML does
+ * not allow are refused.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp writer
+ */
