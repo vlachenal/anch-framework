@@ -153,6 +153,25 @@ namespace anch::xml {
     void cdata(std::string_view value);
 
     /*!
+     * Write a comment (in an element, before or after the root element)
+     *
+     * \param value the comment content
+     *
+     * \throw anch::xml::MappingError invalid characters, \c -- or final \c -
+     */
+    void comment(std::string_view value);
+
+    /*!
+     * Write a processing instruction (in an element, before or after the root element)
+     *
+     * \param target the target (a name without colon, not \c xml )
+     * \param data the data (no leading white space)
+     *
+     * \throw anch::xml::MappingError invalid target, characters or \c ?> in the data
+     */
+    void processingInstruction(std::string_view target, std::string_view data = {});
+
+    /*!
      * End the current element
      *
      * \throw std::logic_error without open element
@@ -180,6 +199,11 @@ namespace anch::xml {
      * Close the current start tag
      */
     void closeTag();
+
+    /*!
+     * Start a comment or a processing instruction: close the current start tag, write the indentation
+     */
+    void startMarkup();
 
     /*!
      * Write a new line and the indentation of a level

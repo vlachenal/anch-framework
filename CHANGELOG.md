@@ -20,13 +20,14 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   anch-json writes mapped values as JSON strings, anch-csv as fields, anch-val considers them as scalars.
 - anch-utils: field options of a format (concept `anch::FieldOption`), given to `registerField` with the constraints:
   formats and anch-val ignore the options they do not know (an XML attribute option does not change JSON).
-- anch-xml (target `anch::xml`, option `ANCH_BUILD_XML`): XML 1.0 SAX reader (`anch::xml::Reader`: `XMLItem`,
+- anch-xml (target `anch::xml`, option `ANCH_BUILD_XML`): XML 1.0 DOM (`anch::xml::dom`: `parse`, `Document`,
+  `Element`, `Node`, `serialize` with the missing namespace declarations added), SAX reader (`anch::xml::Reader`: `XMLItem`,
   read bytes and `MappingError` notified to `anch::events` observers, as the anch-json SAX reader), pull reader
   context (`anch::xml::ReaderContext`: events, names with their namespace, attributes, texts, and comments and
-  processing instructions with the `read_comments` option) and writer context (`anch::xml::WriterContext`: escaping,
-  namespace declarations, indentation), without external dependency. Safe for untrusted documents: document type declarations refused (no
+  processing instructions with the `read_comments` option, namespace declarations) and writer context
+  (`anch::xml::WriterContext`: escaping, namespace declarations, comments, processing instructions, indentation), without external dependency. Safe for untrusted documents: document type declarations refused (no
   external entity, no entity expansion), UTF-8 only, limits of `anch::xml::MappingOptions` (payload, depth, names,
-  attributes, texts). Readers fuzzed by `xml-reader`. DOM, objects mapping and XSD generation come next
+  attributes, texts). Readers fuzzed by `xml-reader`, DOM by `xml-dom`. Objects mapping and XSD generation come next
   (`anch-xml/anch-xml.todo`).
 
 ### Changed

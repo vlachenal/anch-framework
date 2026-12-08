@@ -88,6 +88,20 @@ namespace anch::xml {
   };
 
   /*!
+   * \brief Namespace declaration of an element ( \c xmlns and \c xmlns:prefix attributes)
+   *
+   * Views are valid until the next call of \ref ReaderContext::next .
+   *
+   * \since 0.4
+   */
+  struct Namespace {
+    /*! Prefix (empty for the default namespace) */
+    std::string_view prefix;
+    /*! Namespace URI (empty to undeclare the default namespace) */
+    std::string_view uri;
+  };
+
+  /*!
    * \brief XML 1.0 pull reader with namespaces: low level API of the mappers, the SAX reader and the DOM
    *
    * The reader gives the events of a document one by one ( \ref next ). It checks that the document is well-formed
@@ -199,6 +213,8 @@ namespace anch::xml {
     std::vector<RawAttribute> _raw;
     /*! Attributes views */
     std::vector<anch::xml::Attribute> _attributes;
+    /*! Namespace declarations views of the current start tag */
+    std::vector<anch::xml::Namespace> _declarations;
     /*! Current element name */
     anch::xml::QName _name;
     /*! Text of the current event */
@@ -291,6 +307,23 @@ namespace anch::xml {
      * \return the value, if the attribute is present
      */
     std::optional<std::string_view> attribute(std::string_view local, std::string_view uri = {}) const noexcept;
+
+    /*!
+     * Namespace declarations getter ( \c EventType::START_ELEMENT ), in document order
+     *
+     * \return the namespace declarations of the element
+     */
+    std::span<const anch::xml::Namespace> namespaces() const noexcept;
+
+    /*!
+     * Namespace URI of a prefix in the scope of the current element (values which are qualified names, such as
+     * \c xsi:type )
+     *
+     * \param prefix the prefix (empty for the default namespace)
+     *
+     * \return the URI, if the prefix is bound (empty URI for the default namespace when it is not declared)
+     */
+    std::optional<std::string_view> lookupNamespace(std::string_view prefix) const noexcept;
 
     /*!
      * Text getter ( \c EventType::TEXT , content of a \c EventType::COMMENT , data of a
@@ -513,15 +546,6 @@ namespace anch::xml {
      * \return the event
      */
     anch::xml::EventType readEpilog();
-
-    /*!
-     * Namespace URI of a prefix
-     *
-     * \param prefix the prefix (empty for the default namespace)
-     *
-     * \return the URI, if the prefix is bound
-     */
-    std::optional<std::string_view> resolve(std::string_view prefix) const;
   };
 
 }  // anch::xml

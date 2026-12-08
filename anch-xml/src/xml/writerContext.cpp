@@ -159,6 +159,44 @@ WriterContext::cdata(std::string_view value) {
 }
 
 void
+WriterContext::comment(std::string_view value) {
+  checkText(value);
+  if(value.find("--") != std::string_view::npos || value.ends_with('-')) {
+    throw MappingError(ErrorCode::INVALID_FORMAT, "a comment can not contain '--' nor end with '-'");
+  }
+  startMarkup();
+  _output << "<!--" << value << "-->";
+  if(_done && _options.prettify_nbs != 0) {
+    _output << '\n';
+  }
+}
+
+void
+WriterContext::processingInstruction(std::string_view target, std::string_view data) {
+  checkName(target);
+  if(target.find(':') != std::string_view::npos
+     || (target.size() == 3 && (target[0] | 0x20) == 'x' && (target[1] | 0x20) == 'm' && (target[2] | 0x20) == 'l')) {
+    throw MappingError(ErrorCode::INVALID_FORMAT,
+		       "invalid processing instruction target '" + std::string(target) + "'");
+  }
+  checkText(data);
+  if(data.find("?>") != std::string_view::npos
+     || (!data.empty() && anch::xml::detail::isSpace(static_cast<unsigned char>(data.front())))) {
+    throw MappingError(ErrorCode::INVALID_FORMAT,
+		       "processing instruction data can not contain '?>' nor start with a white space");
+  }
+  startMarkup();
+  _output << "<?" << target;
+  if(!data.empty()) {
+    _output << ' ' << data;
+  }
+  _output << "?>";
+  if(_done && _options.prettify_nbs != 0) {
+    _output << '\n';
+  }
+}
+
+void
 WriterContext::endElement() {
   if(_elements.empty()) {
     throw std::logic_error("no element to end");
@@ -204,6 +242,20 @@ WriterContext::closeTag() {
     _output << '>';
     _open = false;
   }
+}
+
+void
+WriterContext::startMarkup() {
+  closeTag();
+  if(!_elements.empty()) {
+    _elements.back().children = true;
+    if(!_elements.back().text) {
+      indent(_elements.size());
+    }
+  } else if(_started && !_done) {
+    indent(0);
+  }
+  _started = true;
 }
 
 void

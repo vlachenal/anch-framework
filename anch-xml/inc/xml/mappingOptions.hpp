@@ -64,6 +64,9 @@ namespace anch::xml {
     /*! Report comments and processing instructions ( \ref anch::xml::Reader and \ref anch::xml::ReaderContext
      * events), which are skipped otherwise. Default to \c false */
     bool read_comments = false;
+    /*! Keep the indentation when a DOM is parsed ( \ref anch::xml::dom::parse ): texts which contain white spaces
+     * only, in the elements which have other children and no other text. Default to \c false */
+    bool dom_whitespace = false;
     // Deserialization -
   };
 
