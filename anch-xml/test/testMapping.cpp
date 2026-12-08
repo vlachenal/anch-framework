@@ -313,6 +313,15 @@ testErrors() {
 	 "/pet/parent/age");
   refuse("<name>a <b/></name>", ErrorCode::UNEXPECTED_FIELD, "/pet/name");
   refuse("<name>a</name>text", ErrorCode::INVALID_FORMAT, "/pet");
+  // xsi attributes, as XML Schema
+  const std::string xsi = " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"";
+  refuse("<name" + xsi + " xsi:nil=\"true\"/>", ErrorCode::UNEXPECTED_FIELD, "/pet/name");
+  refuse("<name" + xsi + " xsi:nil=\"no\">a</name>", ErrorCode::INVALID_FORMAT, "/pet/name");
+  refuse("<name" + xsi + " xsi:type=\"xs:string\">a</name>", ErrorCode::UNEXPECTED_FIELD, "/pet/name");
+  refuse("<name>a</name><age" + xsi + " xsi:nil=\"true\"> </age>", ErrorCode::INVALID_FORMAT, "/pet/age");
+  err = error("<pet xmlns=\"urn:pets\" id=\"1\"" + xsi + " xsi:nil=\"false\"><name" + xsi
+	      + " xsi:nil=\"0\">a</name><age xsi:nil=\"true\"/></pet>");
+  anch::ut::assertThat(!err, "xsi:nil false and nil value: {}", err ? err->what() : "");
   err = error("<pet xmlns=\"urn:pets\" id=\"x\"><name>a</name></pet>");
   anch::ut::assertThat(err && err->getErrorCode() == ErrorCode::INVALID_FORMAT && err->getPath() == "/pet/@id"
 		       && err->getLine() == 1, "Invalid attribute: {}", err ? err->what() : "none");

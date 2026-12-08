@@ -25,7 +25,15 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   - objects mapping: `anch::xml::serialize` / `deserialize` of objects described by `anch::Mapping`, of collections,
     maps and `anch::Flux` of them, on streams; `XMLMapper`, `XmlFormat`; field options `attribute`, `text`,
     `wrapped`, `ns`, `collapse`; root elements declared by `anch::xml::Element<T>`; strict reading in the
-    registration order, anch-val constraints, errors with the XPath of the value;
+    registration order, `xsi:nil` only on nullable values and `xsi:type` refused (as XML Schema), anch-val
+    constraints, errors with the XPath of the value;
+  - XML schemas, in a library of their own (target `anch::xsd`, option `ANCH_BUILD_XSD`, `anch-xml/xsd/`):
+    `anch::xsd::generate<T...>()` generates the schemas of described objects (model
+    `anch::xsd::SchemaSet`, `Schema`, `ComplexType`, `SimpleType`, ...; one schema by namespace with their
+    imports; constraints as facets, other ones as annotations and warnings), `anch::xsd::write` writes them,
+    `anch::xsd::parse` / `load` read them (supported subset, other constructs refused with their path,
+    `xs:include` and `xs:import` found by a `Resolver`), `anch::xsd::Validator` validates documents against
+    them (native, streamed, errors with their path);
   - DOM (`anch::xml::dom`: `parse`, `Document`, `Element`, `Node`, `serialize` with the missing namespace
     declarations added);
   - SAX reader (`anch::xml::Reader`: `XMLItem`, read bytes and `MappingError` notified to `anch::events` observers);
@@ -35,7 +43,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
   Safe for untrusted documents: document type declarations refused (no external entity, no entity expansion), UTF-8
   only, limits of `anch::xml::MappingOptions` (payload, depth, names, attributes, texts). Readers fuzzed by
-  `xml-reader`, DOM by `xml-dom`, objects by `xml-objects`. The XSD generation comes next
+  `xml-reader`, DOM by `xml-dom`, objects by `xml-objects`, schemas by `xsd-reader`, validation by `xsd-validator`
   (`anch-xml/anch-xml.todo`).
 - anch-codec: XML plugin (target `anch::codec-xml`, option `ANCH_CODEC_XML`, built with anch-xml): codecs
   `anch::codec::Xml` (`application/xml`) and `anch::codec::XmlText` (`text/xml`, same options) of described objects

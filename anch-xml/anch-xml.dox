@@ -8,8 +8,8 @@
  * AnCH XML library reads and writes XML 1.0 documents with namespaces, with an API shaped like anch-json: objects
  * described by \c anch::Mapping written and read on streams, a DOM (documents as modifiable trees), a SAX reader
  * based on events, and reader and writer contexts. It has no external dependency.\n
- * The XSD generation and the \c anch-xml-gen generator are the next steps of its design
- * (\c anch-xml/anch-xml.todo ).
+ * XML schemas are generated, read and validated by \c anch-xsd (\ref page_xsd). The \c anch-xml-gen
+ * generator is the next step of its design (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
  *
@@ -56,6 +56,11 @@
  * \ref anch::xml::MappingOptions::deserialize_ignore_unknown_field "deserialize_ignore_unknown_field"), required
  * fields and constraints are checked (anch-val). Errors give the XPath of the value in error with their position:
  * \snippet{trimleft} anch-xml/examples/mapping.cpp errors
+ *
+ * \section xml_schema_sec XML schemas
+ *
+ * XML schemas (XSD) are in a library of their own, \c anch-xsd (\ref page_xsd): generation from the
+ * descriptions of objects, reading, writing and validation of documents. anch-xml does not need it.
  *
  * \section xml_dom_sec DOM
  *

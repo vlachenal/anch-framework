@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Imported schema: unqualified local elements by default -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tns="urn:types" targetNamespace="urn:types">
+  <xs:element name="code">
+    <xs:simpleType>
+      <xs:restriction base="xs:string">
+        <xs:pattern value="[A-Z]{3}-\d+"/>
+      </xs:restriction>
+    </xs:simpleType>
+  </xs:element>
+  <xs:attribute name="priority" type="xs:boolean" default="false"/>
+  <xs:simpleType name="quantity">
+    <xs:restriction base="xs:decimal">
+      <xs:minExclusive value="0"/>
+      <xs:totalDigits value="5"/>
+      <xs:fractionDigits value="2"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="amount">
+    <xs:simpleContent>
+      <xs:extension base="tns:quantity">
+        <xs:attribute name="currency" type="xs:string" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+</xs:schema>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written schema: other prefix, default namespace, include, import, extension, list -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:shop" xmlns:t="urn:types"
+            targetNamespace="urn:shop" elementFormDefault="qualified">
+  <xsd:annotation>
+    <xsd:documentation>Shop</xsd:documentation>
+  </xsd:annotation>
+  <xsd:include schemaLocation="xsd-common.xsd"/>
+  <xsd:import namespace="urn:types" schemaLocation="xsd-types.xsd"/>
+  <xsd:element name="order" type="order"/>
+  <xsd:complexType name="order">
+    <xsd:complexContent>
+      <xsd:extension base="entity">
+        <xsd:sequence>
+          <xsd:element name="line" maxOccurs="unbounded">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element ref="t:code"/>
+                <xsd:element name="quantity" type="t:quantity" minOccurs="0" default="1"/>
+                <xsd:element name="price" type="t:amount" minOccurs="0" nillable="true"/>
+              </xsd:sequence>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="tags" type="tags" minOccurs="0"/>
+          <xsd:element name="comment" type="xsd:string" minOccurs="0" form="unqualified"/>
+        </xsd:sequence>
+        <xsd:attribute name="status" use="required">
+          <xsd:simpleType>
+            <xsd:restriction base="xsd:token">
+              <xsd:enumeration value="new"/>
+              <xsd:enumeration value="paid"/>
+            </xsd:restriction>
+          </xsd:simpleType>
+        </xsd:attribute>
+        <xsd:attribute ref="t:priority"/>
+      </xsd:extension>
+    </xsd:complexContent>
+  </xsd:complexType>
+  <xsd:simpleType name="tags">
+    <xsd:restriction>
+      <xsd:simpleType>
+        <xsd:list itemType="xsd:NCName"/>
+      </xsd:simpleType>
+      <xsd:maxLength value="3"/>
+    </xsd:restriction>
+  </xsd:simpleType>
+</xsd:schema>
