@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Included schema: same target namespace -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:shop" elementFormDefault="qualified">
+  <xs:complexType name="entity">
+    <xs:sequence>
+      <xs:element name="id" type="xs:positiveInteger"/>
+    </xs:sequence>
+    <xs:attribute name="version" type="xs:int" fixed="1"/>
+  </xs:complexType>
+</xs:schema>

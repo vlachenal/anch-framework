@@ -8,8 +8,8 @@
  * AnCH XML library reads and writes XML 1.0 documents with namespaces, with an API shaped like anch-json: objects
  * described by \c anch::Mapping written and read on streams, a DOM (documents as modifiable trees), a SAX reader
  * based on events, and reader and writer contexts. It has no external dependency.\n
- * It generates the XML schemas (XSD) of the described objects. Reading schemas and validating documents against
- * them, then the \c anch-xml-gen generator, are the next steps of its design (\c anch-xml/anch-xml.todo ).
+ * It generates and reads XML schemas (XSD). Validating documents against them, then the \c anch-xml-gen generator,
+ * are the next steps of its design (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
  *
@@ -82,6 +82,15 @@
  *   \ref anch::xml::xsd::Generated::warnings "warnings": the objects mapping still checks them.
  *
  * Documents written by \c anch::xml::serialize are valid for these schemas.
+ *
+ * \ref anch::xml::xsd::parse "anch::xml::xsd::parse" reads a schema document into the same model, with the documents
+ * it includes and imports (found by a \ref anch::xml::xsd::Resolver "Resolver"), and
+ * \ref anch::xml::xsd::load "anch::xml::xsd::load" reads a schema file and its local files. The supported subset is
+ * the one of the generated schemas and of usual data schemas: \c xs:element , \c xs:attribute , \c xs:complexType
+ * ( \c xs:sequence , \c xs:simpleContent and \c xs:complexContent extensions), \c xs:simpleType (restriction with
+ * facets, \c xs:list ), \c xs:annotation , \c xs:include and \c xs:import . Other constructs ( \c xs:choice ,
+ * \c xs:all , \c xs:any , \c xs:group , \c xs:union , substitution groups, ...) are refused with their path in the
+ * schema document ( \ref anch::xml::xsd::SchemaError "SchemaError").
  *
  * \section xml_dom_sec DOM
  *

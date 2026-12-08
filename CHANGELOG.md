@@ -28,7 +28,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
     registration order, anch-val constraints, errors with the XPath of the value;
   - XML schemas: `anch::xml::xsd::generate<T...>()` generates the schemas of described objects (model
     `anch::xml::xsd::SchemaSet`, `Schema`, `ComplexType`, `SimpleType`, ...; one schema by namespace with their
-    imports; constraints as facets, other ones as annotations and warnings), `anch::xml::xsd::write` writes them;
+    imports; constraints as facets, other ones as annotations and warnings), `anch::xml::xsd::write` writes them,
+    `anch::xml::xsd::parse` / `load` read them (supported subset, other constructs refused with their path,
+    `xs:include` and `xs:import` found by a `Resolver`);
   - DOM (`anch::xml::dom`: `parse`, `Document`, `Element`, `Node`, `serialize` with the missing namespace
     declarations added);
   - SAX reader (`anch::xml::Reader`: `XMLItem`, read bytes and `MappingError` notified to `anch::events` observers);
@@ -38,7 +40,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
   Safe for untrusted documents: document type declarations refused (no external entity, no entity expansion), UTF-8
   only, limits of `anch::xml::MappingOptions` (payload, depth, names, attributes, texts). Readers fuzzed by
-  `xml-reader`, DOM by `xml-dom`, objects by `xml-objects`. Reading schemas and validating documents come next
+  `xml-reader`, DOM by `xml-dom`, objects by `xml-objects`, schemas by `xsd-reader`. Validating documents comes next
   (`anch-xml/anch-xml.todo`).
 - anch-codec: XML plugin (target `anch::codec-xml`, option `ANCH_CODEC_XML`, built with anch-xml): codecs
   `anch::codec::Xml` (`application/xml`) and `anch::codec::XmlText` (`text/xml`, same options) of described objects

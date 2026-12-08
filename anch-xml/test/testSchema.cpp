@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <map>
+#include <sstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -366,6 +367,150 @@ testErrors() {
   anch::ut::assertTrue(raised, "Namespace not imported");
 }
 
+
+namespace {
+
+  /*! Resolver of written schemas */
+  anch::xml::xsd::Resolver
+  resolverOf(const std::map<std::string, std::string>& documents) {
+    return [documents](std::string_view location, std::string_view) -> anch::xml::xsd::Source {
+      auto iter = documents.find(std::string(location));
+      if(iter == documents.end()) {
+	return anch::xml::xsd::Source{std::string(location), nullptr};
+      }
+      return anch::xml::xsd::Source{iter->first, std::make_unique<std::istringstream>(iter->second)};
+    };
+  }
+
+  /*! Schema error raised by a schema document */
+  std::optional<anch::xml::xsd::SchemaError>
+  schemaError(const std::string& body, const anch::xml::xsd::Resolver& resolver = {}) {
+    std::istringstream input("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\""
+			     " xmlns:t=\"urn:t\">" + body + "</xs:schema>");
+    try {
+      anch::xml::xsd::parse(input, "t.xsd", resolver);
+    } catch(const anch::xml::xsd::SchemaError& error) {
+      return error;
+    }
+    return std::nullopt;
+  }
+
+  void
+  refuse(const std::string& body, std::string_view path, std::string_view message,
+	 const anch::xml::xsd::Resolver& resolver = {}) {
+    std::optional<anch::xml::xsd::SchemaError> error = schemaError(body, resolver);
+    anch::ut::assertThat(error && error->getPath() == path
+			 && std::string_view(error->what()).find(message) != std::string_view::npos,
+			 "'{}' should be refused: {}", body, error ? error->what() : "accepted");
+  }
+
+}
+
+void
+testRoundTrip() {
+  // Generated schemas -> documents -> parsed schemas: same model
+  const anch::xml::xsd::Generated generated = anch::xml::xsd::generate<Counter, Pet>();
+  std::map<std::string, std::string> documents;
+  for(const auto& [uri, schema] : generated.schemas.schemas()) {
+    documents[schema.location] = anch::xml::xsd::write(schema);
+  }
+  for(const auto& [uri, schema] : generated.schemas.schemas()) {
+    std::istringstream input(documents[schema.location]);
+    const anch::xml::xsd::SchemaSet parsed = anch::xml::xsd::parse(input, schema.location, resolverOf(documents));
+    for(const auto& [parsedUri, parsedSchema] : parsed.schemas()) {
+      anch::ut::assertThat(generated.schemas.find(parsedUri) != nullptr
+			   && *generated.schemas.find(parsedUri) == parsedSchema,
+			   "Schema '{}' read from '{}' differs:\n{}", parsedUri, schema.location,
+			   anch::xml::xsd::write(parsedSchema));
+    }
+  }
+}
+
+void
+testParse() {
+  const anch::xml::xsd::SchemaSet set = anch::xml::xsd::load("xsd-main.xsd");
+  anch::ut::assertThat(set.schemas().size() == 2, "Two namespaces expected");
+  const anch::xml::xsd::Schema& shop = *set.find("urn:shop");
+  anch::ut::assertThat(shop.location == "xsd-main.xsd" && shop.documentation == "Shop" && shop.imports.size() == 1
+		       && shop.imports[0].uri == "urn:types" && shop.complexTypes.size() == 2, "Shop schema");
+  // Default namespace, other prefix, included component
+  const anch::xml::xsd::Element* order = set.element(QName{"urn:shop", "order"});
+  const anch::xml::xsd::ComplexType* type = set.complexType(QName{"urn:shop", "order"});
+  anch::ut::assertThat(order != nullptr && order->type.name == QName{"urn:shop", "order"} && type != nullptr
+		       && type->base == QName{"urn:shop", "entity"} && !type->simpleContent
+		       && set.complexType(QName{"urn:shop", "entity"}) != nullptr
+		       && set.complexType(QName{"urn:shop", "entity"})->attributes[0].fixed == "1", "Order type");
+  const anch::xml::xsd::Element& line = child(*type, "line");
+  anch::ut::assertThat(!line.maxOccurs && line.qualified && line.type.complex
+		       && child(*line.type.complex, "code").ref == QName{"urn:types", "code"}
+		       && child(*line.type.complex, "quantity").type.name == QName{"urn:types", "quantity"}
+		       && child(*line.type.complex, "quantity").defaultValue == "1"
+		       && child(*line.type.complex, "price").nillable, "Line element");
+  anch::ut::assertThat(!child(*type, "comment").qualified && attribute(*type, "status").required
+		       && attribute(*type, "priority").ref == QName{"urn:types", "priority"}, "Form and attributes");
+  // List with facets
+  const anch::xml::xsd::SimpleType* tags = set.simpleType(QName{"urn:shop", "tags"});
+  anch::ut::assertThat(tags != nullptr && tags->list && tags->base.name == xs("NCName") && tags->facets.maxLength == 3,
+		       "Tags list");
+  // Imported schema
+  const anch::xml::xsd::SimpleType* quantity = set.simpleType(QName{"urn:types", "quantity"});
+  const anch::xml::xsd::ComplexType* amount = set.complexType(QName{"urn:types", "amount"});
+  anch::ut::assertThat(quantity != nullptr && quantity->facets.minExclusive == "0" && quantity->facets.totalDigits == 5
+		       && amount != nullptr && amount->simpleContent && amount->base == QName{"urn:types", "quantity"}
+		       && set.element(QName{"urn:types", "code"})->type.simple->facets.patterns
+		       == std::vector<std::string>{"[A-Z]{3}-\\d+"}
+		       && set.attribute(QName{"urn:types", "priority"})->defaultValue == "false", "Types schema");
+}
+
+void
+testParseErrors() {
+  refuse("<xs:complexType name=\"c\"><xs:choice/></xs:complexType>",
+	 "t.xsd:/xs:schema/xs:complexType[@name='c']/xs:choice", "xs:choice is not supported");
+  refuse("<xs:complexType name=\"c\"><xs:sequence><xs:element name=\"e\"><xs:complexType><xs:all/></xs:complexType>"
+	 "</xs:element></xs:sequence></xs:complexType>",
+	 "t.xsd:/xs:schema/xs:complexType[@name='c']/xs:sequence/xs:element[@name='e']/xs:complexType/xs:all",
+	 "xs:all is not supported");
+  refuse("<xs:element name=\"e\" type=\"p:t\"/>", "t.xsd:/xs:schema/xs:element[@name='e']", "prefix 'p' is not declared");
+  refuse("<xs:element name=\"e\" abstract=\"true\"/>", "t.xsd:/xs:schema/xs:element[@name='e']", "abstract");
+  refuse("<xs:element name=\"e\" foo=\"bar\"/>", "t.xsd:/xs:schema/xs:element[@name='e']", "'foo' is not supported");
+  refuse("<xs:element name=\"e\"/><xs:element name=\"e\"/>", "t.xsd:/xs:schema/xs:element[@name='e']",
+	 "declared twice");
+  refuse("<xs:complexType name=\"c\"><xs:sequence maxOccurs=\"2\"/></xs:complexType>",
+	 "t.xsd:/xs:schema/xs:complexType[@name='c']/xs:sequence", "sequences occur once");
+  refuse("<xs:complexType name=\"c\"><xs:sequence><xs:element name=\"e\" minOccurs=\"2\" maxOccurs=\"1\"/>"
+	 "</xs:sequence></xs:complexType>", "t.xsd:/xs:schema/xs:complexType[@name='c']/xs:sequence/xs:element[@name='e']",
+	 "maxOccurs is lower");
+  refuse("<xs:simpleType name=\"s\"><xs:union memberTypes=\"xs:int\"/></xs:simpleType>",
+	 "t.xsd:/xs:schema/xs:simpleType[@name='s']/xs:union", "xs:union is not supported");
+  refuse("<xs:simpleType name=\"s\"><xs:restriction base=\"xs:int\"><xs:minLength value=\"-1\"/></xs:restriction>"
+	 "</xs:simpleType>", "t.xsd:/xs:schema/xs:simpleType[@name='s']/xs:restriction/xs:minLength",
+	 "not a non negative integer");
+  refuse("<xs:include schemaLocation=\"other.xsd\"/>", "t.xsd:/xs:schema/xs:include", "needs a resolver");
+  refuse("<xs:group name=\"g\"/>", "t.xsd:/xs:schema/xs:group[@name='g']", "xs:group is not supported");
+  refuse("<xs:element name=\"e\">text</xs:element>", "t.xsd:/xs:schema/xs:element[@name='e']", "unexpected text");
+  // Imported documents
+  const anch::xml::xsd::Resolver resolver = resolverOf({
+      {"other.xsd", "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:other\">"
+       "<xs:element name=\"o\"><xs:any/></xs:element></xs:schema>"}});
+  refuse("<xs:import namespace=\"urn:x\" schemaLocation=\"other.xsd\"/>", "other.xsd:/xs:schema",
+	 "target namespace 'urn:other' is not the expected one ('urn:x')", resolver);
+  refuse("<xs:import namespace=\"urn:other\" schemaLocation=\"other.xsd\"/>",
+	 "other.xsd:/xs:schema/xs:element[@name='o']/xs:any", "xs:any is not supported", resolver);
+  refuse("<xs:import namespace=\"urn:y\" schemaLocation=\"missing.xsd\"/>", "t.xsd:/xs:schema/xs:import",
+	 "'missing.xsd' is not found", resolver);
+  refuse("<xs:import namespace=\"urn:y\" schemaLocation=\"http://example.com/y.xsd\"/>", "t.xsd",
+	 "is not a local file", anch::xml::xsd::fileResolver());
+  // Not a schema
+  std::istringstream input("<schema/>");
+  bool raised = false;
+  try {
+    anch::xml::xsd::parse(input);
+  } catch(const anch::xml::xsd::SchemaError& error) {
+    raised = error.getPath() == "/schema";
+  }
+  anch::ut::assertTrue(raised, "Root element has to be xs:schema");
+}
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -374,5 +519,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("generate", testGenerate)
     .add("namespaces", testNamespaces)
     .add("errors", testErrors)
+    .add("round-trip", testRoundTrip)
+    .add("parse", testParse)
+    .add("parse-errors", testParseErrors)
     ;
 }

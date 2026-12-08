@@ -23,6 +23,8 @@
 
 #include <compare>
 #include <cstddef>
+#include <functional>
+#include <istream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -458,6 +460,71 @@ namespace anch::xml::xsd {
     // Accessors -
 
   };
+
+  /*!
+   * \brief Schema document found by a \ref Resolver
+   *
+   * \since 0.4
+   */
+  struct Source {
+    /*! Resolved location (identifies the document: a document is read once) */
+    std::string location;
+
+    /*! Document content */
+    std::unique_ptr<std::istream> input;
+  };
+
+  /*!
+   * \brief Resolver of the documents of \c xs:include and \c xs:import : location ( \c schemaLocation ) and location
+   * of the document which refers to it -> document, with a \c nullptr input when it is not found
+   *
+   * \since 0.4
+   */
+  using Resolver = std::function<anch::xml::xsd::Source(std::string_view location, std::string_view base)>;
+
+  /*!
+   * Resolver of local files: locations are relative to the directory of the document which refers to them, URL (with
+   * \c :// ) are refused
+   *
+   * \return the resolver
+   */
+  ANCH_XML_EXPORT anch::xml::xsd::Resolver fileResolver();
+
+  /*!
+   * Read a schema document, and the documents it includes and imports (with their \c schemaLocation and a resolver).
+   * The supported subset is: \c xs:schema , \c xs:element , \c xs:attribute , \c xs:complexType ( \c xs:sequence ,
+   * \c xs:simpleContent and \c xs:complexContent extensions), \c xs:simpleType (restriction with facets,
+   * \c xs:list ), \c xs:annotation , \c xs:include and \c xs:import ; other constructs ( \c xs:choice , \c xs:all ,
+   * \c xs:any , \c xs:group , \c xs:union , substitution groups, ...) are refused.
+   *
+   * \param input the schema document
+   * \param location the location of the document (errors, relative locations)
+   * \param resolver the resolver of the included and imported documents (without resolver, \c xs:include is
+   *        refused and \c xs:import does not read documents)
+   * \param options the options (limits of the documents)
+   *
+   * \return the schemas by target namespace
+   *
+   * \throw anch::xml::xsd::SchemaError invalid or unsupported schema
+   * \throw anch::xml::MappingError invalid XML document or limit
+   */
+  ANCH_XML_EXPORT anch::xml::xsd::SchemaSet parse(std::istream& input, std::string_view location = {},
+						  const anch::xml::xsd::Resolver& resolver = {},
+						  const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
+
+  /*!
+   * Read a schema file, and the local files it includes and imports ( \ref fileResolver )
+   *
+   * \param path the file path
+   * \param options the options (limits of the documents)
+   *
+   * \return the schemas by target namespace
+   *
+   * \throw anch::xml::xsd::SchemaError invalid or unsupported schema, file not found
+   * \throw anch::xml::MappingError invalid XML document or limit
+   */
+  ANCH_XML_EXPORT anch::xml::xsd::SchemaSet load(const std::string& path,
+						 const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
 
   /*!
    * Write a schema document
