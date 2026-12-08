@@ -21,6 +21,7 @@
 #include "xml/mappingError.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <sstream>

@@ -24,8 +24,10 @@
 #include "xml/writerContext.hpp"
 
 #include <algorithm>
+#include <span>
 #include <spanstream>
 #include <sstream>
+#include <utility>
 
 using anch::xml::ErrorCode;
 using anch::xml::EventType;
