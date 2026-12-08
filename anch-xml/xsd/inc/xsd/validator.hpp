@@ -19,22 +19,22 @@
 */
 #pragma once
 
-#include "anch-xml-export.hpp"
+#include "anch-xsd-export.hpp"
 
 #include <istream>
 #include <memory>
 #include <string_view>
 
 #include "xml/mappingOptions.hpp"
-#include "xml/xsd/schema.hpp"
+#include "xsd/schema.hpp"
 
-namespace anch::xml::xsd::detail {
+namespace anch::xsd::detail {
 
   struct Compiled;
 
-}  // anch::xml::xsd::detail
+}  // anch::xsd::detail
 
-namespace anch::xml::xsd {
+namespace anch::xsd {
 
   /*!
    * \brief Validator of documents against XML schemas
@@ -53,12 +53,12 @@ namespace anch::xml::xsd {
    *
    * \since 0.4
    */
-  class ANCH_XML_EXPORT Validator {
+  class ANCH_XSD_EXPORT Validator {
 
     // Attributes +
   private:
     /*! Compiled schemas */
-    std::shared_ptr<const anch::xml::xsd::detail::Compiled> _compiled;
+    std::shared_ptr<const anch::xsd::detail::Compiled> _compiled;
     // Attributes -
 
     // Constructors +
@@ -68,9 +68,9 @@ namespace anch::xml::xsd {
      *
      * \param schemas the schemas
      *
-     * \throw anch::xml::xsd::SchemaError unresolved reference, invalid facet, unsupported built-in type or facet
+     * \throw anch::xsd::SchemaError unresolved reference, invalid facet, unsupported built-in type or facet
      */
-    explicit Validator(const anch::xml::xsd::SchemaSet& schemas);
+    explicit Validator(const anch::xsd::SchemaSet& schemas);
     // Constructors -
 
     // Methods +
@@ -102,4 +102,4 @@ namespace anch::xml::xsd {
 
   };
 
-}  // anch::xml::xsd
+}  // anch::xsd

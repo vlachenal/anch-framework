@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/xsd/validator.hpp"
+#include "xsd/validator.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -35,11 +35,11 @@
 using anch::xml::ErrorCode;
 using anch::xml::MappingError;
 using anch::xml::ReaderContext;
-using anch::xml::xsd::QName;
-using anch::xml::xsd::SchemaError;
-using anch::xml::xsd::SchemaSet;
-using anch::xml::xsd::TypeRef;
-using anch::xml::xsd::WhiteSpace;
+using anch::xsd::QName;
+using anch::xsd::SchemaError;
+using anch::xsd::SchemaSet;
+using anch::xsd::TypeRef;
+using anch::xsd::WhiteSpace;
 
 namespace {
 
@@ -587,7 +587,7 @@ namespace {
 
 }
 
-namespace anch::xml::xsd::detail {
+namespace anch::xsd::detail {
 
   /*! Restriction step: facets */
   struct Step {
@@ -664,22 +664,22 @@ namespace anch::xml::xsd::detail {
     const Complex* anyType = nullptr;
   };
 
-}  // anch::xml::xsd::detail
+}  // anch::xsd::detail
 
-using anch::xml::xsd::detail::AttributeDecl;
-using anch::xml::xsd::detail::Compiled;
-using anch::xml::xsd::detail::Complex;
-using anch::xml::xsd::detail::ElementDecl;
-using anch::xml::xsd::detail::Particle;
-using anch::xml::xsd::detail::Simple;
-using anch::xml::xsd::detail::Step;
+using anch::xsd::detail::AttributeDecl;
+using anch::xsd::detail::Compiled;
+using anch::xsd::detail::Complex;
+using anch::xsd::detail::ElementDecl;
+using anch::xsd::detail::Particle;
+using anch::xsd::detail::Simple;
+using anch::xsd::detail::Step;
 
 namespace {
 
   /*! Text of a qualified name */
   std::string
   text(const QName& name) {
-    if(name.uri == anch::xml::xsd::XS_URI) {
+    if(name.uri == anch::xsd::XS_URI) {
       return "xs:" + name.local;
     }
     return name.uri.empty() ? name.local : "{" + name.uri + "}" + name.local;
@@ -941,13 +941,13 @@ namespace {
     void
     compile() {
       for(const auto& [uri, schema] : _schemas.schemas()) {
-	for(const anch::xml::xsd::Element& element : schema.elements) {
+	for(const anch::xsd::Element& element : schema.elements) {
 	  global(QName{uri, element.name});
 	}
-	for(const anch::xml::xsd::ComplexType& type : schema.complexTypes) {
+	for(const anch::xsd::ComplexType& type : schema.complexTypes) {
 	  complexNamed(QName{uri, type.name});
 	}
-	for(const anch::xml::xsd::SimpleType& type : schema.simpleTypes) {
+	for(const anch::xsd::SimpleType& type : schema.simpleTypes) {
 	  simpleNamed(QName{uri, type.name});
 	}
       }
@@ -966,7 +966,7 @@ namespace {
       if(iter != _compiled.namedSimples.end()) {
 	return iter->second;
       }
-      if(name.uri == anch::xml::xsd::XS_URI) {
+      if(name.uri == anch::xsd::XS_URI) {
 	const Builtin* type = builtin(name.local);
 	if(type == nullptr) {
 	  return nullptr;
@@ -984,7 +984,7 @@ namespace {
 	_compiled.namedSimples.emplace(name, &res);
 	return &res;
       }
-      const anch::xml::xsd::SimpleType* type = _schemas.simpleType(name);
+      const anch::xsd::SimpleType* type = _schemas.simpleType(name);
       if(type == nullptr) {
 	return nullptr;
       }
@@ -1006,7 +1006,7 @@ namespace {
 	fail(path, "a simple type is expected");
       }
       if(ref.name.empty()) {
-	return simpleNamed(QName{std::string(anch::xml::xsd::XS_URI), "anySimpleType"});
+	return simpleNamed(QName{std::string(anch::xsd::XS_URI), "anySimpleType"});
       }
       const Simple* res = simpleNamed(ref.name);
       if(res == nullptr) {
@@ -1016,7 +1016,7 @@ namespace {
     }
 
     const Simple*
-    simple(const anch::xml::xsd::SimpleType& type, const std::string& path) {
+    simple(const anch::xsd::SimpleType& type, const std::string& path) {
       const std::string name = type.name.empty() ? path : type.name;
       const Simple* base = simpleRef(type.base, path);
       Simple res;
@@ -1030,7 +1030,7 @@ namespace {
 	res = *base;
       }
       res.name = name;
-      const anch::xml::xsd::Facets& facets = type.facets;
+      const anch::xsd::Facets& facets = type.facets;
       if(!facets.empty()) {
 	Step step;
 	const bool list = res.item != nullptr;
@@ -1102,10 +1102,10 @@ namespace {
 	}
 	return iter->second;
       }
-      if(name.uri == anch::xml::xsd::XS_URI && name.local == "anyType") {
+      if(name.uri == anch::xsd::XS_URI && name.local == "anyType") {
 	return const_cast<Complex*>(_compiled.anyType);
       }
-      const anch::xml::xsd::ComplexType* type = _schemas.complexType(name);
+      const anch::xsd::ComplexType* type = _schemas.complexType(name);
       if(type == nullptr) {
 	return nullptr;
       }
@@ -1116,7 +1116,7 @@ namespace {
     }
 
     void
-    complex(const anch::xml::xsd::ComplexType& type, const std::string& target, const std::string& path, Complex& res) {
+    complex(const anch::xsd::ComplexType& type, const std::string& target, const std::string& path, Complex& res) {
       res.compiling = true;
       if(type.simpleContent) {
 	res.simpleContent = true;
@@ -1140,10 +1140,10 @@ namespace {
 	res.sequence = base->sequence;
 	res.attributes = base->attributes;
       }
-      for(const anch::xml::xsd::Element& element : type.sequence) {
+      for(const anch::xsd::Element& element : type.sequence) {
 	res.sequence.push_back(particle(element, target, path));
       }
-      for(const anch::xml::xsd::Attribute& attribute : type.attributes) {
+      for(const anch::xsd::Attribute& attribute : type.attributes) {
 	AttributeDecl decl = this->attribute(attribute, target, path);
 	if(std::any_of(res.attributes.begin(), res.attributes.end(),
 		       [&decl](const AttributeDecl& other) { return other.name == decl.name; })) {
@@ -1156,9 +1156,9 @@ namespace {
     }
 
     AttributeDecl
-    attribute(const anch::xml::xsd::Attribute& attribute, const std::string& target, const std::string& path) {
+    attribute(const anch::xsd::Attribute& attribute, const std::string& target, const std::string& path) {
       AttributeDecl res;
-      const anch::xml::xsd::Attribute* declaration = &attribute;
+      const anch::xsd::Attribute* declaration = &attribute;
       if(!attribute.ref.empty()) {
 	declaration = _schemas.attribute(attribute.ref);
 	if(declaration == nullptr) {
@@ -1189,7 +1189,7 @@ namespace {
     }
 
     Particle
-    particle(const anch::xml::xsd::Element& element, const std::string& target, const std::string& path) {
+    particle(const anch::xsd::Element& element, const std::string& target, const std::string& path) {
       Particle res;
       res.minOccurs = element.minOccurs;
       res.maxOccurs = element.maxOccurs;
@@ -1213,7 +1213,7 @@ namespace {
       if(iter != _compiled.globals.end()) {
 	return iter->second;
       }
-      const anch::xml::xsd::Element* element = _schemas.element(name);
+      const anch::xsd::Element* element = _schemas.element(name);
       if(element == nullptr) {
 	return nullptr;
       }
@@ -1225,7 +1225,7 @@ namespace {
     }
 
     void
-    declare(ElementDecl& decl, const anch::xml::xsd::Element& element, const std::string& target,
+    declare(ElementDecl& decl, const anch::xsd::Element& element, const std::string& target,
 	    const std::string& path) {
       decl.nillable = element.nillable;
       decl.defaultValue = element.defaultValue;
@@ -1300,14 +1300,14 @@ namespace {
     }
 
     void
-    value(const anch::xml::xsd::detail::Simple& type, std::string_view value, std::string_view field = {}) {
+    value(const anch::xsd::detail::Simple& type, std::string_view value, std::string_view field = {}) {
       if(auto error = checkValue(type, value) ; error) {
 	fail(error->first, error->second, field);
       }
     }
 
     void
-    fixed(const anch::xml::xsd::detail::Simple& type, std::string_view value, const std::string& fixedValue,
+    fixed(const anch::xsd::detail::Simple& type, std::string_view value, const std::string& fixedValue,
 	  std::string_view field = {}) {
       const std::string normalized = normalize(value, type.whiteSpace);
       Value parsed;
@@ -1393,7 +1393,7 @@ namespace {
     }
 
     void
-    simpleContent(const ElementDecl& decl, const anch::xml::xsd::detail::Simple& type) {
+    simpleContent(const ElementDecl& decl, const anch::xsd::detail::Simple& type) {
       std::string content = this->content();
       if(content.empty() && (decl.fixed || decl.defaultValue)) {
 	content = decl.fixed ? *decl.fixed : *decl.defaultValue;
@@ -1511,14 +1511,14 @@ namespace {
 
 }
 
-anch::xml::xsd::Validator::Validator(const SchemaSet& schemas) {
+anch::xsd::Validator::Validator(const SchemaSet& schemas) {
   auto compiled = std::make_shared<Compiled>();
   Compiler(schemas, *compiled).compile();
   _compiled = std::move(compiled);
 }
 
 void
-anch::xml::xsd::Validator::validate(std::istream& input, const anch::xml::MappingOptions& options) const {
+anch::xsd::Validator::validate(std::istream& input, const anch::xml::MappingOptions& options) const {
   anch::xml::MappingOptions readOptions = options;
   readOptions.read_comments = false;
   ReaderContext reader(input, readOptions);
@@ -1526,7 +1526,7 @@ anch::xml::xsd::Validator::validate(std::istream& input, const anch::xml::Mappin
 }
 
 void
-anch::xml::xsd::Validator::validate(std::string_view document, const anch::xml::MappingOptions& options) const {
+anch::xsd::Validator::validate(std::string_view document, const anch::xml::MappingOptions& options) const {
   std::istringstream input{std::string(document)};
   validate(input, options);
 }

@@ -18,8 +18,8 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "xml/xml.hpp"
-#include "xml/xsd/generator.hpp"
-#include "xml/xsd/validator.hpp"
+#include "xsd/generator.hpp"
+#include "xsd/validator.hpp"
 
 #include <array>
 #include <cstdint>
@@ -36,7 +36,7 @@
 
 using anch::xml::ErrorCode;
 using anch::xml::MappingError;
-using anch::xml::xsd::Validator;
+using anch::xsd::Validator;
 
 // Model +
 enum class Kind { CAT, DOG };
@@ -130,7 +130,7 @@ namespace {
   validatorOf(std::string_view declarations, std::string_view root) {
     std::istringstream input("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" + std::string(declarations)
 			     + "<xs:element name=\"v\" " + std::string(root) + "/></xs:schema>");
-    return Validator(anch::xml::xsd::parse(input));
+    return Validator(anch::xsd::parse(input));
   }
 
   std::string
@@ -140,13 +140,13 @@ namespace {
 
   const Validator&
   animals() {
-    static const Validator validator(anch::xml::xsd::generate<Animal>().schemas);
+    static const Validator validator(anch::xsd::generate<Animal>().schemas);
     return validator;
   }
 
   const Validator&
   shop() {
-    static const Validator validator(anch::xml::xsd::load("xsd-main.xsd"));
+    static const Validator validator(anch::xsd::load("xsd-main.xsd"));
     return validator;
   }
 
@@ -371,7 +371,7 @@ testSchemaErrors() {
   const auto error = [](std::string_view declarations, std::string_view root, std::string_view expected) {
     try {
       validatorOf(declarations, root);
-    } catch(const anch::xml::xsd::SchemaError& error) {
+    } catch(const anch::xsd::SchemaError& error) {
       return std::string_view(error.what()).find(expected) != std::string_view::npos;
     }
     return false;

@@ -19,7 +19,7 @@
 */
 #pragma once
 
-#include "anch-xml-export.hpp"
+#include "anch-xsd-export.hpp"
 
 #include <compare>
 #include <cstddef>
@@ -36,7 +36,7 @@
 
 #include "xml/mappingOptions.hpp"
 
-namespace anch::xml::xsd {
+namespace anch::xsd {
 
   /*! XML Schema namespace */
   inline constexpr std::string_view XS_URI = "http://www.w3.org/2001/XMLSchema";
@@ -123,14 +123,14 @@ namespace anch::xml::xsd {
     std::optional<std::size_t> fractionDigits;
 
     /*! White space processing */
-    std::optional<anch::xml::xsd::WhiteSpace> whiteSpace;
+    std::optional<anch::xsd::WhiteSpace> whiteSpace;
 
     /*!
      * Check if no facet is set
      *
      * \return \c true when no facet is set
      */
-    ANCH_XML_EXPORT bool empty() const noexcept;
+    ANCH_XSD_EXPORT bool empty() const noexcept;
 
     /*! Compare facets */
     bool operator==(const Facets&) const = default;
@@ -144,15 +144,15 @@ namespace anch::xml::xsd {
    *
    * \since 0.4
    */
-  struct ANCH_XML_EXPORT TypeRef {
+  struct ANCH_XSD_EXPORT TypeRef {
     /*! Named type (built-in types are in \ref XS_URI ) */
-    anch::xml::xsd::QName name;
+    anch::xsd::QName name;
 
     /*! Anonymous simple type */
-    std::shared_ptr<anch::xml::xsd::SimpleType> simple;
+    std::shared_ptr<anch::xsd::SimpleType> simple;
 
     /*! Anonymous complex type */
-    std::shared_ptr<anch::xml::xsd::ComplexType> complex;
+    std::shared_ptr<anch::xsd::ComplexType> complex;
 
     /*!
      * Check if the type is set
@@ -175,13 +175,13 @@ namespace anch::xml::xsd {
     std::string name;
 
     /*! Restriction base type, or item type of a list */
-    anch::xml::xsd::TypeRef base;
+    anch::xsd::TypeRef base;
 
     /*! List of \ref base items (separated by white spaces) */
     bool list = false;
 
     /*! Facets (of the list for a list type) */
-    anch::xml::xsd::Facets facets;
+    anch::xsd::Facets facets;
 
     /*! Documentation */
     std::string documentation;
@@ -200,13 +200,13 @@ namespace anch::xml::xsd {
     std::string name;
 
     /*! Referenced global attribute */
-    anch::xml::xsd::QName ref;
+    anch::xsd::QName ref;
 
     /*! The attribute is in the target namespace (always for a global attribute) */
     bool qualified = false;
 
     /*! Type ( \c xs:anySimpleType when empty) */
-    anch::xml::xsd::TypeRef type;
+    anch::xsd::TypeRef type;
 
     /*! \c use="required" */
     bool required = false;
@@ -234,13 +234,13 @@ namespace anch::xml::xsd {
     std::string name;
 
     /*! Referenced global element */
-    anch::xml::xsd::QName ref;
+    anch::xsd::QName ref;
 
     /*! The element is in the target namespace (always for a global element) */
     bool qualified = true;
 
     /*! Type ( \c xs:anyType when empty) */
-    anch::xml::xsd::TypeRef type;
+    anch::xsd::TypeRef type;
 
     /*! Minimum occurrences (in a sequence) */
     std::size_t minOccurs = 1;
@@ -275,16 +275,16 @@ namespace anch::xml::xsd {
 
     /*! Extension base: complex type of a complex content, simple type of a simple content (empty without
      *  derivation) */
-    anch::xml::xsd::QName base;
+    anch::xsd::QName base;
 
     /*! Simple content: text of the \ref base type, and attributes */
     bool simpleContent = false;
 
     /*! Sequence of elements (complex content) */
-    std::vector<anch::xml::xsd::Element> sequence;
+    std::vector<anch::xsd::Element> sequence;
 
     /*! Attributes */
-    std::vector<anch::xml::xsd::Attribute> attributes;
+    std::vector<anch::xsd::Attribute> attributes;
 
     /*! Documentation */
     std::string documentation;
@@ -322,19 +322,19 @@ namespace anch::xml::xsd {
     std::string location;
 
     /*! Imported schemas */
-    std::vector<anch::xml::xsd::Import> imports;
+    std::vector<anch::xsd::Import> imports;
 
     /*! Global elements */
-    std::vector<anch::xml::xsd::Element> elements;
+    std::vector<anch::xsd::Element> elements;
 
     /*! Global attributes */
-    std::vector<anch::xml::xsd::Attribute> attributes;
+    std::vector<anch::xsd::Attribute> attributes;
 
     /*! Named complex types */
-    std::vector<anch::xml::xsd::ComplexType> complexTypes;
+    std::vector<anch::xsd::ComplexType> complexTypes;
 
     /*! Named simple types */
-    std::vector<anch::xml::xsd::SimpleType> simpleTypes;
+    std::vector<anch::xsd::SimpleType> simpleTypes;
 
     /*! Documentation */
     std::string documentation;
@@ -348,12 +348,12 @@ namespace anch::xml::xsd {
    *
    * \since 0.4
    */
-  class ANCH_XML_EXPORT SchemaSet {
+  class ANCH_XSD_EXPORT SchemaSet {
 
     // Attributes +
   private:
     /*! Schemas by target namespace */
-    std::map<std::string, anch::xml::xsd::Schema, std::less<>> _schemas;
+    std::map<std::string, anch::xsd::Schema, std::less<>> _schemas;
     // Attributes -
 
     // Methods +
@@ -365,7 +365,7 @@ namespace anch::xml::xsd {
      *
      * \return the schema
      */
-    anch::xml::xsd::Schema& schema(std::string_view uri);
+    anch::xsd::Schema& schema(std::string_view uri);
 
     /*!
      * Get the schema of a namespace
@@ -374,14 +374,14 @@ namespace anch::xml::xsd {
      *
      * \return the schema, \c nullptr when there is none
      */
-    const anch::xml::xsd::Schema* find(std::string_view uri) const noexcept;
+    const anch::xsd::Schema* find(std::string_view uri) const noexcept;
 
     /*!
      * Schemas getter
      *
      * \return the schemas by target namespace
      */
-    const std::map<std::string, anch::xml::xsd::Schema, std::less<>>& schemas() const noexcept;
+    const std::map<std::string, anch::xsd::Schema, std::less<>>& schemas() const noexcept;
 
     /*!
      * Find a global element
@@ -390,7 +390,7 @@ namespace anch::xml::xsd {
      *
      * \return the declaration, \c nullptr when there is none
      */
-    const anch::xml::xsd::Element* element(const anch::xml::xsd::QName& name) const noexcept;
+    const anch::xsd::Element* element(const anch::xsd::QName& name) const noexcept;
 
     /*!
      * Find a global attribute
@@ -399,7 +399,7 @@ namespace anch::xml::xsd {
      *
      * \return the declaration, \c nullptr when there is none
      */
-    const anch::xml::xsd::Attribute* attribute(const anch::xml::xsd::QName& name) const noexcept;
+    const anch::xsd::Attribute* attribute(const anch::xsd::QName& name) const noexcept;
 
     /*!
      * Find a named complex type
@@ -408,7 +408,7 @@ namespace anch::xml::xsd {
      *
      * \return the type, \c nullptr when there is none
      */
-    const anch::xml::xsd::ComplexType* complexType(const anch::xml::xsd::QName& name) const noexcept;
+    const anch::xsd::ComplexType* complexType(const anch::xsd::QName& name) const noexcept;
 
     /*!
      * Find a named simple type
@@ -417,7 +417,7 @@ namespace anch::xml::xsd {
      *
      * \return the type, \c nullptr when there is none
      */
-    const anch::xml::xsd::SimpleType* simpleType(const anch::xml::xsd::QName& name) const noexcept;
+    const anch::xsd::SimpleType* simpleType(const anch::xsd::QName& name) const noexcept;
 
     /*! Compare sets */
     bool operator==(const SchemaSet&) const = default;
@@ -430,7 +430,7 @@ namespace anch::xml::xsd {
    *
    * \since 0.4
    */
-  class ANCH_XML_EXPORT SchemaError: public std::runtime_error {
+  class ANCH_XSD_EXPORT SchemaError: public std::runtime_error {
 
     // Attributes +
   private:
@@ -480,7 +480,7 @@ namespace anch::xml::xsd {
    *
    * \since 0.4
    */
-  using Resolver = std::function<anch::xml::xsd::Source(std::string_view location, std::string_view base)>;
+  using Resolver = std::function<anch::xsd::Source(std::string_view location, std::string_view base)>;
 
   /*!
    * Resolver of local files: locations are relative to the directory of the document which refers to them, URL (with
@@ -488,7 +488,7 @@ namespace anch::xml::xsd {
    *
    * \return the resolver
    */
-  ANCH_XML_EXPORT anch::xml::xsd::Resolver fileResolver();
+  ANCH_XSD_EXPORT anch::xsd::Resolver fileResolver();
 
   /*!
    * Read a schema document, and the documents it includes and imports (with their \c schemaLocation and a resolver).
@@ -505,11 +505,11 @@ namespace anch::xml::xsd {
    *
    * \return the schemas by target namespace
    *
-   * \throw anch::xml::xsd::SchemaError invalid or unsupported schema
+   * \throw anch::xsd::SchemaError invalid or unsupported schema
    * \throw anch::xml::MappingError invalid XML document or limit
    */
-  ANCH_XML_EXPORT anch::xml::xsd::SchemaSet parse(std::istream& input, std::string_view location = {},
-						  const anch::xml::xsd::Resolver& resolver = {},
+  ANCH_XSD_EXPORT anch::xsd::SchemaSet parse(std::istream& input, std::string_view location = {},
+						  const anch::xsd::Resolver& resolver = {},
 						  const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
 
   /*!
@@ -520,10 +520,10 @@ namespace anch::xml::xsd {
    *
    * \return the schemas by target namespace
    *
-   * \throw anch::xml::xsd::SchemaError invalid or unsupported schema, file not found
+   * \throw anch::xsd::SchemaError invalid or unsupported schema, file not found
    * \throw anch::xml::MappingError invalid XML document or limit
    */
-  ANCH_XML_EXPORT anch::xml::xsd::SchemaSet load(const std::string& path,
+  ANCH_XSD_EXPORT anch::xsd::SchemaSet load(const std::string& path,
 						 const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
 
   /*!
@@ -533,7 +533,7 @@ namespace anch::xml::xsd {
    * \param out the output stream
    * \param options the options (indentation, declaration)
    */
-  ANCH_XML_EXPORT void write(const anch::xml::xsd::Schema& schema, std::ostream& out,
+  ANCH_XSD_EXPORT void write(const anch::xsd::Schema& schema, std::ostream& out,
 			     const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
 
   /*!
@@ -544,7 +544,7 @@ namespace anch::xml::xsd {
    *
    * \return the document
    */
-  ANCH_XML_EXPORT std::string write(const anch::xml::xsd::Schema& schema,
+  ANCH_XSD_EXPORT std::string write(const anch::xsd::Schema& schema,
 				    const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
 
-}  // anch::xml::xsd
+}  // anch::xsd

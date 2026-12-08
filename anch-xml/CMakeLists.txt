@@ -1,4 +1,4 @@
-# AnCH XML: XML 1.0 objects mapping, DOM, SAX reader, reader and writer contexts with namespaces (XSD generation: see anch-xml.todo)
+# AnCH XML: XML 1.0 objects mapping, DOM, SAX reader, reader and writer contexts with namespaces (XML schemas: xsd/)
 set(xml_public_deps anch::events anch::utils anch::val)
 set(xml_public_definitions)
 if(ANCH_UUID)
@@ -20,3 +20,9 @@ endif()
 if(ANCH_BUILD_EXAMPLES)
   add_subdirectory(examples)
 endif()
+
+# XML schemas (anch-xsd) +
+if(ANCH_BUILD_XSD)
+  add_subdirectory(xsd)
+endif()
+# XML schemas (anch-xsd) -

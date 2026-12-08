@@ -24,14 +24,3 @@ anch_add_executable(anch-xml-mapping-test SOURCES testMapping.cpp LIBS anch::xml
 foreach(test IN ITEMS write read round-trip errors collections format)
   add_test(NAME anch-xml-mapping-${test} COMMAND anch-xml-mapping-test -t ${test})
 endforeach()
-
-anch_add_executable(anch-xml-schema-test SOURCES testSchema.cpp LIBS anch::xml anch::ut)
-anch_copy_test_files(xsd-main.xsd xsd-common.xsd xsd-types.xsd)
-foreach(test IN ITEMS generate namespaces errors round-trip parse parse-errors)
-  add_test(NAME anch-xml-schema-${test} COMMAND anch-xml-schema-test -t ${test})
-endforeach()
-
-anch_add_executable(anch-xml-validator-test SOURCES testValidator.cpp LIBS anch::xml anch::ut)
-foreach(test IN ITEMS generated generated-errors hand-written builtins schema-errors)
-  add_test(NAME anch-xml-validator-${test} COMMAND anch-xml-validator-test -t ${test})
-endforeach()

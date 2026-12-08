@@ -22,8 +22,8 @@
  * as the document written from these objects; the validator does not fail on other documents.
  */
 #include "xml/xml.hpp"
-#include "xml/xsd/generator.hpp"
-#include "xml/xsd/validator.hpp"
+#include "xsd/generator.hpp"
+#include "xsd/validator.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -109,9 +109,9 @@ struct anch::xml::Element<Pet> {
 
 namespace {
 
-  const anch::xml::xsd::Validator&
+  const anch::xsd::Validator&
   validator() {
-    static const anch::xml::xsd::Validator instance(anch::xml::xsd::generate<Pet>().schemas);
+    static const anch::xsd::Validator instance(anch::xsd::generate<Pet>().schemas);
     return instance;
   }
 

@@ -19,7 +19,7 @@
 */
 #pragma once
 
-#include "anch-xml-export.hpp"
+#include "anch-xsd-export.hpp"
 
 #include <functional>
 #include <map>
@@ -31,9 +31,9 @@
 #include <vector>
 
 #include "xml/xml.hpp"
-#include "xml/xsd/schema.hpp"
+#include "xsd/schema.hpp"
 
-namespace anch::xml::xsd {
+namespace anch::xsd {
 
   /*!
    * \brief Options of the schemas generation
@@ -54,7 +54,7 @@ namespace anch::xml::xsd {
    *
    * \return the location
    */
-  ANCH_XML_EXPORT std::string defaultLocation(std::string_view uri);
+  ANCH_XSD_EXPORT std::string defaultLocation(std::string_view uri);
 
   /*!
    * \brief Generated schemas, and the constraints they do not express
@@ -63,7 +63,7 @@ namespace anch::xml::xsd {
    */
   struct Generated {
     /*! Schemas by target namespace */
-    anch::xml::xsd::SchemaSet schemas;
+    anch::xsd::SchemaSet schemas;
 
     /*! Constraints which are not expressed by facets (ECMAScript patterns, custom constraints, ...), with their path:
      *  they are written as \c xs:annotation and checked by the objects mapping */
@@ -89,11 +89,11 @@ namespace anch::xml::xsd {
    *        global components of a namespace declared twice differently
    */
   template<anch::xml::Mapped T, anch::xml::Mapped... U>
-  anch::xml::xsd::Generated generate(const anch::xml::xsd::GenerationOptions& options = {});
+  anch::xsd::Generated generate(const anch::xsd::GenerationOptions& options = {});
 
-}  // anch::xml::xsd
+}  // anch::xsd
 
-namespace anch::xml::xsd::detail {
+namespace anch::xsd::detail {
 
   /*! Kind of a built-in type: the facets it accepts */
   enum class Kind {
@@ -110,10 +110,10 @@ namespace anch::xml::xsd::detail {
     std::string builtin;
 
     /*! Base kind */
-    anch::xml::xsd::detail::Kind kind = anch::xml::xsd::detail::Kind::STRING;
+    anch::xsd::detail::Kind kind = anch::xsd::detail::Kind::STRING;
 
     /*! Facets (first pattern only) */
-    anch::xml::xsd::Facets facets;
+    anch::xsd::Facets facets;
 
     /*! Other patterns (each one restricts the type again) */
     std::vector<std::string> patterns;
@@ -126,14 +126,14 @@ namespace anch::xml::xsd::detail {
      *
      * \param pattern the XSD pattern
      */
-    ANCH_XML_EXPORT void pattern(const std::string& pattern);
+    ANCH_XSD_EXPORT void pattern(const std::string& pattern);
 
     /*!
      * Build the type
      *
      * \return a built-in type or an anonymous restriction
      */
-    ANCH_XML_EXPORT anch::xml::xsd::TypeRef build() const;
+    ANCH_XSD_EXPORT anch::xsd::TypeRef build() const;
   };
 
   /*!
@@ -141,12 +141,12 @@ namespace anch::xml::xsd::detail {
    *
    * \since 0.4
    */
-  class ANCH_XML_EXPORT GeneratorState {
+  class ANCH_XSD_EXPORT GeneratorState {
 
     // Attributes +
   protected:
     /*! Generated schemas and warnings */
-    anch::xml::xsd::Generated _generated;
+    anch::xsd::Generated _generated;
 
     /*! Named complex types generated (or being generated): namespace, name -> C++ type */
     std::map<std::pair<std::string, std::string>, std::type_index> _named;
@@ -162,7 +162,7 @@ namespace anch::xml::xsd::detail {
      *
      * \return the schemas
      */
-    anch::xml::xsd::Generated& generated() noexcept;
+    anch::xsd::Generated& generated() noexcept;
 
     /*!
      * Import a schema in another one
@@ -180,7 +180,7 @@ namespace anch::xml::xsd::detail {
      *
      * \throw std::logic_error element declared differently
      */
-    void addElement(const std::string& uri, const anch::xml::xsd::Element& element);
+    void addElement(const std::string& uri, const anch::xsd::Element& element);
 
     /*!
      * Declare a global attribute (once)
@@ -190,7 +190,7 @@ namespace anch::xml::xsd::detail {
      *
      * \throw std::logic_error attribute declared differently
      */
-    void addAttribute(const std::string& uri, const anch::xml::xsd::Attribute& attribute);
+    void addAttribute(const std::string& uri, const anch::xsd::Attribute& attribute);
 
     /*!
      * Name a simple type (simple content base): built-in types are kept, anonymous types are declared in the schema
@@ -201,7 +201,7 @@ namespace anch::xml::xsd::detail {
      *
      * \return the type name
      */
-    anch::xml::xsd::QName nameSimpleType(const anch::xml::xsd::TypeRef& type, const std::string& uri,
+    anch::xsd::QName nameSimpleType(const anch::xsd::TypeRef& type, const std::string& uri,
 					 const std::string& name);
 
     /*!
@@ -219,7 +219,7 @@ namespace anch::xml::xsd::detail {
      *
      * \param options the options
      */
-    void locate(const anch::xml::xsd::GenerationOptions& options);
+    void locate(const anch::xsd::GenerationOptions& options);
     // Methods -
 
   };
@@ -229,7 +229,7 @@ namespace anch::xml::xsd::detail {
    *
    * \since 0.4
    */
-  class Generator: public anch::xml::xsd::detail::GeneratorState {
+  class Generator: public anch::xsd::detail::GeneratorState {
 
     // Methods +
   public:
@@ -257,7 +257,7 @@ namespace anch::xml::xsd::detail {
      * \return the type
      */
     template<typename V, typename... C>
-    anch::xml::xsd::TypeRef typeOf(const std::string& uri, const std::string& schemaUri, const std::string& path,
+    anch::xsd::TypeRef typeOf(const std::string& uri, const std::string& schemaUri, const std::string& path,
 				   bool collapse, std::vector<std::string>& notes, const C&... constraints);
 
     /*!
@@ -272,7 +272,7 @@ namespace anch::xml::xsd::detail {
      * \return the type
      */
     template<typename V>
-    anch::xml::xsd::TypeRef complexTypeOf(const std::string& uri, const std::string& schemaUri,
+    anch::xsd::TypeRef complexTypeOf(const std::string& uri, const std::string& schemaUri,
 					  const std::string& path);
 
     /*!
@@ -288,7 +288,7 @@ namespace anch::xml::xsd::detail {
      * \return the type
      */
     template<typename V, typename... C>
-    anch::xml::xsd::TypeRef simpleTypeOf(bool collapse, std::vector<std::string>& notes, const C&... constraints);
+    anch::xsd::TypeRef simpleTypeOf(bool collapse, std::vector<std::string>& notes, const C&... constraints);
     // Methods -
 
   };
@@ -306,10 +306,10 @@ namespace anch::xml::xsd::detail {
     // Attributes +
   private:
     /*! Generator */
-    anch::xml::xsd::detail::Generator& _generator;
+    anch::xsd::detail::Generator& _generator;
 
     /*! Complex type */
-    anch::xml::xsd::ComplexType& _type;
+    anch::xsd::ComplexType& _type;
 
     /*! Namespace of the elements of the type */
     std::string _uri;
@@ -332,7 +332,7 @@ namespace anch::xml::xsd::detail {
      * \param schemaUri the namespace of the schema where the type is defined
      * \param path the path of the type
      */
-    TypeMapper(anch::xml::xsd::detail::Generator& generator, anch::xml::xsd::ComplexType& type, std::string uri,
+    TypeMapper(anch::xsd::detail::Generator& generator, anch::xsd::ComplexType& type, std::string uri,
 	       std::string schemaUri, std::string path);
     // Constructors -
 
@@ -411,11 +411,11 @@ namespace anch::xml::xsd::detail {
      * \param element the declaration (name, occurrences, type)
      * \param uri the element namespace
      */
-    void place(anch::xml::xsd::Element element, const std::string& uri);
+    void place(anch::xsd::Element element, const std::string& uri);
     // Methods -
 
   };
 
-}  // anch::xml::xsd::detail
+}  // anch::xsd::detail
 
-#include "xml/xsd/impl/generator.hpp"
+#include "xsd/impl/generator.hpp"

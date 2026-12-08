@@ -301,25 +301,25 @@ Réalisation de la révision (2026-12-08, PR #58)
 - anch-rest : test de bout en bout (anch-rest-xml-test : produces / consumes, 400 avec chemin, 413, DTD refusée) ;
   anch-msg passe par Codecs, sans code propre.
 
-Étape 5 : XSD natif (révision validée le 2026-12-08, branche xml-schema, une PR avec un push par étape)
+Étape 5 : XSD natif (révision validée le 2026-12-08, branche xsd-schema, une PR avec un push par étape)
 - Pas de xmllint ni d'autre dépendance : comme anch-oas lit OpenAPI nativement, anch-xml lit et écrit les XSD et
   valide les documents lui-même. La lecture des XSD (prévue pour anch-xml-gen) est avancée ici. Le point « lire et
   appliquer un XSD à l'exécution : hors périmètre » est remplacé par un validateur public limité au sous-ensemble.
-- X1. Modèle anch::xml::xsd (Schema, Element, Attribute, ComplexType, SimpleType, Facets, SchemaSet par espace de
-  noms), génération à partir des descriptions (anch::xml::xsd::generate<T, U...>() : racines Element<T>, types
+- X1. Modèle anch::xsd (Schema, Element, Attribute, ComplexType, SimpleType, Facets, SchemaSet par espace de
+  noms), génération à partir des descriptions (anch::xsd::generate<T, U...>() : racines Element<T>, types
   complexes nommés quand l'espace de noms est celui de Element<T>, anonymes sinon (récursion sans nom refusée),
   required -> minOccurs, collections -> maxOccurs / minItems / maxItems, maps -> entry / key / value avec
   minProperties / maxProperties, nullables -> nillable, anch::xml::ns -> déclarations globales de l'autre espace de
   noms et xs:import, collapse -> xs:token, ScalarMapping -> enumeration, UUID et dates -> motifs RFC 3339 ;
   facettes des contraintes applicables au type, les autres (motif ECMAScript, multipleOf, format, custom, ...) en
-  xs:annotation avec un avertissement), écriture (anch::xml::xsd::write).
-- X2. Lecture (anch::xml::xsd::parse, par le DOM) du sous-ensemble : xs:schema (targetNamespace, element /
+  xs:annotation avec un avertissement), écriture (anch::xsd::write).
+- X2. Lecture (anch::xsd::parse, par le DOM) du sous-ensemble : xs:schema (targetNamespace, element /
   attributeFormDefault), xs:element (global, local, ref, type, minOccurs, maxOccurs, nillable, default, fixed, form),
   xs:attribute (use, default, fixed, ref, form), xs:complexType (sequence, simpleContent / extension, complexContent
   / extension), xs:simpleType (restriction et facettes, list), xs:annotation, xs:include / xs:import de fichiers
   locaux. Le reste (choice, all, any, group, attributeGroup, union, substitutionGroup, redefine, ...) est refusé
   (erreur avec le chemin XPath dans le schéma) ; une option strict ne servira qu'au générateur (étape 6).
-- X3. Validateur public (anch::xml::xsd::Validator) en flux sur ReaderContext : séquences (ordre, minOccurs /
+- X3. Validateur public (anch::xsd::Validator) en flux sur ReaderContext : séquences (ordre, minOccurs /
   maxOccurs), attributs (use, fixed), xsi:nil, formes lexicales des types prédéfinis (XSD 1.1 pour INF), facettes
   (motifs par anch-val xsdPattern) ; erreurs MappingError avec le chemin XPath.
   Fait : schémas compilés une fois (types résolus, motifs compilés, cycles de dérivation refusés, récursion par le
@@ -328,6 +328,9 @@ Réalisation de la révision (2026-12-08, PR #58)
   un élément vide, chemins comme le mapping (text() du contenu simple d'un type complexe). Non vérifiés : unicité
   des ID, cibles des IDREF, préfixes des valeurs xs:QName ; xsi:type refusé. Le mapping est aligné sur le schéma :
   xsi:nil="true" refusé sur une valeur non nullable, contenu d'un élément nil refusé, xsi:type refusé.
+- Bibliothèque à part (demande du 2026-12-08) : anch-xml n'a pas besoin des XSD ; anch-xsd (anch::xsd,
+  option ANCH_BUILD_XSD) dans anch-xml/xsd/ (inc, src, test, examples, page anch-xsd.dox), en-têtes xsd/...,
+  namespace anch::xsd (pas anch::xml::xsd : XSD implique XML), macro d'export ANCH_XSD_EXPORT.
 - Tests sans outil externe : aller-retour du schéma (généré -> écrit -> relu -> même modèle), documents écrits par
   anch-xml valides pour le schéma de leurs descriptions, documents invalides refusés avec le bon chemin, schémas et
   documents écrits à la main de validité connue (spécification). Fuzzing xsd-reader et xsd-validator (dont : objets

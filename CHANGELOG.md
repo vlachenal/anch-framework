@@ -27,11 +27,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
     `wrapped`, `ns`, `collapse`; root elements declared by `anch::xml::Element<T>`; strict reading in the
     registration order, `xsi:nil` only on nullable values and `xsi:type` refused (as XML Schema), anch-val
     constraints, errors with the XPath of the value;
-  - XML schemas: `anch::xml::xsd::generate<T...>()` generates the schemas of described objects (model
-    `anch::xml::xsd::SchemaSet`, `Schema`, `ComplexType`, `SimpleType`, ...; one schema by namespace with their
-    imports; constraints as facets, other ones as annotations and warnings), `anch::xml::xsd::write` writes them,
-    `anch::xml::xsd::parse` / `load` read them (supported subset, other constructs refused with their path,
-    `xs:include` and `xs:import` found by a `Resolver`), `anch::xml::xsd::Validator` validates documents against
+  - XML schemas, in a library of their own (target `anch::xsd`, option `ANCH_BUILD_XSD`, `anch-xml/xsd/`):
+    `anch::xsd::generate<T...>()` generates the schemas of described objects (model
+    `anch::xsd::SchemaSet`, `Schema`, `ComplexType`, `SimpleType`, ...; one schema by namespace with their
+    imports; constraints as facets, other ones as annotations and warnings), `anch::xsd::write` writes them,
+    `anch::xsd::parse` / `load` read them (supported subset, other constructs refused with their path,
+    `xs:include` and `xs:import` found by a `Resolver`), `anch::xsd::Validator` validates documents against
     them (native, streamed, errors with their path);
   - DOM (`anch::xml::dom`: `parse`, `Document`, `Element`, `Node`, `serialize` with the missing namespace
     declarations added);

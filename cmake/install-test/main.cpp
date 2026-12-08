@@ -44,6 +44,10 @@
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 #endif
+#ifdef ANCH_TEST_XSD
+#include "xsd/generator.hpp"
+#include "xsd/validator.hpp"
+#endif
 #ifdef ANCH_TEST_MSG
 #include "msg/connection.hpp"
 #include "msg/memoryBroker.hpp"
@@ -201,6 +205,15 @@ main() {
     const std::string xml = anch::xml::serialize(pet);
     std::istringstream xmlInput(xml);
     check(anch::xml::deserialize<Pet>(xmlInput).name == "Rex", "anch-xml mapping: '" + xml + "'");
+#ifdef ANCH_TEST_XSD
+    // anch-xsd
+    try {
+      anch::xsd::Validator(anch::xsd::generate<Pet>().schemas).validate(xml);
+      check(true, "anch-xsd: document valid for the generated schema");
+    } catch(const anch::xml::MappingError& error) {
+      check(false, std::string("anch-xsd: ") + error.what());
+    }
+#endif
   }
 #endif
   std::cout << failures << " failure(s)" << std::endl;

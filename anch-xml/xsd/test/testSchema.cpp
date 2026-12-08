@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/xsd/generator.hpp"
+#include "xsd/generator.hpp"
 
 #include <array>
 #include <cstdint>
@@ -34,7 +34,7 @@
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
 
-using anch::xml::xsd::QName;
+using anch::xsd::QName;
 
 // Model +
 enum class Status { AVAILABLE, SOLD };
@@ -214,9 +214,9 @@ struct anch::xml::Element<Conflict> {
 
 namespace {
 
-  const anch::xml::xsd::Element&
-  child(const anch::xml::xsd::ComplexType& type, std::string_view name) {
-    for(const anch::xml::xsd::Element& element : type.sequence) {
+  const anch::xsd::Element&
+  child(const anch::xsd::ComplexType& type, std::string_view name) {
+    for(const anch::xsd::Element& element : type.sequence) {
       if(element.name == name || element.ref.local == name) {
 	return element;
       }
@@ -224,9 +224,9 @@ namespace {
     throw std::invalid_argument("no element " + std::string(name));
   }
 
-  const anch::xml::xsd::Attribute&
-  attribute(const anch::xml::xsd::ComplexType& type, std::string_view name) {
-    for(const anch::xml::xsd::Attribute& attribute : type.attributes) {
+  const anch::xsd::Attribute&
+  attribute(const anch::xsd::ComplexType& type, std::string_view name) {
+    for(const anch::xsd::Attribute& attribute : type.attributes) {
       if(attribute.name == name || attribute.ref.local == name) {
 	return attribute;
       }
@@ -236,7 +236,7 @@ namespace {
 
   QName
   xs(std::string_view local) {
-    return QName{std::string(anch::xml::xsd::XS_URI), std::string(local)};
+    return QName{std::string(anch::xsd::XS_URI), std::string(local)};
   }
 
   template<typename F>
@@ -254,60 +254,60 @@ namespace {
 
 void
 testGenerate() {
-  const anch::xml::xsd::Generated generated = anch::xml::xsd::generate<Pet>();
-  const anch::xml::xsd::SchemaSet& set = generated.schemas;
+  const anch::xsd::Generated generated = anch::xsd::generate<Pet>();
+  const anch::xsd::SchemaSet& set = generated.schemas;
   anch::ut::assertThat(set.schemas().size() == 2 && set.find("urn:pets") != nullptr && set.find("urn:notes") != nullptr,
 		       "Two schemas expected");
-  const anch::xml::xsd::Schema& pets = *set.find("urn:pets");
+  const anch::xsd::Schema& pets = *set.find("urn:pets");
   anch::ut::assertThat(pets.location == "urn_pets.xsd" && pets.imports.size() == 1 && pets.imports[0].uri == "urn:notes"
 		       && pets.imports[0].location == "urn_notes.xsd", "Imports");
   // Root element and named type
-  const anch::xml::xsd::Element* root = set.element(QName{"urn:pets", "pet"});
+  const anch::xsd::Element* root = set.element(QName{"urn:pets", "pet"});
   anch::ut::assertThat(root != nullptr && root->type.name == QName{"urn:pets", "pet"}, "Root element");
-  const anch::xml::xsd::ComplexType* pet = set.complexType(QName{"urn:pets", "pet"});
+  const anch::xsd::ComplexType* pet = set.complexType(QName{"urn:pets", "pet"});
   anch::ut::assertThat(pet != nullptr && pet->sequence.size() == 9 && pet->attributes.size() == 2, "Pet type");
   // Attributes
-  const anch::xml::xsd::Attribute& id = attribute(*pet, "id");
+  const anch::xsd::Attribute& id = attribute(*pet, "id");
   anch::ut::assertThat(id.required && !id.qualified && id.type.name == xs("long"), "id attribute");
-  const anch::xml::xsd::Attribute& status = attribute(*pet, "status");
+  const anch::xsd::Attribute& status = attribute(*pet, "status");
   anch::ut::assertThat(!status.required && status.type.simple && status.type.simple->base.name == xs("token")
 		       && status.type.simple->facets.enumeration == std::vector<std::string>{"available", "sold"},
 		       "status attribute");
   // Scalars and facets
-  const anch::xml::xsd::Element& name = child(*pet, "name");
+  const anch::xsd::Element& name = child(*pet, "name");
   anch::ut::assertThat(name.minOccurs == 1 && name.maxOccurs == 1 && !name.nillable && name.type.simple
 		       && name.type.simple->facets.minLength == 1 && name.type.simple->facets.maxLength == 20
 		       && name.type.simple->facets.patterns.empty()
 		       && name.documentation == "pattern (ECMAScript) '^[A-Z]'", "name element");
-  const anch::xml::xsd::Element& age = child(*pet, "age");
+  const anch::xsd::Element& age = child(*pet, "age");
   anch::ut::assertThat(age.minOccurs == 0 && age.nillable && age.type.simple->base.name == xs("int")
 		       && age.type.simple->facets.minInclusive == "0" && age.type.simple->facets.maxExclusive == "50",
 		       "age element");
   // Collections
-  const anch::xml::xsd::Element& tag = child(*pet, "tag");
+  const anch::xsd::Element& tag = child(*pet, "tag");
   anch::ut::assertThat(tag.minOccurs == 0 && tag.maxOccurs == 3 && tag.type.simple->facets.maxLength == 5, "tag element");
-  const anch::xml::xsd::Element& photos = child(*pet, "photos");
+  const anch::xsd::Element& photos = child(*pet, "photos");
   anch::ut::assertThat(photos.minOccurs == 0 && photos.maxOccurs == 1 && photos.type.complex
 		       && photos.type.complex->sequence.size() == 1 && photos.type.complex->sequence[0].name == "photo"
 		       && !photos.type.complex->sequence[0].maxOccurs
 		       && photos.type.complex->sequence[0].type.simple->facets.patterns
 		       == std::vector<std::string>{"[a-z]+\\.png"}, "photos element");
   // Objects, maps, texts
-  const anch::xml::xsd::Element& owner = child(*pet, "owner");
+  const anch::xsd::Element& owner = child(*pet, "owner");
   anch::ut::assertThat(owner.nillable && owner.type.complex && child(*owner.type.complex, "email").nillable,
 		       "owner element (anonymous: Owner element is in another namespace)");
-  const anch::xml::xsd::Element& price = child(*pet, "price");
+  const anch::xsd::Element& price = child(*pet, "price");
   anch::ut::assertThat(price.type.complex && price.type.complex->simpleContent
 		       && price.type.complex->base == QName{"urn:pets", "pet.price.text"}
 		       && set.simpleType(QName{"urn:pets", "pet.price.text"}) != nullptr
 		       && set.simpleType(QName{"urn:pets", "pet.price.text"})->base.name == xs("double")
 		       && attribute(*price.type.complex, "currency").type.simple->facets.length == 3, "price element");
-  const anch::xml::xsd::Element& entry = child(*child(*pet, "attributes").type.complex, "entry");
+  const anch::xsd::Element& entry = child(*child(*pet, "attributes").type.complex, "entry");
   anch::ut::assertThat(entry.minOccurs == 0 && entry.maxOccurs == 10 && entry.type.complex->sequence.size() == 2
 		       && entry.type.complex->sequence[0].name == "key", "attributes map");
   // Other namespace: reference to a global element
-  const anch::xml::xsd::Element& note = child(*pet, "note");
-  const anch::xml::xsd::Element* global = set.element(QName{"urn:notes", "note"});
+  const anch::xsd::Element& note = child(*pet, "note");
+  const anch::xsd::Element* global = set.element(QName{"urn:notes", "note"});
   anch::ut::assertThat(note.ref == QName{"urn:notes", "note"} && note.minOccurs == 0 && global != nullptr
 		       && global->type.name == xs("token"), "note reference");
   // Recursion through the named type
@@ -319,16 +319,16 @@ testGenerate() {
 
 void
 testNamespaces() {
-  anch::xml::xsd::GenerationOptions options;
+  anch::xsd::GenerationOptions options;
   options.location = [](std::string_view uri) { return uri.empty() ? std::string("main.xsd") : "owners.xsd"; };
-  const anch::xml::xsd::Generated generated = anch::xml::xsd::generate<Counter, Pet>(options);
-  const anch::xml::xsd::SchemaSet& set = generated.schemas;
+  const anch::xsd::Generated generated = anch::xsd::generate<Counter, Pet>(options);
+  const anch::xsd::SchemaSet& set = generated.schemas;
   anch::ut::assertThat(set.schemas().size() == 4, "4 schemas expected: {}", set.schemas().size());
-  const anch::xml::xsd::Schema& main = *set.find("");
+  const anch::xsd::Schema& main = *set.find("");
   anch::ut::assertThat(main.location == "main.xsd" && main.imports.size() == 1 && main.imports[0].location == "owners.xsd",
 		       "Main schema");
   // Fields read or written only are optional
-  const anch::xml::xsd::ComplexType& counter = *set.complexType(QName{"", "counter"});
+  const anch::xsd::ComplexType& counter = *set.complexType(QName{"", "counter"});
   anch::ut::assertThat(child(counter, "value").minOccurs == 1 && child(counter, "doubled").minOccurs == 0
 		       && child(counter, "input").minOccurs == 0, "Getters and setters");
   // Element of another namespace with the named type of this namespace
@@ -336,7 +336,7 @@ testNamespaces() {
 		       && set.element(QName{"urn:owners", "owner"})->type.name == QName{"urn:owners", "owner"}
 		       && set.complexType(QName{"urn:owners", "owner"}) != nullptr, "Named type of another namespace");
   // Generated documents
-  const std::string text = anch::xml::xsd::write(main);
+  const std::string text = anch::xsd::write(main);
   anch::ut::assertThat(text == "<?xml version=\"1.0\" encoding=\"UTF-8\"?><xs:schema"
 		       " xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:ns1=\"urn:owners\""
 		       " elementFormDefault=\"qualified\" attributeFormDefault=\"unqualified\">"
@@ -351,17 +351,17 @@ testNamespaces() {
 
 void
 testErrors() {
-  anch::ut::assertTrue(logicError([]() { anch::xml::xsd::generate<Tree>(); }, "/tree/root/child: recursive"),
+  anch::ut::assertTrue(logicError([]() { anch::xsd::generate<Tree>(); }, "/tree/root/child: recursive"),
 		       "Recursive type without element");
-  anch::ut::assertTrue(logicError([]() { anch::xml::xsd::generate<Conflict, Pet>(); }, "'note' of namespace 'urn:notes'"),
+  anch::ut::assertTrue(logicError([]() { anch::xsd::generate<Conflict, Pet>(); }, "'note' of namespace 'urn:notes'"),
 		       "Global element declared twice differently");
-  anch::xml::xsd::Schema schema;
-  schema.elements.push_back(anch::xml::xsd::Element{"a", {}, true, {QName{"urn:unknown", "t"}, {}, {}}, 1, 1, false,
+  anch::xsd::Schema schema;
+  schema.elements.push_back(anch::xsd::Element{"a", {}, true, {QName{"urn:unknown", "t"}, {}, {}}, 1, 1, false,
 						    {}, {}, {}});
   bool raised = false;
   try {
-    anch::xml::xsd::write(schema);
-  } catch(const anch::xml::xsd::SchemaError& error) {
+    anch::xsd::write(schema);
+  } catch(const anch::xsd::SchemaError& error) {
     raised = std::string_view(error.what()).find("'urn:unknown'") != std::string_view::npos;
   }
   anch::ut::assertTrue(raised, "Namespace not imported");
@@ -371,25 +371,25 @@ testErrors() {
 namespace {
 
   /*! Resolver of written schemas */
-  anch::xml::xsd::Resolver
+  anch::xsd::Resolver
   resolverOf(const std::map<std::string, std::string>& documents) {
-    return [documents](std::string_view location, std::string_view) -> anch::xml::xsd::Source {
+    return [documents](std::string_view location, std::string_view) -> anch::xsd::Source {
       auto iter = documents.find(std::string(location));
       if(iter == documents.end()) {
-	return anch::xml::xsd::Source{std::string(location), nullptr};
+	return anch::xsd::Source{std::string(location), nullptr};
       }
-      return anch::xml::xsd::Source{iter->first, std::make_unique<std::istringstream>(iter->second)};
+      return anch::xsd::Source{iter->first, std::make_unique<std::istringstream>(iter->second)};
     };
   }
 
   /*! Schema error raised by a schema document */
-  std::optional<anch::xml::xsd::SchemaError>
-  schemaError(const std::string& body, const anch::xml::xsd::Resolver& resolver = {}) {
+  std::optional<anch::xsd::SchemaError>
+  schemaError(const std::string& body, const anch::xsd::Resolver& resolver = {}) {
     std::istringstream input("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\""
 			     " xmlns:t=\"urn:t\">" + body + "</xs:schema>");
     try {
-      anch::xml::xsd::parse(input, "t.xsd", resolver);
-    } catch(const anch::xml::xsd::SchemaError& error) {
+      anch::xsd::parse(input, "t.xsd", resolver);
+    } catch(const anch::xsd::SchemaError& error) {
       return error;
     }
     return std::nullopt;
@@ -397,8 +397,8 @@ namespace {
 
   void
   refuse(const std::string& body, std::string_view path, std::string_view message,
-	 const anch::xml::xsd::Resolver& resolver = {}) {
-    std::optional<anch::xml::xsd::SchemaError> error = schemaError(body, resolver);
+	 const anch::xsd::Resolver& resolver = {}) {
+    std::optional<anch::xsd::SchemaError> error = schemaError(body, resolver);
     anch::ut::assertThat(error && error->getPath() == path
 			 && std::string_view(error->what()).find(message) != std::string_view::npos,
 			 "'{}' should be refused: {}", body, error ? error->what() : "accepted");
@@ -409,38 +409,38 @@ namespace {
 void
 testRoundTrip() {
   // Generated schemas -> documents -> parsed schemas: same model
-  const anch::xml::xsd::Generated generated = anch::xml::xsd::generate<Counter, Pet>();
+  const anch::xsd::Generated generated = anch::xsd::generate<Counter, Pet>();
   std::map<std::string, std::string> documents;
   for(const auto& [uri, schema] : generated.schemas.schemas()) {
-    documents[schema.location] = anch::xml::xsd::write(schema);
+    documents[schema.location] = anch::xsd::write(schema);
   }
   for(const auto& [uri, schema] : generated.schemas.schemas()) {
     std::istringstream input(documents[schema.location]);
-    const anch::xml::xsd::SchemaSet parsed = anch::xml::xsd::parse(input, schema.location, resolverOf(documents));
+    const anch::xsd::SchemaSet parsed = anch::xsd::parse(input, schema.location, resolverOf(documents));
     for(const auto& [parsedUri, parsedSchema] : parsed.schemas()) {
       anch::ut::assertThat(generated.schemas.find(parsedUri) != nullptr
 			   && *generated.schemas.find(parsedUri) == parsedSchema,
 			   "Schema '{}' read from '{}' differs:\n{}", parsedUri, schema.location,
-			   anch::xml::xsd::write(parsedSchema));
+			   anch::xsd::write(parsedSchema));
     }
   }
 }
 
 void
 testParse() {
-  const anch::xml::xsd::SchemaSet set = anch::xml::xsd::load("xsd-main.xsd");
+  const anch::xsd::SchemaSet set = anch::xsd::load("xsd-main.xsd");
   anch::ut::assertThat(set.schemas().size() == 2, "Two namespaces expected");
-  const anch::xml::xsd::Schema& shop = *set.find("urn:shop");
+  const anch::xsd::Schema& shop = *set.find("urn:shop");
   anch::ut::assertThat(shop.location == "xsd-main.xsd" && shop.documentation == "Shop" && shop.imports.size() == 1
 		       && shop.imports[0].uri == "urn:types" && shop.complexTypes.size() == 2, "Shop schema");
   // Default namespace, other prefix, included component
-  const anch::xml::xsd::Element* order = set.element(QName{"urn:shop", "order"});
-  const anch::xml::xsd::ComplexType* type = set.complexType(QName{"urn:shop", "order"});
+  const anch::xsd::Element* order = set.element(QName{"urn:shop", "order"});
+  const anch::xsd::ComplexType* type = set.complexType(QName{"urn:shop", "order"});
   anch::ut::assertThat(order != nullptr && order->type.name == QName{"urn:shop", "order"} && type != nullptr
 		       && type->base == QName{"urn:shop", "entity"} && !type->simpleContent
 		       && set.complexType(QName{"urn:shop", "entity"}) != nullptr
 		       && set.complexType(QName{"urn:shop", "entity"})->attributes[0].fixed == "1", "Order type");
-  const anch::xml::xsd::Element& line = child(*type, "line");
+  const anch::xsd::Element& line = child(*type, "line");
   anch::ut::assertThat(!line.maxOccurs && line.qualified && line.type.complex
 		       && child(*line.type.complex, "code").ref == QName{"urn:types", "code"}
 		       && child(*line.type.complex, "quantity").type.name == QName{"urn:types", "quantity"}
@@ -449,12 +449,12 @@ testParse() {
   anch::ut::assertThat(!child(*type, "comment").qualified && attribute(*type, "status").required
 		       && attribute(*type, "priority").ref == QName{"urn:types", "priority"}, "Form and attributes");
   // List with facets
-  const anch::xml::xsd::SimpleType* tags = set.simpleType(QName{"urn:shop", "tags"});
+  const anch::xsd::SimpleType* tags = set.simpleType(QName{"urn:shop", "tags"});
   anch::ut::assertThat(tags != nullptr && tags->list && tags->base.name == xs("NCName") && tags->facets.maxLength == 3,
 		       "Tags list");
   // Imported schema
-  const anch::xml::xsd::SimpleType* quantity = set.simpleType(QName{"urn:types", "quantity"});
-  const anch::xml::xsd::ComplexType* amount = set.complexType(QName{"urn:types", "amount"});
+  const anch::xsd::SimpleType* quantity = set.simpleType(QName{"urn:types", "quantity"});
+  const anch::xsd::ComplexType* amount = set.complexType(QName{"urn:types", "amount"});
   anch::ut::assertThat(quantity != nullptr && quantity->facets.minExclusive == "0" && quantity->facets.totalDigits == 5
 		       && amount != nullptr && amount->simpleContent && amount->base == QName{"urn:types", "quantity"}
 		       && set.element(QName{"urn:types", "code"})->type.simple->facets.patterns
@@ -489,7 +489,7 @@ testParseErrors() {
   refuse("<xs:group name=\"g\"/>", "t.xsd:/xs:schema/xs:group[@name='g']", "xs:group is not supported");
   refuse("<xs:element name=\"e\">text</xs:element>", "t.xsd:/xs:schema/xs:element[@name='e']", "unexpected text");
   // Imported documents
-  const anch::xml::xsd::Resolver resolver = resolverOf({
+  const anch::xsd::Resolver resolver = resolverOf({
       {"other.xsd", "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:other\">"
        "<xs:element name=\"o\"><xs:any/></xs:element></xs:schema>"}});
   refuse("<xs:import namespace=\"urn:x\" schemaLocation=\"other.xsd\"/>", "other.xsd:/xs:schema",
@@ -499,13 +499,13 @@ testParseErrors() {
   refuse("<xs:import namespace=\"urn:y\" schemaLocation=\"missing.xsd\"/>", "t.xsd:/xs:schema/xs:import",
 	 "'missing.xsd' is not found", resolver);
   refuse("<xs:import namespace=\"urn:y\" schemaLocation=\"http://example.com/y.xsd\"/>", "t.xsd",
-	 "is not a local file", anch::xml::xsd::fileResolver());
+	 "is not a local file", anch::xsd::fileResolver());
   // Not a schema
   std::istringstream input("<schema/>");
   bool raised = false;
   try {
-    anch::xml::xsd::parse(input);
-  } catch(const anch::xml::xsd::SchemaError& error) {
+    anch::xsd::parse(input);
+  } catch(const anch::xsd::SchemaError& error) {
     raised = error.getPath() == "/schema";
   }
   anch::ut::assertTrue(raised, "Root element has to be xs:schema");

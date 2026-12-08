@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/xsd/schema.hpp"
+#include "xsd/schema.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -29,19 +29,19 @@
 
 #include "xml/dom.hpp"
 
-using anch::xml::xsd::Attribute;
-using anch::xml::xsd::ComplexType;
-using anch::xml::xsd::Element;
-using anch::xml::xsd::Facets;
-using anch::xml::xsd::QName;
-using anch::xml::xsd::Resolver;
-using anch::xml::xsd::Schema;
-using anch::xml::xsd::SchemaError;
-using anch::xml::xsd::SchemaSet;
-using anch::xml::xsd::SimpleType;
-using anch::xml::xsd::Source;
-using anch::xml::xsd::TypeRef;
-using anch::xml::xsd::WhiteSpace;
+using anch::xsd::Attribute;
+using anch::xsd::ComplexType;
+using anch::xsd::Element;
+using anch::xsd::Facets;
+using anch::xsd::QName;
+using anch::xsd::Resolver;
+using anch::xsd::Schema;
+using anch::xsd::SchemaError;
+using anch::xsd::SchemaSet;
+using anch::xsd::SimpleType;
+using anch::xsd::Source;
+using anch::xsd::TypeRef;
+using anch::xsd::WhiteSpace;
 
 using DomElement = anch::xml::dom::Element;
 
@@ -137,7 +137,7 @@ namespace {
       const anch::xml::dom::Document document = anch::xml::dom::parse(input, _context.options);
       const DomElement& root = document.root();
       Scope scope(*this, root);
-      if(root.uri() != anch::xml::xsd::XS_URI || root.local() != "schema") {
+      if(root.uri() != anch::xsd::XS_URI || root.local() != "schema") {
 	fail("the root element is not xs:schema");
       }
       checkAttributes(root, {"targetNamespace", "elementFormDefault", "attributeFormDefault", "version", "id",
@@ -166,8 +166,8 @@ namespace {
 	    fail("a schema can not import its target namespace");
 	  }
 	  if(std::find_if(schema.imports.begin(), schema.imports.end(),
-			  [&uri](const anch::xml::xsd::Import& import) { return import.uri == uri; }) == schema.imports.end()) {
-	    schema.imports.push_back(anch::xml::xsd::Import{uri, location});
+			  [&uri](const anch::xsd::Import& import) { return import.uri == uri; }) == schema.imports.end()) {
+	    schema.imports.push_back(anch::xsd::Import{uri, location});
 	  }
 	  if(!location.empty() && _context.resolver) {
 	    load(location, uri);
@@ -256,7 +256,7 @@ namespace {
       std::vector<const DomElement*> res;
       for(const anch::xml::dom::Node& node : element.children()) {
 	if(const DomElement* child = node.element() ; child != nullptr) {
-	  if(child->uri() != anch::xml::xsd::XS_URI) {
+	  if(child->uri() != anch::xsd::XS_URI) {
 	    fail("element '" + child->qualifiedName() + "' is not in the XML Schema namespace");
 	  }
 	  res.push_back(child);
@@ -752,8 +752,8 @@ namespace {
 
 }
 
-anch::xml::xsd::Resolver
-anch::xml::xsd::fileResolver() {
+anch::xsd::Resolver
+anch::xsd::fileResolver() {
   return [](std::string_view location, std::string_view base) -> Source {
     if(location.find("://") != std::string_view::npos) {
       throw SchemaError(std::string(base), "schema '" + std::string(location) + "' is not a local file");
@@ -772,7 +772,7 @@ anch::xml::xsd::fileResolver() {
 }
 
 SchemaSet
-anch::xml::xsd::parse(std::istream& input, std::string_view location, const Resolver& resolver,
+anch::xsd::parse(std::istream& input, std::string_view location, const Resolver& resolver,
 		      const anch::xml::MappingOptions& options) {
   SchemaSet set;
   Context context{set, resolver, options, {}};
@@ -784,11 +784,11 @@ anch::xml::xsd::parse(std::istream& input, std::string_view location, const Reso
 }
 
 SchemaSet
-anch::xml::xsd::load(const std::string& path, const anch::xml::MappingOptions& options) {
+anch::xsd::load(const std::string& path, const anch::xml::MappingOptions& options) {
   const std::string normalized = std::filesystem::path(path).lexically_normal().string();
   std::ifstream input(normalized, std::ios::binary);
   if(!input) {
     throw SchemaError(path, "schema file is not found");
   }
-  return anch::xml::xsd::parse(input, normalized, anch::xml::xsd::fileResolver(), options);
+  return anch::xsd::parse(input, normalized, anch::xsd::fileResolver(), options);
 }

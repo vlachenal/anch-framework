@@ -8,8 +8,8 @@
  * AnCH XML library reads and writes XML 1.0 documents with namespaces, with an API shaped like anch-json: objects
  * described by \c anch::Mapping written and read on streams, a DOM (documents as modifiable trees), a SAX reader
  * based on events, and reader and writer contexts. It has no external dependency.\n
- * It generates and reads XML schemas (XSD) and validates documents against them. The \c anch-xml-gen generator is
- * the next step of its design (\c anch-xml/anch-xml.todo ).
+ * XML schemas are generated, read and validated by \c anch-xsd (\ref page_xsd). The \c anch-xml-gen
+ * generator is the next step of its design (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
  *
@@ -59,50 +59,8 @@
  *
  * \section xml_schema_sec XML schemas
  *
- * \ref anch::xml::xsd::generate "anch::xml::xsd::generate<T, U...>()" generates the schemas of the documents of root
- * types (one schema by namespace, \ref anch::xml::xsd::SchemaSet "SchemaSet", with their \c xs:import ) and
- * \ref anch::xml::xsd::write "anch::xml::xsd::write" writes them:
- * \snippet{trimleft} anch-xml/examples/schema.cpp generate
- *
- * Schemas are a model ( \ref anch::xml::xsd::Schema "Schema", \ref anch::xml::xsd::ComplexType "ComplexType",
- * \ref anch::xml::xsd::SimpleType "SimpleType", ...) which can also be built or modified before it is written:
- * - a root type gets a global element and a complex type named by its \ref anch::xml::Element "Element" ; nested
- *   types are anonymous, except types whose element is in the namespace where they are used (recursive types need
- *   one) ;
- * - fields are elements of a sequence, in the registration order, or attributes: required fields have
- *   \c minOccurs="1" (attributes \c use="required" ), nullable ones are \c nillable , collections are repeated
- *   ( \c minItems , \c maxItems ) or wrapped, maps have \c entry , \c key and \c value elements, fields of
- *   another namespace ( \c anch::xml::ns ) are global elements and attributes of its schema ;
- * - scalars have built-in types ( \c xs:string , \c xs:token for \c anch::xml::collapse , \c xs:boolean ,
- *   \c xs:int , \c xs:double , \c xs:dateTime , ...), enumerations of \c anch::ScalarMapping values are
- *   \c xs:enumeration , UUID and dates have the patterns of their text ;
- * - constraints are facets ( \c minLength , \c maxLength , \c length , \c xs:pattern of \c anch::val::xsdPattern ,
- *   \c minInclusive , \c maxExclusive , \c totalDigits , ...) when the type accepts them ; others (ECMAScript
- *   patterns, \c multipleOf , formats, custom constraints) are \c xs:annotation and
- *   \ref anch::xml::xsd::Generated::warnings "warnings": the objects mapping still checks them.
- *
- * Documents written by \c anch::xml::serialize are valid for these schemas.
- *
- * \ref anch::xml::xsd::parse "anch::xml::xsd::parse" reads a schema document into the same model, with the documents
- * it includes and imports (found by a \ref anch::xml::xsd::Resolver "Resolver"), and
- * \ref anch::xml::xsd::load "anch::xml::xsd::load" reads a schema file and its local files. The supported subset is
- * the one of the generated schemas and of usual data schemas: \c xs:element , \c xs:attribute , \c xs:complexType
- * ( \c xs:sequence , \c xs:simpleContent and \c xs:complexContent extensions), \c xs:simpleType (restriction with
- * facets, \c xs:list ), \c xs:annotation , \c xs:include and \c xs:import . Other constructs ( \c xs:choice ,
- * \c xs:all , \c xs:any , \c xs:group , \c xs:union , substitution groups, ...) are refused with their path in the
- * schema document ( \ref anch::xml::xsd::SchemaError "SchemaError").
- *
- * \ref anch::xml::xsd::Validator "anch::xml::xsd::Validator" validates documents against schemas, read or generated,
- * without other library: the schemas are compiled once, the documents are read in a stream and the first error is
- * raised as by the objects mapping ( \c anch::xml::MappingError , with its line, column and path):
- * \snippet{trimleft} anch-xml/examples/schema.cpp validate
- *
- * It checks the sequences (order, \c minOccurs and \c maxOccurs ), the attributes ( \c use , \c fixed ),
- * \c xsi:nil , the lexical forms of the built-in types (XML Schema 1.1: \c +INF is a double) after their white
- * spaces normalization, the facets (lengths in characters, items of lists, patterns, enumerations, numeric bounds,
- * digits) and the \c default and \c fixed values. Identity constraints ( \c xs:ID uniqueness, \c xs:IDREF targets)
- * and the prefixes of \c xs:QName values are not checked, \c xsi:type is refused. A document read by the objects
- * mapping is valid for the schemas generated from the descriptions of its objects (fuzzed by \c xsd-validator ).
+ * XML schemas (XSD) are in a library of their own, \c anch-xsd (\ref page_xsd): generation from the
+ * descriptions of objects, reading, writing and validation of documents. anch-xml does not need it.
  *
  * \section xml_dom_sec DOM
  *

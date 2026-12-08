@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/xsd/schema.hpp"
+#include "xsd/schema.hpp"
 
 #include <sstream>
 #include <utility>
@@ -25,17 +25,17 @@
 #include "xml/writerContext.hpp"
 
 using anch::xml::WriterContext;
-using anch::xml::xsd::Attribute;
-using anch::xml::xsd::ComplexType;
-using anch::xml::xsd::Element;
-using anch::xml::xsd::Facets;
-using anch::xml::xsd::QName;
-using anch::xml::xsd::Schema;
-using anch::xml::xsd::SchemaError;
-using anch::xml::xsd::SchemaSet;
-using anch::xml::xsd::SimpleType;
-using anch::xml::xsd::TypeRef;
-using anch::xml::xsd::WhiteSpace;
+using anch::xsd::Attribute;
+using anch::xsd::ComplexType;
+using anch::xsd::Element;
+using anch::xsd::Facets;
+using anch::xsd::QName;
+using anch::xsd::Schema;
+using anch::xsd::SchemaError;
+using anch::xsd::SchemaSet;
+using anch::xsd::SimpleType;
+using anch::xsd::TypeRef;
+using anch::xsd::WhiteSpace;
 
 // Model +
 bool
@@ -141,12 +141,12 @@ namespace {
 
   public:
     SchemaWriter(WriterContext& writer, const Schema& schema): _writer(writer), _schema(schema) {
-      _prefixes.emplace_back(std::string(anch::xml::xsd::XS_URI), "xs");
+      _prefixes.emplace_back(std::string(anch::xsd::XS_URI), "xs");
       if(!schema.targetNamespace.empty()) {
 	_prefixes.emplace_back(schema.targetNamespace, "tns");
       }
       std::size_t index = 0;
-      for(const anch::xml::xsd::Import& import : schema.imports) {
+      for(const anch::xsd::Import& import : schema.imports) {
 	if(!import.uri.empty() && prefix(import.uri) == nullptr) {
 	  _prefixes.emplace_back(import.uri, "ns" + std::to_string(++index));
 	}
@@ -165,7 +165,7 @@ namespace {
       _writer.attribute("elementFormDefault", "qualified");
       _writer.attribute("attributeFormDefault", "unqualified");
       documentation(_schema.documentation);
-      for(const anch::xml::xsd::Import& import : _schema.imports) {
+      for(const anch::xsd::Import& import : _schema.imports) {
 	_writer.startElement("xs:import");
 	if(!import.uri.empty()) {
 	  _writer.attribute("namespace", import.uri);
@@ -439,7 +439,7 @@ namespace {
 }
 
 void
-anch::xml::xsd::write(const Schema& schema, std::ostream& out, const anch::xml::MappingOptions& options) {
+anch::xsd::write(const Schema& schema, std::ostream& out, const anch::xml::MappingOptions& options) {
   WriterContext writer(out, options);
   if(options.serialize_declaration) {
     writer.declaration();
@@ -448,9 +448,9 @@ anch::xml::xsd::write(const Schema& schema, std::ostream& out, const anch::xml::
 }
 
 std::string
-anch::xml::xsd::write(const Schema& schema, const anch::xml::MappingOptions& options) {
+anch::xsd::write(const Schema& schema, const anch::xml::MappingOptions& options) {
   std::ostringstream out;
-  anch::xml::xsd::write(schema, out, options);
+  anch::xsd::write(schema, out, options);
   return out.str();
 }
 // Writer -

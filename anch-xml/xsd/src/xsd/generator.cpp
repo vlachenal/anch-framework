@@ -17,19 +17,19 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/xsd/generator.hpp"
+#include "xsd/generator.hpp"
 
-using anch::xml::xsd::Attribute;
-using anch::xml::xsd::Element;
-using anch::xml::xsd::QName;
-using anch::xml::xsd::Schema;
-using anch::xml::xsd::SimpleType;
-using anch::xml::xsd::TypeRef;
-using anch::xml::xsd::detail::GeneratorState;
-using anch::xml::xsd::detail::SimpleBuilder;
+using anch::xsd::Attribute;
+using anch::xsd::Element;
+using anch::xsd::QName;
+using anch::xsd::Schema;
+using anch::xsd::SimpleType;
+using anch::xsd::TypeRef;
+using anch::xsd::detail::GeneratorState;
+using anch::xsd::detail::SimpleBuilder;
 
 std::string
-anch::xml::xsd::defaultLocation(std::string_view uri) {
+anch::xsd::defaultLocation(std::string_view uri) {
   if(uri.empty()) {
     return "schema.xsd";
   }
@@ -54,7 +54,7 @@ SimpleBuilder::pattern(const std::string& pattern) {
 TypeRef
 SimpleBuilder::build() const {
   TypeRef type;
-  type.name = QName{std::string(anch::xml::xsd::XS_URI), builtin};
+  type.name = QName{std::string(anch::xsd::XS_URI), builtin};
   if(!facets.empty()) {
     auto restriction = std::make_shared<SimpleType>();
     restriction->base = std::move(type);
@@ -74,7 +74,7 @@ SimpleBuilder::build() const {
 // SimpleBuilder -
 
 // GeneratorState +
-anch::xml::xsd::Generated&
+anch::xsd::Generated&
 GeneratorState::generated() noexcept {
   return _generated;
 }
@@ -86,12 +86,12 @@ GeneratorState::addImport(const std::string& from, const std::string& uri) {
     return;
   }
   Schema& schema = _generated.schemas.schema(from);
-  for(const anch::xml::xsd::Import& import : schema.imports) {
+  for(const anch::xsd::Import& import : schema.imports) {
     if(import.uri == uri) {
       return;
     }
   }
-  schema.imports.push_back(anch::xml::xsd::Import{uri, {}});
+  schema.imports.push_back(anch::xsd::Import{uri, {}});
 }
 
 void
@@ -142,7 +142,7 @@ GeneratorState::nameSimpleType(const TypeRef& type, const std::string& uri, cons
 	used = true;
       }
     }
-    for(const anch::xml::xsd::ComplexType& declared : schema.complexTypes) {
+    for(const anch::xsd::ComplexType& declared : schema.complexTypes) {
       used = used || declared.name == named.name;
     }
     if(!used) {
@@ -164,9 +164,9 @@ GeneratorState::warn(const std::string& path, const std::vector<std::string>& no
 }
 
 void
-GeneratorState::locate(const anch::xml::xsd::GenerationOptions& options) {
+GeneratorState::locate(const anch::xsd::GenerationOptions& options) {
   const auto location = [&options](std::string_view uri) {
-    return options.location ? options.location(uri) : anch::xml::xsd::defaultLocation(uri);
+    return options.location ? options.location(uri) : anch::xsd::defaultLocation(uri);
   };
   std::vector<std::string> uris;
   for(const auto& [uri, schema] : _generated.schemas.schemas()) {
@@ -175,7 +175,7 @@ GeneratorState::locate(const anch::xml::xsd::GenerationOptions& options) {
   for(const std::string& uri : uris) {
     Schema& schema = _generated.schemas.schema(uri);
     schema.location = location(uri);
-    for(anch::xml::xsd::Import& import : schema.imports) {
+    for(anch::xsd::Import& import : schema.imports) {
       import.location = location(import.uri);
     }
   }

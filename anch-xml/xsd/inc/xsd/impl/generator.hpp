@@ -27,7 +27,7 @@
 #include <tuple>
 #include <type_traits>
 
-namespace anch::xml::xsd::detail {
+namespace anch::xsd::detail {
 
   /*! Pattern of the UUID values */
   inline constexpr std::string_view UUID_PATTERN
@@ -120,22 +120,22 @@ namespace anch::xml::xsd::detail {
     } else if constexpr (std::same_as<C, anch::val::Pattern>) {
       return (constraint.syntax == anch::val::PatternSyntax::XSD ? "pattern '" : "pattern (ECMAScript) '")
 	+ constraint.source + "'";
-    } else if constexpr (anch::xml::xsd::detail::IsMinimum<C>::value) {
+    } else if constexpr (anch::xsd::detail::IsMinimum<C>::value) {
       return (constraint.exclusive ? "exclusiveMinimum " : "minimum ") + std::format("{}", constraint.value);
-    } else if constexpr (anch::xml::xsd::detail::IsMaximum<C>::value) {
+    } else if constexpr (anch::xsd::detail::IsMaximum<C>::value) {
       return (constraint.exclusive ? "exclusiveMaximum " : "maximum ") + std::format("{}", constraint.value);
-    } else if constexpr (anch::xml::xsd::detail::IsMultipleOf<C>::value) {
+    } else if constexpr (anch::xsd::detail::IsMultipleOf<C>::value) {
       return "multipleOf " + std::format("{}", constraint.value);
-    } else if constexpr (anch::xml::xsd::detail::IsAllowed<C>::value) {
+    } else if constexpr (anch::xsd::detail::IsAllowed<C>::value) {
       return "allowed values";
     } else if constexpr (std::same_as<C, anch::val::Format>) {
       return "format '" + constraint.name + "'";
     } else if constexpr (std::same_as<C, anch::val::UniqueItems>) {
       return "uniqueItems";
-    } else if constexpr (anch::xml::xsd::detail::IsCustom<C>::value) {
+    } else if constexpr (anch::xsd::detail::IsCustom<C>::value) {
       return constraint.message.empty() ? std::string("custom constraint")
 	: "custom constraint (" + constraint.message + ")";
-    } else if constexpr (anch::xml::xsd::detail::IsItems<C>::value) {
+    } else if constexpr (anch::xsd::detail::IsItems<C>::value) {
       return "items constraints";
     } else {
       return "constraint";
@@ -169,8 +169,8 @@ namespace anch::xml::xsd::detail {
    */
   template<typename V>
   void
-  builtinOf(anch::xml::xsd::detail::SimpleBuilder& builder, bool collapse) {
-    using anch::xml::xsd::detail::Kind;
+  builtinOf(anch::xsd::detail::SimpleBuilder& builder, bool collapse) {
+    using anch::xsd::detail::Kind;
     if constexpr (std::same_as<V, std::string>) {
       builder.builtin = collapse ? "token" : "string";
     } else if constexpr (std::same_as<V, bool>) {
@@ -232,9 +232,9 @@ namespace anch::xml::xsd::detail {
    */
   template<typename N>
   void
-  bound(anch::xml::xsd::detail::SimpleBuilder& builder, N value, bool exclusive, bool minimum,
+  bound(anch::xsd::detail::SimpleBuilder& builder, N value, bool exclusive, bool minimum,
 	const std::string& description) {
-    using anch::xml::xsd::detail::Kind;
+    using anch::xsd::detail::Kind;
     std::optional<std::string> text;
     if(builder.kind == Kind::FLOAT) {
       text = anch::xml::detail::format(value);
@@ -251,7 +251,7 @@ namespace anch::xml::xsd::detail {
       builder.notes.push_back(description);
       return;
     }
-    anch::xml::xsd::Facets& facets = builder.facets;
+    anch::xsd::Facets& facets = builder.facets;
     if(minimum) {
       (exclusive ? facets.minExclusive : facets.minInclusive) = *text;
     } else {
@@ -267,10 +267,10 @@ namespace anch::xml::xsd::detail {
    */
   template<typename X>
   void
-  facetOf(anch::xml::xsd::detail::SimpleBuilder& builder, const X& constraint) {
+  facetOf(anch::xsd::detail::SimpleBuilder& builder, const X& constraint) {
     using C = std::remove_cvref_t<X>;
-    using anch::xml::xsd::detail::Kind;
-    if constexpr (!anch::xml::xsd::detail::isConstraint<C>()) {
+    using anch::xsd::detail::Kind;
+    if constexpr (!anch::xsd::detail::isConstraint<C>()) {
       return;
     } else {
       const bool string = builder.kind == Kind::STRING;
@@ -294,16 +294,16 @@ namespace anch::xml::xsd::detail {
 	  builder.pattern(constraint.source);
 	  return;
 	}
-      } else if constexpr (anch::xml::xsd::detail::IsMinimum<C>::value || anch::xml::xsd::detail::IsMaximum<C>::value) {
-	anch::xml::xsd::detail::bound(builder, constraint.value, constraint.exclusive,
-				      anch::xml::xsd::detail::IsMinimum<C>::value,
-				      anch::xml::xsd::detail::describeConstraint(constraint));
+      } else if constexpr (anch::xsd::detail::IsMinimum<C>::value || anch::xsd::detail::IsMaximum<C>::value) {
+	anch::xsd::detail::bound(builder, constraint.value, constraint.exclusive,
+				      anch::xsd::detail::IsMinimum<C>::value,
+				      anch::xsd::detail::describeConstraint(constraint));
 	return;
-      } else if constexpr (anch::xml::xsd::detail::IsAllowed<C>::value) {
+      } else if constexpr (anch::xsd::detail::IsAllowed<C>::value) {
 	if(builder.kind != Kind::BOOLEAN) {
 	  std::vector<std::string> values;
 	  for(const auto& value : constraint.values) {
-	    std::optional<std::string> text = anch::xml::xsd::detail::lexical(value);
+	    std::optional<std::string> text = anch::xsd::detail::lexical(value);
 	    if(!text) {
 	      break;
 	    }
@@ -330,7 +330,7 @@ namespace anch::xml::xsd::detail {
 	  return;
 	}
       }
-      builder.notes.push_back(anch::xml::xsd::detail::describeConstraint(constraint));
+      builder.notes.push_back(anch::xsd::detail::describeConstraint(constraint));
     }
   }
 
@@ -367,14 +367,14 @@ namespace anch::xml::xsd::detail {
   void
   Generator::root() {
     const std::string uri(anch::xml::elementNamespace<T>());
-    anch::xml::xsd::Element element;
+    anch::xsd::Element element;
     element.name = std::string(anch::xml::Element<T>::name);
     element.type = complexTypeOf<T>(uri, uri, "/" + element.name);
     addElement(uri, element);
   }
 
   template<typename V, typename... C>
-  anch::xml::xsd::TypeRef
+  anch::xsd::TypeRef
   Generator::typeOf(const std::string& uri, const std::string& schemaUri, const std::string& path, bool collapse,
 		    std::vector<std::string>& notes, const C&... constraints) {
     if constexpr (anch::xml::Scalar<V>) {
@@ -384,12 +384,12 @@ namespace anch::xml::xsd::detail {
       static_assert(std::same_as<typename V::key_type, std::string>, "XML map keys are strings");
       using M = typename V::mapped_type;
       using MV = anch::xml::detail::ValueType<M>;
-      anch::xml::xsd::Element entry;
+      anch::xsd::Element entry;
       entry.name = "entry";
       entry.qualified = (uri == schemaUri);
       entry.minOccurs = 0;
       entry.maxOccurs = std::nullopt;
-      anch::xml::xsd::Element value;
+      anch::xsd::Element value;
       value.name = "value";
       value.qualified = entry.qualified;
       value.nillable = anch::val::isNullable<M>();
@@ -401,38 +401,38 @@ namespace anch::xml::xsd::detail {
 	  entry.minOccurs = constraint.value;
 	} else if constexpr (std::same_as<X, anch::val::MaxProperties>) {
 	  entry.maxOccurs = constraint.value;
-	} else if constexpr (anch::xml::xsd::detail::IsItems<X>::value) {
+	} else if constexpr (anch::xsd::detail::IsItems<X>::value) {
 	  items = true;
 	  value.type = std::apply([&](const auto&... itemConstraints) {
 	    return this->template typeOf<MV>(uri, schemaUri, path + "/entry/value", false, valueNotes,
 					     itemConstraints...);
 	  }, constraint.constraints);
-	} else if constexpr (anch::xml::xsd::detail::isConstraint<X>()) {
-	  notes.push_back(anch::xml::xsd::detail::describeConstraint(constraint));
+	} else if constexpr (anch::xsd::detail::isConstraint<X>()) {
+	  notes.push_back(anch::xsd::detail::describeConstraint(constraint));
 	}
       }(constraints), ...);
       if(!items) {
 	value.type = typeOf<MV>(uri, schemaUri, path + "/entry/value", false, valueNotes);
       }
       value.documentation = warn(path + "/entry/value", valueNotes);
-      anch::xml::xsd::Element key;
+      anch::xsd::Element key;
       key.name = "key";
       key.qualified = entry.qualified;
-      key.type.name = anch::xml::xsd::QName{std::string(anch::xml::xsd::XS_URI), "string"};
-      auto entryType = std::make_shared<anch::xml::xsd::ComplexType>();
+      key.type.name = anch::xsd::QName{std::string(anch::xsd::XS_URI), "string"};
+      auto entryType = std::make_shared<anch::xsd::ComplexType>();
       entryType->sequence = {std::move(key), std::move(value)};
       entry.type.complex = std::move(entryType);
-      auto mapType = std::make_shared<anch::xml::xsd::ComplexType>();
+      auto mapType = std::make_shared<anch::xsd::ComplexType>();
       mapType->sequence.push_back(std::move(entry));
-      anch::xml::xsd::TypeRef res;
+      anch::xsd::TypeRef res;
       res.complex = std::move(mapType);
       return res;
 
     } else {
       static_assert(anch::Described<V>, "XML values are scalars, maps or described types (anch::Mapping)");
       ([&notes](const auto& constraint) {
-	if constexpr (anch::xml::xsd::detail::isConstraint<decltype(constraint)>()) {
-	  notes.push_back(anch::xml::xsd::detail::describeConstraint(constraint));
+	if constexpr (anch::xsd::detail::isConstraint<decltype(constraint)>()) {
+	  notes.push_back(anch::xsd::detail::describeConstraint(constraint));
 	}
       }(constraints), ...);
       return complexTypeOf<V>(uri, schemaUri, path);
@@ -440,13 +440,13 @@ namespace anch::xml::xsd::detail {
   }
 
   template<typename V>
-  anch::xml::xsd::TypeRef
+  anch::xsd::TypeRef
   Generator::complexTypeOf(const std::string& uri, const std::string& schemaUri, const std::string& path) {
     if constexpr (anch::xml::RootElement<V>) {
       if(anch::xml::elementNamespace<V>() == uri) {
 	// Named type in the namespace of its element +
-	anch::xml::xsd::TypeRef res;
-	res.name = anch::xml::xsd::QName{uri, std::string(anch::xml::Element<V>::name)};
+	anch::xsd::TypeRef res;
+	res.name = anch::xsd::QName{uri, std::string(anch::xml::Element<V>::name)};
 	addImport(schemaUri, uri);
 	const auto key = std::make_pair(uri, res.name.local);
 	auto iter = _named.find(key);
@@ -457,9 +457,9 @@ namespace anch::xml::xsd::detail {
 	  return res;
 	}
 	_named.emplace(key, std::type_index(typeid(V)));
-	anch::xml::xsd::ComplexType type;
+	anch::xsd::ComplexType type;
 	type.name = res.name.local;
-	anch::xml::xsd::detail::TypeMapper<V> mapper(*this, type, uri, uri, "/" + type.name);
+	anch::xsd::detail::TypeMapper<V> mapper(*this, type, uri, uri, "/" + type.name);
 	anch::describe<V>(mapper);
 	_generated.schemas.schema(uri).complexTypes.push_back(std::move(type));
 	return res;
@@ -472,27 +472,27 @@ namespace anch::xml::xsd::detail {
       throw std::logic_error(path + ": recursive XML type without anch::xml::Element in namespace '" + uri + "'");
     }
     _building.insert(key);
-    auto type = std::make_shared<anch::xml::xsd::ComplexType>();
+    auto type = std::make_shared<anch::xsd::ComplexType>();
     try {
-      anch::xml::xsd::detail::TypeMapper<V> mapper(*this, *type, uri, schemaUri, path);
+      anch::xsd::detail::TypeMapper<V> mapper(*this, *type, uri, schemaUri, path);
       anch::describe<V>(mapper);
     } catch(...) {
       _building.erase(key);
       throw;
     }
     _building.erase(key);
-    anch::xml::xsd::TypeRef res;
+    anch::xsd::TypeRef res;
     res.complex = std::move(type);
     return res;
     // Anonymous type -
   }
 
   template<typename V, typename... C>
-  anch::xml::xsd::TypeRef
+  anch::xsd::TypeRef
   Generator::simpleTypeOf(bool collapse, std::vector<std::string>& notes, const C&... constraints) {
-    anch::xml::xsd::detail::SimpleBuilder builder;
-    anch::xml::xsd::detail::builtinOf<V>(builder, collapse);
-    (anch::xml::xsd::detail::facetOf(builder, constraints), ...);
+    anch::xsd::detail::SimpleBuilder builder;
+    anch::xsd::detail::builtinOf<V>(builder, collapse);
+    (anch::xsd::detail::facetOf(builder, constraints), ...);
     notes.insert(notes.end(), builder.notes.begin(), builder.notes.end());
     return builder.build();
   }
@@ -500,7 +500,7 @@ namespace anch::xml::xsd::detail {
 
   // TypeMapper +
   template<typename T>
-  TypeMapper<T>::TypeMapper(anch::xml::xsd::detail::Generator& generator, anch::xml::xsd::ComplexType& type,
+  TypeMapper<T>::TypeMapper(anch::xsd::detail::Generator& generator, anch::xsd::ComplexType& type,
 			    std::string uri, std::string schemaUri, std::string path):
     _generator(generator), _type(type), _uri(std::move(uri)), _schemaUri(std::move(schemaUri)),
     _path(std::move(path)) {
@@ -564,11 +564,11 @@ namespace anch::xml::xsd::detail {
       // Attribute or text +
       static_assert(anch::xml::Scalar<V>, "XML attributes and texts are scalars (anch::xml::Scalar)");
       const std::string path = _path + (attribute ? "/@" + name : std::string("/text()"));
-      anch::xml::xsd::TypeRef type = _generator.template simpleTypeOf<V>(collapse, notes, constraints...);
+      anch::xsd::TypeRef type = _generator.template simpleTypeOf<V>(collapse, notes, constraints...);
       const std::string documentation = _generator.warn(path, notes);
       if constexpr (attribute) {
 	const std::string uri = ns.value_or(std::string());
-	anch::xml::xsd::Attribute declaration;
+	anch::xsd::Attribute declaration;
 	declaration.required = required && both;
 	if(uri.empty() || uri == _schemaUri) {
 	  declaration.name = name;
@@ -576,19 +576,19 @@ namespace anch::xml::xsd::detail {
 	  declaration.type = std::move(type);
 	  declaration.documentation = documentation;
 	} else {
-	  anch::xml::xsd::Attribute global;
+	  anch::xsd::Attribute global;
 	  global.name = name;
 	  global.qualified = true;
 	  global.type = std::move(type);
 	  global.documentation = documentation;
 	  _generator.addAttribute(uri, global);
 	  _generator.addImport(_schemaUri, uri);
-	  declaration.ref = anch::xml::xsd::QName{uri, name};
+	  declaration.ref = anch::xsd::QName{uri, name};
 	}
 	_type.attributes.push_back(std::move(declaration));
       } else {
 	_type.simpleContent = true;
-	_type.base = _generator.nameSimpleType(type, _schemaUri, anch::xml::xsd::detail::typeName(_path) + ".text");
+	_type.base = _generator.nameSimpleType(type, _schemaUri, anch::xsd::detail::typeName(_path) + ".text");
 	if(!documentation.empty()) {
 	  _type.documentation += (_type.documentation.empty() ? "" : "\n") + documentation;
 	}
@@ -612,7 +612,7 @@ namespace anch::xml::xsd::detail {
 	std::size_t minItems = 0;
 	std::optional<std::size_t> maxItems;
 	std::vector<std::string> itemNotes;
-	anch::xml::xsd::Element item;
+	anch::xsd::Element item;
 	item.name = name;
 	item.nillable = anch::val::isNullable<I>();
 	bool items = false;
@@ -625,13 +625,13 @@ namespace anch::xml::xsd::detail {
 	  } else if constexpr (std::same_as<X, anch::val::Length>) {
 	    minItems = constraint.value;
 	    maxItems = constraint.value;
-	  } else if constexpr (anch::xml::xsd::detail::IsItems<X>::value) {
+	  } else if constexpr (anch::xsd::detail::IsItems<X>::value) {
 	    items = true;
 	    item.type = std::apply([&](const auto&... itemConstraints) {
 	      return _generator.template typeOf<IV>(uri, schemaUri, itemPath, false, itemNotes, itemConstraints...);
 	    }, constraint.constraints);
-	  } else if constexpr (anch::xml::xsd::detail::isConstraint<X>()) {
-	    notes.push_back(anch::xml::xsd::detail::describeConstraint(constraint));
+	  } else if constexpr (anch::xsd::detail::isConstraint<X>()) {
+	    notes.push_back(anch::xsd::detail::describeConstraint(constraint));
 	  }
 	}(constraints), ...);
 	if(!items) {
@@ -648,9 +648,9 @@ namespace anch::xml::xsd::detail {
 	  item.minOccurs = minItems;
 	  item.maxOccurs = maxItems;
 	  item.documentation = _generator.warn(itemPath, itemNotes);
-	  auto content = std::make_shared<anch::xml::xsd::ComplexType>();
+	  auto content = std::make_shared<anch::xsd::ComplexType>();
 	  content->sequence.push_back(std::move(item));
-	  anch::xml::xsd::Element element;
+	  anch::xsd::Element element;
 	  element.name = wrapper;
 	  element.minOccurs = (required && both) ? 1 : 0;
 	  element.type.complex = std::move(content);
@@ -662,7 +662,7 @@ namespace anch::xml::xsd::detail {
       } else {
 	// Element: scalar, described object, map, std::optional or pointer +
 	const std::string path = _path + "/" + name;
-	anch::xml::xsd::Element element;
+	anch::xsd::Element element;
 	element.name = name;
 	element.minOccurs = (required && both) ? 1 : 0;
 	element.nillable = anch::val::isNullable<P>();
@@ -679,14 +679,14 @@ namespace anch::xml::xsd::detail {
 
   template<typename T>
   void
-  TypeMapper<T>::place(anch::xml::xsd::Element element, const std::string& uri) {
+  TypeMapper<T>::place(anch::xsd::Element element, const std::string& uri) {
     if(uri == _schemaUri || uri.empty()) {
       element.qualified = (uri == _schemaUri);
       _type.sequence.push_back(std::move(element));
       return;
     }
-    anch::xml::xsd::Element reference;
-    reference.ref = anch::xml::xsd::QName{uri, element.name};
+    anch::xsd::Element reference;
+    reference.ref = anch::xsd::QName{uri, element.name};
     reference.minOccurs = element.minOccurs;
     reference.maxOccurs = element.maxOccurs;
     element.qualified = true;
@@ -698,18 +698,18 @@ namespace anch::xml::xsd::detail {
   }
   // TypeMapper -
 
-}  // anch::xml::xsd::detail
+}  // anch::xsd::detail
 
-namespace anch::xml::xsd {
+namespace anch::xsd {
 
   template<anch::xml::Mapped T, anch::xml::Mapped... U>
-  anch::xml::xsd::Generated
-  generate(const anch::xml::xsd::GenerationOptions& options) {
-    anch::xml::xsd::detail::Generator generator;
+  anch::xsd::Generated
+  generate(const anch::xsd::GenerationOptions& options) {
+    anch::xsd::detail::Generator generator;
     generator.root<T>();
     (generator.root<U>(), ...);
     generator.locate(options);
     return std::move(generator.generated());
   }
 
-}  // anch::xml::xsd
+}  // anch::xsd

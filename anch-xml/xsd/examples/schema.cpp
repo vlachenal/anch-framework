@@ -18,8 +18,8 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 // anch-xml documentation examples (anch-xml.dox): XML schemas
-#include "xml/xsd/generator.hpp"
-#include "xml/xsd/validator.hpp"
+#include "xsd/generator.hpp"
+#include "xsd/validator.hpp"
 
 #include <iostream>
 #include <optional>
@@ -55,12 +55,12 @@ struct anch::xml::Element<Pet> {
 int
 main() {
   //! [generate]
-  // One schema by namespace (here urn:example:pets), named by anch::xml::xsd::defaultLocation
-  anch::xml::xsd::Generated generated = anch::xml::xsd::generate<Pet>();
+  // One schema by namespace (here urn:example:pets), named by anch::xsd::defaultLocation
+  anch::xsd::Generated generated = anch::xsd::generate<Pet>();
   anch::xml::MappingOptions options;
   options.prettify_nbs = 2;
   for(const auto& [uri, schema] : generated.schemas.schemas()) {
-    std::cout << schema.location << ":\n" << anch::xml::xsd::write(schema, options) << std::endl;
+    std::cout << schema.location << ":\n" << anch::xsd::write(schema, options) << std::endl;
   }
   // Constraints without facet are annotations: "/pet/owner: format 'email' is not expressed by the schema"
   for(const std::string& warning : generated.warnings) {
@@ -69,7 +69,7 @@ main() {
   //! [generate]
   //! [validate]
   // Schemas compiled once, documents validated in a stream: the first error is raised with its path
-  anch::xml::xsd::Validator validator(generated.schemas);
+  anch::xsd::Validator validator(generated.schemas);
   validator.validate(R"(<pet xmlns="urn:example:pets" id="1"><name>Rex</name></pet>)");
   try {
     validator.validate(R"(<pet xmlns="urn:example:pets" id="0"><name>Rex</name></pet>)");

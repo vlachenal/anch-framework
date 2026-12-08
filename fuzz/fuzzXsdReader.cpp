@@ -21,7 +21,7 @@
  * XML schemas reader fuzzer: a schema read from a document is written and read again to the same model.
  */
 #include "xml/mappingError.hpp"
-#include "xml/xsd/schema.hpp"
+#include "xsd/schema.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -33,25 +33,25 @@ LLVMFuzzerTestOneInput(const uint8_t* data, std::size_t size) {
   const std::string content(reinterpret_cast<const char*>(data), size);
   anch::xml::MappingOptions options;
   options.max_depth = 64;
-  anch::xml::xsd::SchemaSet set;
+  anch::xsd::SchemaSet set;
   try {
     std::istringstream input(content);
-    set = anch::xml::xsd::parse(input, "fuzz.xsd", {}, options);
+    set = anch::xsd::parse(input, "fuzz.xsd", {}, options);
   } catch(const anch::xml::MappingError&) {
     return 0; // invalid document
-  } catch(const anch::xml::xsd::SchemaError&) {
+  } catch(const anch::xsd::SchemaError&) {
     return 0; // invalid or unsupported schema
   }
   for(const auto& [uri, schema] : set.schemas()) {
     std::string written;
     try {
-      written = anch::xml::xsd::write(schema);
-    } catch(const anch::xml::xsd::SchemaError&) {
+      written = anch::xsd::write(schema);
+    } catch(const anch::xsd::SchemaError&) {
       continue; // reference to a namespace which is not imported
     }
     std::istringstream input(written);
-    const anch::xml::xsd::SchemaSet read = anch::xml::xsd::parse(input, "fuzz.xsd", {}, options);
-    const anch::xml::xsd::Schema* other = read.find(uri);
+    const anch::xsd::SchemaSet read = anch::xsd::parse(input, "fuzz.xsd", {}, options);
+    const anch::xsd::Schema* other = read.find(uri);
     if(other == nullptr || !(*other == schema)) {
       std::abort();
     }
