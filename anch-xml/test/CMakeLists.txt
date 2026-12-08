@@ -19,3 +19,8 @@ anch_add_executable(anch-xml-dom-test SOURCES testDom.cpp LIBS anch::xml anch::u
 foreach(test IN ITEMS parse whitespace round-trip build errors)
   add_test(NAME anch-xml-dom-${test} COMMAND anch-xml-dom-test -t ${test})
 endforeach()
+
+anch_add_executable(anch-xml-mapping-test SOURCES testMapping.cpp LIBS anch::xml anch::ut)
+foreach(test IN ITEMS write read round-trip errors collections format)
+  add_test(NAME anch-xml-mapping-${test} COMMAND anch-xml-mapping-test -t ${test})
+endforeach()

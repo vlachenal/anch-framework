@@ -1,6 +1,18 @@
-# AnCH XML: XML 1.0 SAX reader, reader and writer contexts with namespaces (objects mapping and XSD generation: see anch-xml.todo)
+# AnCH XML: XML 1.0 objects mapping, DOM, SAX reader, reader and writer contexts with namespaces (XSD generation: see anch-xml.todo)
+set(xml_public_deps anch::events anch::utils anch::val)
+set(xml_public_definitions)
+if(ANCH_UUID)
+  list(APPEND xml_public_deps anch::uuid)
+  list(APPEND xml_public_definitions ANCH_UUID)
+endif()
+if(ANCH_DATE)
+  list(APPEND xml_public_deps anch::date)
+  list(APPEND xml_public_definitions ANCH_DATE)
+endif()
+
 anch_add_library(anch-xml
-  PUBLIC_DEPS anch::events anch::utils)
+  PUBLIC_DEPS ${xml_public_deps}
+  PUBLIC_DEFINITIONS ${xml_public_definitions})
 
 if(ANCH_BUILD_TESTS)
   add_subdirectory(test)

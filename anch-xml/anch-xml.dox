@@ -5,20 +5,55 @@
  *
  * \section xml_intro_sec Introduction
  *
- * AnCH XML library reads and writes XML 1.0 documents with namespaces, with a DOM (documents as
- * modifiable trees), a SAX reader based on events, as anch-json, and reader and writer contexts on streams. It has no
- * external dependency.\n
- * The mapping of objects described by \c anch::Mapping , the XSD generation and the \c anch-xml-gen generator are
- * the next steps of its design (\c anch-xml/anch-xml.todo ).
+ * AnCH XML library reads and writes XML 1.0 documents with namespaces, with an API shaped like anch-json: objects
+ * described by \c anch::Mapping written and read on streams, a DOM (documents as modifiable trees), a SAX reader
+ * based on events, and reader and writer contexts. It has no external dependency.\n
+ * The XSD generation and the \c anch-xml-gen generator are the next steps of its design
+ * (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
  *
- * AnCH XML library needs a C++23 compiler ; it depends on anch-utils and anch-events.
+ * AnCH XML library needs a C++23 compiler ; it depends on anch-utils, anch-events and anch-val, and on anch-uuid and
+ * anch-date with the \c ANCH_UUID and \c ANCH_DATE options (UUID and dates values).
  *
  * \section xml_install_sec Installation
  *
  * anch-xml is built with the framework (option \c ANCH_BUILD_XML , \c ON by default) ; consumers link
  * \c anch::xml .
+ *
+ * \section xml_mapping_sec Objects mapping
+ *
+ * Objects are described once for every format by an \c anch::Mapping<T> specialization (anch-utils). XML field
+ * options, ignored by the other formats, are given with the constraints:
+ * - \ref anch::xml::attribute "anch::xml::attribute": the field is an attribute (scalars) ;
+ * - \ref anch::xml::text "anch::xml::text": the field is the text of the element (with attributes only) ;
+ * - \ref anch::xml::wrapped "anch::xml::wrapped(name)": the items of a collection are in a wrapper element ;
+ * - \ref anch::xml::ns "anch::xml::ns(uri)": namespace of the field ;
+ * - \ref anch::xml::collapse "anch::xml::collapse": white spaces of a string are collapsed when it is read.
+ * \snippet{trimleft} anch-xml/examples/mapping.cpp model
+ *
+ * Other fields are child elements named as the field, in the registration order (\c xs:sequence ), in the
+ * namespace of the element of their object. Collections are repeated elements, maps are \c entry elements with a
+ * \c key and a \c value , absent \c std::optional and pointers are not written (\c xsi:nil="true" is read).
+ * Scalars are strings, booleans, numbers (\c INF , \c -INF and \c NaN of XSD), UUID, dates and the types of an
+ * \c anch::ScalarMapping (enumerations).
+ *
+ * The types written or read as the root element of a document declare its name and namespace with
+ * \ref anch::xml::Element "anch::xml::Element<T>":
+ * \snippet{trimleft} anch-xml/examples/mapping.cpp element
+ *
+ * \c anch::xml::serialize and \c anch::xml::deserialize write and read objects on streams (and strings), as
+ * anch-json: an object, a collection, a map or an \c anch::Flux of objects (items in a root element named
+ * \ref anch::xml::MappingOptions::collection_name "collection_name"); \ref anch::xml::XMLMapper "XMLMapper" keeps
+ * the options and \ref anch::xml::XmlFormat "XmlFormat" is the format of anch-codec.
+ * \snippet{trimleft} anch-xml/examples/mapping.cpp serialize
+ * \snippet{trimleft} anch-xml/examples/mapping.cpp deserialize
+ * \snippet{trimleft} anch-xml/examples/mapping.cpp collections
+ *
+ * Reading is strict: elements follow the registration order, unknown elements and attributes are refused (unless
+ * \ref anch::xml::MappingOptions::deserialize_ignore_unknown_field "deserialize_ignore_unknown_field"), required
+ * fields and constraints are checked (anch-val). Errors give the XPath of the value in error with their position:
+ * \snippet{trimleft} anch-xml/examples/mapping.cpp errors
  *
  * \section xml_dom_sec DOM
  *

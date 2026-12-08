@@ -40,6 +40,7 @@
 #endif
 #ifdef ANCH_TEST_XML
 #include "xml/dom.hpp"
+#include "xml/xml.hpp"
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 #endif
@@ -76,6 +77,13 @@ struct anch::Mapping<Pet> {
       ;
   }
 };
+
+#ifdef ANCH_TEST_XML
+template<>
+struct anch::xml::Element<Pet> {
+  static constexpr std::string_view name = "pet";
+};
+#endif
 
 namespace {
 
@@ -175,6 +183,9 @@ main() {
     check(reader.attribute("name") == "Rex", "anch-xml: '" + out.str() + "'");
     const anch::xml::dom::Document document = anch::xml::dom::parse(out.str());
     check(document.root().attribute("name") == "Rex", "anch-xml DOM: '" + anch::xml::dom::serialize(document) + "'");
+    const std::string xml = anch::xml::serialize(pet);
+    std::istringstream xmlInput(xml);
+    check(anch::xml::deserialize<Pet>(xmlInput).name == "Rex", "anch-xml mapping: '" + xml + "'");
   }
 #endif
   std::cout << failures << " failure(s)" << std::endl;

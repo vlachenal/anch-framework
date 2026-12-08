@@ -76,6 +76,12 @@ namespace anch::xml {
     /*! Column of the error (characters, from 1) */
     std::size_t _column;
 
+    /*! Error message, without position nor path */
+    std::string _detail;
+
+    /*! XPath of the value in error (objects mapping), empty when unknown */
+    std::string _path;
+
     /*! Error message */
     std::string _message;
     // Attributes -
@@ -104,11 +110,39 @@ namespace anch::xml {
     // Methods +
   public:
     /*!
-     * Error message: \c "line <line>, column <column>: <message>" for reading errors
+     * Error message: \c "line <line>, column <column>: <path>: <message>" ; the position is given for reading
+     * errors, the path for objects mapping errors
      *
      * \return the message
      */
     const char* what() const noexcept override;
+
+    /*!
+     * Prepend an element (or an attribute, <tt>\@name</tt> ) to the path
+     *
+     * \param name the element name, or <tt>\@</tt> and the attribute name
+     */
+    void prependField(std::string_view name);
+
+    /*!
+     * Prepend the index of a repeated element to the path (applied to the element prepended next)
+     *
+     * \param index the index (from 1, as XPath)
+     */
+    void prependIndex(std::size_t index);
+
+    /*!
+     * Prepend the key of a map entry to the path
+     *
+     * \param key the key
+     */
+    void prependKey(std::string_view key);
+
+  private:
+    /*!
+     * Compute the message
+     */
+    void computeMessage();
     // Methods -
 
     // Accessors +
@@ -133,6 +167,13 @@ namespace anch::xml {
      * \return the column of the error (characters, from 1), \c 0 for a writing error
      */
     std::size_t getColumn() const noexcept;
+
+    /*!
+     * Path getter: XPath of the value in error ( \c /pet/tag[2] , <tt>/pet/\@id</tt> ), empty when unknown
+     *
+     * \return the path
+     */
+    const std::string& getPath() const noexcept;
     // Accessors -
 
   };
