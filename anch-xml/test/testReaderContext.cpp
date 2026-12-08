@@ -283,6 +283,24 @@ testComments() {
 }
 
 void
+testDeclarations() {
+  std::istringstream input("<a xmlns=\"urn:a\" xmlns:p=\"urn:p\" b=\"1\"><p:c xmlns:p=\"urn:q\" xmlns=\"\"/></a>");
+  ReaderContext reader(input);
+  reader.next();
+  anch::ut::assertTrue(reader.namespaces().size() == 2 && reader.namespaces()[0].prefix.empty()
+		       && reader.namespaces()[0].uri == "urn:a" && reader.namespaces()[1].prefix == "p"
+		       && reader.namespaces()[1].uri == "urn:p", "Root declarations");
+  anch::ut::assertTrue(reader.lookupNamespace("p") == "urn:p" && reader.lookupNamespace("") == "urn:a"
+		       && reader.lookupNamespace("xml") == "http://www.w3.org/XML/1998/namespace"
+		       && !reader.lookupNamespace("q"), "Root scope");
+  reader.next();
+  anch::ut::assertTrue(reader.namespaces().size() == 2 && reader.lookupNamespace("p") == "urn:q"
+		       && reader.lookupNamespace("") == "", "Child scope");
+  reader.next();
+  anch::ut::assertTrue(reader.namespaces().empty() && reader.lookupNamespace("p") == "urn:p", "Scope after the end");
+}
+
+void
 testAccessors() {
   std::istringstream input("<p:a xmlns:p=\"urn:p\" p:x=\"1\" y=\"2\"><b>  </b><c><d/></c>end</p:a>");
   ReaderContext reader(input);
@@ -314,5 +332,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("position", testPosition)
     .add("accessors", testAccessors)
     .add("comments", testComments)
+    .add("declarations", testDeclarations)
     ;
 }

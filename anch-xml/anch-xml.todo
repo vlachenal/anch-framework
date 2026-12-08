@@ -236,3 +236,21 @@ Réalisation de la révision (2026-12-08, PR #58)
   virtuelle (le Reader SAX notifie les octets lus), xml.cpp avec un exemple SAX, fuzzing xml-reader : mêmes
   événements par le SAX, et mêmes événements une fois commentaires et instructions retirés.
 - R3 (DOM) dans une PR à part (étape 2 bis) : WriterContext y gagnera comment() et processingInstruction().
+
+Étape 2 bis : DOM (2026-12-08, branche xml-dom)
+- Espace de noms anch::xml::dom (au lieu de anch::xml) : Document, Element, Node, Attribute et Namespace possédés,
+  sans conflit avec les vues anch::xml::Attribute / Namespace du ReaderContext ; parse / serialize dans dom, pour ne
+  pas entrer en concurrence avec les serialize / deserialize génériques de l'étape 3.
+- Node : std::variant<Element, Text, Comment, ProcessingInstruction> (classe dérivée, élément incomplet dans
+  Element) ; prologue et épilogue : std::vector<Misc> (Comment ou ProcessingInstruction seulement, par le type).
+- CDATA : la lecture réunit texte et CDATA (Text, cdata faux) ; Text::cdata sert à l'écriture.
+- Déclarations d'espaces de noms gardées (ReaderContext::namespaces(), XMLItem::getNamespaces()) ; à l'écriture,
+  déclarations manquantes ajoutées, préfixe nsN choisi pour un attribut avec espace de noms sans préfixe, erreurs :
+  préfixe sans espace de noms, préfixe lié à deux espaces de noms dans un élément, attribut xmlns.
+  ReaderContext::lookupNamespace(prefix) devient public (valeurs QName comme xsi:type, utile pour anch-xml-gen).
+- Indentation retirée (dom_whitespace faux) : textes blancs d'un élément qui a d'autres enfants et aucun autre
+  texte ; les blancs des contenus mixtes sont gardés. Aller-retour parse -> serialize -> parse identique (fuzzing
+  xml-dom, avec et sans dom_whitespace), sans indentation à l'écriture (l'indentation change un contenu mixte).
+- WriterContext::comment() et processingInstruction() (refus de --, de - final, de ?>, de la cible xml).
+- Profondeur : lecture et text() itératifs ; destruction, égalité et écriture récursives (profondeur bornée par
+  max_depth à la lecture).

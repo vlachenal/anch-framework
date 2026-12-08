@@ -28,7 +28,8 @@ using anch::xml::XMLItem;
 
 // XMLItem +
 XMLItem::XMLItem(const anch::xml::ReaderContext& context) noexcept:
-  _type(context.event()), _name(context.name()), _attributes(context.attributes()), _text(context.text()),
+  _type(context.event()), _name(context.name()), _attributes(context.attributes()),
+  _namespaces(context.namespaces()), _text(context.text()),
   _depth(context.depth()) {
   // Nothing to do
 }
@@ -56,6 +57,11 @@ XMLItem::getAttribute(std::string_view local, std::string_view uri) const noexce
     }
   }
   return std::nullopt;
+}
+
+std::span<const anch::xml::Namespace>
+XMLItem::getNamespaces() const noexcept {
+  return _namespaces;
 }
 
 std::string_view

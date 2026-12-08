@@ -5,9 +5,10 @@
  *
  * \section xml_intro_sec Introduction
  *
- * AnCH XML library reads and writes XML 1.0 documents with namespaces, as anch-json does for JSON: a SAX reader
- * based on events, and reader and writer contexts on streams. It has no external dependency.\n
- * The DOM, the mapping of objects described by \c anch::Mapping , the XSD generation and the \c anch-xml-gen generator are
+ * AnCH XML library reads and writes XML 1.0 documents with namespaces, with a DOM (documents as
+ * modifiable trees), a SAX reader based on events, as anch-json, and reader and writer contexts on streams. It has no
+ * external dependency.\n
+ * The mapping of objects described by \c anch::Mapping , the XSD generation and the \c anch-xml-gen generator are
  * the next steps of its design (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
@@ -18,6 +19,26 @@
  *
  * anch-xml is built with the framework (option \c ANCH_BUILD_XML , \c ON by default) ; consumers link
  * \c anch::xml .
+ *
+ * \section xml_dom_sec DOM
+ *
+ * \ref anch::xml::dom::parse "anch::xml::dom::parse" reads a document (input stream or text) into a
+ * \ref anch::xml::dom::Document "Document": root \ref anch::xml::dom::Element "Element", with the comments and
+ * processing instructions around it. An element has a name with its namespace (URI, prefix and local name),
+ * attributes, namespace declarations and children (\ref anch::xml::dom::Node "Node": element, text, comment or
+ * processing instruction, a \c std::variant ). \c elements() , \c firstElement() , \c attribute() and \c text()
+ * navigate in the tree. The indentation is removed (option
+ * \ref anch::xml::MappingOptions::dom_whitespace "dom_whitespace"), the white spaces of mixed contents are kept.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp dom parse
+ *
+ * Elements are built and modified with \c appendElement() , \c appendText() , \c setAttribute() , ... and
+ * \ref anch::xml::dom::serialize "anch::xml::dom::serialize" writes a document, or an element without XML
+ * declaration. The namespace declarations which are missing for the names are added, and a prefix is chosen for the
+ * attributes which have a namespace and no prefix.
+ * \snippet{trimleft} anch-xml/examples/xml.cpp dom build
+ *
+ * The DOM is read with the same checks and limits as the readers (see below): a document read by
+ * \c parse and written by \c serialize is read again to the same tree.
  *
  * \section xml_sax_sec SAX reader
  *
@@ -34,8 +55,8 @@
  *
  * \section xml_context_sec Reader and writer contexts
  *
- * \ref anch::xml::ReaderContext is the pull reader on which the SAX reader (and the objects mapping, next step) is
- * built: \ref anch::xml::ReaderContext::next "next" gives the events of the document one by one. Element and
+ * \ref anch::xml::ReaderContext is the pull reader on which the DOM, the SAX reader (and the objects mapping, next step)
+ * are built: \ref anch::xml::ReaderContext::next "next" gives the events of the document one by one. Element and
  * attribute names are resolved with their namespace (\ref anch::xml::QName : URI, prefix and local name). Texts
  * gather character data, CDATA sections and references (comments and processing instructions are skipped, or split
  * the texts when they are read) ; line ends are normalized and attribute values have their white spaces replaced by

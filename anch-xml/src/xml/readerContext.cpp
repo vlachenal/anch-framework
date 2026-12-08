@@ -79,7 +79,7 @@ ReaderContext::ReaderContext(std::istream& input, const anch::xml::MappingOption
   _position(0), _end(0), _payload(0), _eof(false), _peek(0), _peeked(false), _line(1), _column(0),
   _event(EventType::TEXT), _started(false), _prolog(true), _pending(), _pendingText(), _pendingTarget(), _target(),
   _done(false), _tag(false), _empty(false), _elements(), _closed(),
-  _bindings(), _raw(), _attributes(), _name(), _text(), _depth(0) {
+  _bindings(), _raw(), _attributes(), _declarations(), _name(), _text(), _depth(0) {
   // Nothing to do
 }
 // Constructors -
@@ -460,6 +460,7 @@ EventType
 ReaderContext::markup(EventType event) {
   _depth = _elements.size();
   _attributes.clear();
+  _declarations.clear();
   _name = QName{{}, {}, (event == EventType::PROCESSING_INSTRUCTION) ? std::string_view(_target) : std::string_view()};
   _event = event;
   return _event;
@@ -481,7 +482,7 @@ ReaderContext::readCData() {
 }
 
 std::optional<std::string_view>
-ReaderContext::resolve(std::string_view prefix) const {
+ReaderContext::lookupNamespace(std::string_view prefix) const noexcept {
   if(prefix == "xml") {
     return XML_URI;
   }
@@ -506,6 +507,7 @@ ReaderContext::readStartTag() {
   element.bindings = 0;
   _raw.clear();
   _attributes.clear();
+  _declarations.clear();
   bool empty = false;
   while(true) {
     const bool space = spaces();
@@ -587,7 +589,7 @@ ReaderContext::readStartTag() {
   if(elementPrefix == "xmlns") {
     fail(ErrorCode::INVALID_FORMAT, "reserved prefix 'xmlns'");
   }
-  std::optional<std::string_view> uri = resolve(elementPrefix);
+  std::optional<std::string_view> uri = lookupNamespace(elementPrefix);
   if(!uri) {
     fail(ErrorCode::INVALID_FORMAT, "unbound prefix '" + std::string(elementPrefix) + "'");
   }
@@ -598,7 +600,7 @@ ReaderContext::readStartTag() {
     }
     if(attribute.prefix != 0) {
       const std::string_view prefix = std::string_view(attribute.qualified).substr(0, attribute.prefix);
-      std::optional<std::string_view> attributeUri = resolve(prefix);
+      std::optional<std::string_view> attributeUri = lookupNamespace(prefix);
       if(!attributeUri) {
 	fail(ErrorCode::INVALID_FORMAT, "unbound prefix '" + std::string(prefix) + "'");
       }
@@ -613,6 +615,9 @@ ReaderContext::readStartTag() {
     _attributes.push_back(view);
   }
   // Names resolution -
+  for(std::size_t i = _bindings.size() - element.bindings ; i < _bindings.size() ; ++i) {
+    _declarations.push_back(anch::xml::Namespace{_bindings[i].prefix, _bindings[i].uri});
+  }
   _elements.push_back(std::move(element));
   const Element& current = _elements.back();
   _name = qname(current.qualified, current.prefix, current.uri);
@@ -645,6 +650,7 @@ ReaderContext::close() {
   _elements.pop_back();
   _name = qname(_closed.qualified, _closed.prefix, _closed.uri);
   _attributes.clear();
+  _declarations.clear();
   _done = _elements.empty();
   _event = EventType::END_ELEMENT;
   return _event;
@@ -691,6 +697,7 @@ ReaderContext::readContent() {
       _pending = event; // reported after the text
       _depth = _elements.size();
       _attributes.clear();
+      _declarations.clear();
       _event = EventType::TEXT;
       return _event;
     }
@@ -710,6 +717,7 @@ ReaderContext::readContent() {
     _tag = true;
     _depth = _elements.size();
     _attributes.clear();
+    _declarations.clear();
     _event = EventType::TEXT;
     return _event;
   }
@@ -819,6 +827,11 @@ ReaderContext::attribute(std::string_view local, std::string_view uri) const noe
     }
   }
   return std::nullopt;
+}
+
+std::span<const anch::xml::Namespace>
+ReaderContext::namespaces() const noexcept {
+  return _declarations;
 }
 
 std::string_view

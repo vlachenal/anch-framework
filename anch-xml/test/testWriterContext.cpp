@@ -126,6 +126,36 @@ testIndent() {
 }
 
 void
+testMarkup() {
+  MappingOptions options;
+  options.prettify_nbs = 2;
+  std::ostringstream out;
+  WriterContext writer(out, options);
+  writer.declaration();
+  writer.comment(" c ");
+  writer.startElement("a");
+  writer.processingInstruction("p", "d");
+  writer.startElement("b");
+  writer.text("x");
+  writer.comment("y");
+  writer.endElement();
+  writer.endElement();
+  writer.processingInstruction("q");
+  const std::string expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- c -->\n<a>\n  <?p d?>\n  <b>x<!--y--></b>\n"
+    "</a>\n<?q?>\n";
+  anch::ut::assertThat(out.str() == expected, "Unexpected XML:\n{}", out.str());
+  std::ostringstream invalid;
+  WriterContext errors(invalid);
+  anch::ut::assertTrue(refused([&errors]() { errors.comment("a--b"); }), "'--' in a comment");
+  anch::ut::assertTrue(refused([&errors]() { errors.comment("a-"); }), "Comment ending with '-'");
+  anch::ut::assertTrue(refused([&errors]() { errors.processingInstruction("XmL"); }), "Reserved target");
+  anch::ut::assertTrue(refused([&errors]() { errors.processingInstruction("a:b"); }), "Target with colon");
+  anch::ut::assertTrue(refused([&errors]() { errors.processingInstruction("p", "a?>"); }), "'?>' in data");
+  anch::ut::assertTrue(refused([&errors]() { errors.processingInstruction("p", " a"); }), "Leading white space");
+  anch::ut::assertThat(invalid.str().empty(), "Nothing written: {}", invalid.str());
+}
+
+void
 testErrors() {
   std::ostringstream out;
   WriterContext writer(out);
@@ -154,6 +184,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .description("Test AnCH XML writer context: escaping, indentation, errors")
     .add("write", testWrite)
     .add("indent", testIndent)
+    .add("markup", testMarkup)
     .add("errors", testErrors)
     ;
 }

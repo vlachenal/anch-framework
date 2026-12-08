@@ -17,7 +17,8 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-// anch-xml documentation examples (anch-xml.dox): SAX reader, reader and writer contexts
+// anch-xml documentation examples (anch-xml.dox): DOM, SAX reader, reader and writer contexts
+#include "xml/dom.hpp"
 #include "xml/reader.hpp"
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
@@ -86,5 +87,21 @@ main() {
   sax.errorObs().addObserver(errors);
   sax.parse();
   //! [sax]
+  //! [dom parse]
+  anch::xml::dom::Document parsed = anch::xml::dom::parse(out.str()); // or an input stream
+  for(const anch::xml::dom::Element& pet : parsed.root().elements("pet", "urn:example:pets")) {
+    std::cout << "DOM pet " << pet.attribute("id").value_or("?") << ": " << pet.text() << std::endl;
+  }
+  //! [dom parse]
+  //! [dom build]
+  anch::xml::dom::Element root("pets", "urn:example:pets");
+  anch::xml::dom::Element& pet = root.appendElement("pet", "urn:example:pets");
+  pet.setAttribute("id", "2")
+    .setAttribute("checked", "true", "urn:example:audit") // prefix chosen when the document is written
+    .appendText("Félix");
+  root.appendComment(" more to come ");
+  anch::xml::dom::Document built(std::move(root));
+  std::cout << anch::xml::dom::serialize(built, options);
+  //! [dom build]
   return 0;
 }

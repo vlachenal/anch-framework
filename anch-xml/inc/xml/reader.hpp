@@ -56,6 +56,9 @@ namespace anch::xml {
     /*! Attributes */
     std::span<const anch::xml::Attribute> _attributes;
 
+    /*! Namespace declarations */
+    std::span<const anch::xml::Namespace> _namespaces;
+
     /*! Text */
     std::string_view _text;
 
@@ -111,6 +114,13 @@ namespace anch::xml {
      * \return the value, if the attribute is present
      */
     std::optional<std::string_view> getAttribute(std::string_view local, std::string_view uri = {}) const noexcept;
+
+    /*!
+     * Namespace declarations getter ( \c EventType::START_ELEMENT ), in document order
+     *
+     * \return the namespace declarations of the element
+     */
+    std::span<const anch::xml::Namespace> getNamespaces() const noexcept;
 
     /*!
      * Text getter ( \c EventType::TEXT , content of a \c EventType::COMMENT , data of a

@@ -39,6 +39,7 @@
 #include "codec/text.hpp"
 #endif
 #ifdef ANCH_TEST_XML
+#include "xml/dom.hpp"
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 #endif
@@ -172,6 +173,8 @@ main() {
     anch::xml::ReaderContext reader(input);
     reader.next();
     check(reader.attribute("name") == "Rex", "anch-xml: '" + out.str() + "'");
+    const anch::xml::dom::Document document = anch::xml::dom::parse(out.str());
+    check(document.root().attribute("name") == "Rex", "anch-xml DOM: '" + anch::xml::dom::serialize(document) + "'");
   }
 #endif
   std::cout << failures << " failure(s)" << std::endl;
