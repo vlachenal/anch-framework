@@ -39,8 +39,8 @@
 #include "codec/text.hpp"
 #endif
 #ifdef ANCH_TEST_XML
-#include "xml/reader.hpp"
-#include "xml/writer.hpp"
+#include "xml/readerContext.hpp"
+#include "xml/writerContext.hpp"
 #endif
 #ifdef ANCH_TEST_MSG
 #include "msg/connection.hpp"
@@ -164,12 +164,12 @@ main() {
   // anch-xml
   {
     std::ostringstream out;
-    anch::xml::Writer writer(out);
+    anch::xml::WriterContext writer(out);
     writer.startElement("pet");
     writer.attribute("name", "Rex");
     writer.end();
     std::istringstream input(out.str());
-    anch::xml::Reader reader(input);
+    anch::xml::ReaderContext reader(input);
     reader.next();
     check(reader.attribute("name") == "Rex", "anch-xml: '" + out.str() + "'");
   }

@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/writer.hpp"
+#include "xml/writerContext.hpp"
 
 #include "chars.hpp"
 
@@ -26,7 +26,7 @@
 
 using anch::xml::ErrorCode;
 using anch::xml::MappingError;
-using anch::xml::Writer;
+using anch::xml::WriterContext;
 
 namespace {
 
@@ -64,7 +64,7 @@ namespace {
 }
 
 // Constructors +
-Writer::Writer(std::ostream& output, const anch::xml::MappingOptions& options):
+WriterContext::WriterContext(std::ostream& output, const anch::xml::MappingOptions& options):
   _output(output), _options(options), _elements(), _open(false), _started(false), _done(false) {
   // Nothing to do
 }
@@ -72,7 +72,7 @@ Writer::Writer(std::ostream& output, const anch::xml::MappingOptions& options):
 
 // Methods +
 void
-Writer::declaration() {
+WriterContext::declaration() {
   if(_started) {
     throw std::logic_error("XML declaration has to be written first");
   }
@@ -81,7 +81,7 @@ Writer::declaration() {
 }
 
 void
-Writer::startElement(std::string_view name) {
+WriterContext::startElement(std::string_view name) {
   if(_done) {
     throw std::logic_error("only one root element can be written");
   }
@@ -102,7 +102,7 @@ Writer::startElement(std::string_view name) {
 }
 
 void
-Writer::namespaceDeclaration(std::string_view prefix, std::string_view uri) {
+WriterContext::namespaceDeclaration(std::string_view prefix, std::string_view uri) {
   if(!prefix.empty()) {
     if(prefix.find(':') != std::string_view::npos) {
       throw MappingError(ErrorCode::INVALID_FORMAT, "invalid prefix '" + std::string(prefix) + "'");
@@ -117,7 +117,7 @@ Writer::namespaceDeclaration(std::string_view prefix, std::string_view uri) {
 }
 
 void
-Writer::attribute(std::string_view name, std::string_view value) {
+WriterContext::attribute(std::string_view name, std::string_view value) {
   if(!_open) {
     throw std::logic_error("attributes have to be written before the content of the element");
   }
@@ -129,7 +129,7 @@ Writer::attribute(std::string_view name, std::string_view value) {
 }
 
 void
-Writer::text(std::string_view value) {
+WriterContext::text(std::string_view value) {
   if(_elements.empty()) {
     throw std::logic_error("text has to be written in an element");
   }
@@ -140,7 +140,7 @@ Writer::text(std::string_view value) {
 }
 
 void
-Writer::cdata(std::string_view value) {
+WriterContext::cdata(std::string_view value) {
   if(_elements.empty()) {
     throw std::logic_error("text has to be written in an element");
   }
@@ -159,7 +159,7 @@ Writer::cdata(std::string_view value) {
 }
 
 void
-Writer::endElement() {
+WriterContext::endElement() {
   if(_elements.empty()) {
     throw std::logic_error("no element to end");
   }
@@ -183,7 +183,7 @@ Writer::endElement() {
 }
 
 void
-Writer::end() {
+WriterContext::end() {
   while(!_elements.empty()) {
     endElement();
   }
@@ -192,14 +192,14 @@ Writer::end() {
 
 // Accessors +
 std::size_t
-Writer::depth() const noexcept {
+WriterContext::depth() const noexcept {
   return _elements.size();
 }
 // Accessors -
 
 // Private methods +
 void
-Writer::closeTag() {
+WriterContext::closeTag() {
   if(_open) {
     _output << '>';
     _open = false;
@@ -207,7 +207,7 @@ Writer::closeTag() {
 }
 
 void
-Writer::indent(std::size_t level) {
+WriterContext::indent(std::size_t level) {
   if(_options.prettify_nbs == 0) {
     return;
   }
@@ -218,7 +218,7 @@ Writer::indent(std::size_t level) {
 }
 
 void
-Writer::escape(std::string_view value, bool attribute) {
+WriterContext::escape(std::string_view value, bool attribute) {
   std::size_t start = 0;
   for(std::size_t i = 0 ; i < value.size() ; ++i) {
     std::string_view replacement;

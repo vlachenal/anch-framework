@@ -160,3 +160,79 @@ Questions (tranchées le 2026-12-06)
   contenu, second élément racine, ...).
 - Fuzzing xml-reader : mêmes événements avec un tampon d'un octet, et aller-retour Reader -> Writer -> Reader pour
   les documents sans espace de noms.
+
+Révision de l'API (2026-12-08, validée le 2026-12-08 : propositions R-a à R-d retenues)
+-----------------------------------------
+Demande : travailler sur des flux et du mapping comme anch-json, et offrir, en s'inspirant d'anch-json, une API DOM
+et une API SAX. La PR #58 (étape 2) est reprise dans ce sens avant fusion.
+
+Constat sur anch-json : trois couches.
+- Mapping sur flux : serialize / deserialize (std::istream, std::ostream, std::string, collections, anch::Flux<T>,
+  maps), JSONMapper ; lecture directe sur un ReaderContext (tampon, options, ligne / colonne) par des fonctions de
+  lexique, écriture sur un WriterContext.
+- SAX : anch::json::Reader, Observable<JSONItem>, Observable<std::streamsize> et Observable<MappingError>
+  (anch-events, notifications synchrones), parse() noexcept, itemObs() / sizeObs() / errorObs().
+- Pas de DOM dans anch-json : l'API DOM d'anch-xml est donc nouvelle, conçue dans le même esprit (mêmes options, mêmes
+  erreurs, même forme parse / serialize).
+
+Proposition : trois API publiques sur un noyau commun.
+
+R1. Noyau (comme json::ReaderContext / WriterContext)
+- L'actuel Reader « pull » devient anch::xml::ReaderContext : tampon et options, next() -> Event, QName /
+  Attribute en vues, skip(), depth(), line(), column(), fail() ; exporté (les mappers et le DOM l'utilisent, comme
+  json::ReaderContext), documenté comme API de bas niveau, pas mis en avant dans la page du module.
+- L'actuel Writer devient anch::xml::WriterContext (startElement, namespaceDeclaration, attribute, text, cdata,
+  endElement, end), utilisé par le mapping, le DOM et l'écriture SAX.
+- Sécurité, limites, conformité et fuzzing de l'étape 2 inchangés.
+
+R2. SAX : anch::xml::Reader (comme json::Reader)
+- Reader(std::istream&, const MappingOptions&) ; parse() noexcept qui lit tout le document et notifie :
+  - Observable<anch::xml::XMLItem> : type (START_ELEMENT, END_ELEMENT, TEXT, END_DOCUMENT, et COMMENT /
+    PROCESSING_INSTRUCTION si l'option read_comments est vraie, false par défaut, prise en compte aussi par
+    ReaderContext), nom (QName), attributs, texte, profondeur ; vues valables pendant la notification
+    (notifications synchrones), accesseurs getType(), getName(), getAttributes(), getAttribute(), getText(),
+    getDepth() ;
+  - Observable<std::streamsize> : octets lus à chaque remplissage du tampon ;
+  - Observable<anch::xml::MappingError> : erreur (ligne, colonne), parse() s'arrête.
+- itemObs(), sizeObs(), errorObs() comme anch-json.
+
+R3. DOM : anch::xml::Document, Element, Node
+- Arbre modifiable : Document (déclaration, élément racine), Element (QName possédé : uri, prefix, local ;
+  attributs ; enfants), noeuds texte, CDATA, commentaires et instructions de traitement (gardés pour l'aller-retour) ;
+  Node = std::variant<Element, Text, CData, Comment, ProcessingInstruction>.
+- Lecture : anch::xml::parse(std::istream&, options) -> Document, parse(std::string_view, options) ; mêmes limites
+  (profondeur, taille) et MappingError ; option dom_whitespace (false : textes blancs entre éléments retirés).
+- Écriture : anch::xml::serialize(const Document&, std::ostream&, options) et serialize(document, options) ->
+  std::string, par WriterContext (préfixes repris de l'arbre, déclarations manquantes ajoutées).
+- Accès : element.attribute(local, uri) -> std::optional<std::string_view>, children(), elements(local, uri)
+  (vue filtrée), firstElement(local, uri), text() (texte concaténé) ; construction : appendElement, appendText,
+  setAttribute, ... Pas de XPath (hors périmètre).
+- Lien avec le mapping (étape 3) : un champ de type anch::xml::Element reçoit le sous-arbre tel quel (xs:any) ; à
+  décider à l'étape 3 (question R-c).
+
+R4. Mapping sur flux (étape 3, inchangée sur le fond, alignée sur anch-json)
+- serialize / deserialize sur std::istream / std::ostream / std::string, collections, maps, anch::Flux<T> (lecture
+  et écriture en flux des éléments sous la racine : gros fichiers, anch-batch), XMLMapper ; lecture directe sur le
+  ReaderContext, sans passer par le DOM ni par le SAX (performances, comme anch-json).
+
+Découpage
+- Étape 2 (PR #58, reprise) : R1 (renommages Reader -> ReaderContext, Writer -> WriterContext), R2 (SAX), R3 (DOM),
+  tests, exemples, fuzzing (xml-reader couvre aussi le SAX ; nouvelle cible xml-dom : parse puis serialize puis parse,
+  arbres égaux).
+- Étapes 3 et suivantes inchangées.
+
+Questions
+R-a. Garder le pull reader public sous le nom ReaderContext (bas niveau, comme anch-json) ou le garder public comme
+     quatrième API (StAX, nom Reader) et nommer le SAX autrement ? Proposition : ReaderContext.
+R-b. DOM : garder commentaires et instructions de traitement dans l'arbre (aller-retour fidèle) ? Proposition : oui.
+R-c. Champ anch::xml::Element dans un objet décrit (xs:any) à l'étape 3 ? Proposition : oui, plus tard si besoin.
+R-d. Étape 2 étendue (SAX + DOM dans la PR #58) ou DOM dans une PR séparée ? Proposition : SAX et renommages dans la
+     PR #58, DOM dans une PR à part (étape 2 bis).
+
+Réalisation de la révision (2026-12-08, PR #58)
+- R1 et R2 faits : fichiers readerContext / writerContext, enum EventType (comme anch-json) avec COMMENT et
+  PROCESSING_INSTRUCTION (un commentaire coupe le texte en deux événements TEXT quand read_comments est vrai ;
+  profondeur 0 dans le prologue et l'épilogue ; contenu limité par max_text_size), ReaderContext::refillBuffer
+  virtuelle (le Reader SAX notifie les octets lus), xml.cpp avec un exemple SAX, fuzzing xml-reader : mêmes
+  événements par le SAX, et mêmes événements une fois commentaires et instructions retirés.
+- R3 (DOM) dans une PR à part (étape 2 bis) : WriterContext y gagnera comment() et processingInstruction().

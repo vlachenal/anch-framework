@@ -61,6 +61,9 @@ namespace anch::xml {
     std::size_t max_text_size = 0;
     /*! Input buffer size. Default to \c 4096 */
     std::size_t buffer_size = 4096;
+    /*! Report comments and processing instructions ( \ref anch::xml::Reader and \ref anch::xml::ReaderContext
+     * events), which are skipped otherwise. Default to \c false */
+    bool read_comments = false;
     // Deserialization -
   };
 

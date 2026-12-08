@@ -47,7 +47,7 @@ namespace anch::xml {
    *
    * \since 0.4
    */
-  class ANCH_XML_EXPORT Writer {
+  class ANCH_XML_EXPORT WriterContext {
 
     /*!
      * \brief Open element
@@ -80,14 +80,14 @@ namespace anch::xml {
     // Constructors +
   public:
     /*!
-     * \ref Writer constructor
+     * \ref WriterContext constructor
      *
      * \param output the output stream
      * \param options the options (indentation)
      */
-    Writer(std::ostream& output, const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
+    WriterContext(std::ostream& output, const anch::xml::MappingOptions& options = anch::xml::DEFAULT_MAPPING_OPTIONS);
 
-    Writer(const Writer&) = delete;
+    WriterContext(const WriterContext&) = delete;
     // Constructors -
 
     // Methods +

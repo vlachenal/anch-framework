@@ -17,12 +17,36 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-// anch-xml documentation examples (anch-xml.dox): reader and writer
+// anch-xml documentation examples (anch-xml.dox): SAX reader, reader and writer contexts
 #include "xml/reader.hpp"
-#include "xml/writer.hpp"
+#include "xml/readerContext.hpp"
+#include "xml/writerContext.hpp"
+
+#include "events/observer.hpp"
 
 #include <iostream>
 #include <sstream>
+
+//! [sax observers]
+// Prints the pets of a document
+class PetsObserver: public anch::events::Observer<anch::xml::XMLItem> {
+  void
+  handle(const anch::events::Event<anch::xml::XMLItem>& event) noexcept override {
+    const anch::xml::XMLItem& item = event.body;
+    if(item.getType() == anch::xml::EventType::START_ELEMENT && item.getName().local == "pet") {
+      std::cout << "SAX pet " << item.getAttribute("id").value_or("?") << std::endl;
+    }
+  }
+};
+
+// Errors are notified to their observers: parse() does not throw
+class ErrorObserver: public anch::events::Observer<anch::xml::MappingError> {
+  void
+  handle(const anch::events::Event<anch::xml::MappingError>& event) noexcept override {
+    std::cerr << "Invalid document: " << event.body.what() << std::endl;
+  }
+};
+//! [sax observers]
 
 int
 main() {
@@ -30,7 +54,7 @@ main() {
   std::ostringstream out;
   anch::xml::MappingOptions options;
   options.prettify_nbs = 2;
-  anch::xml::Writer writer(out, options);
+  anch::xml::WriterContext writer(out, options);
   writer.declaration();
   writer.startElement("pets");
   writer.namespaceDeclaration("", "urn:example:pets");
@@ -41,17 +65,26 @@ main() {
   writer.end(); // closes pets
   //! [writer]
   std::cout << out.str();
-  //! [reader]
+  //! [context]
   std::istringstream input(out.str());
-  anch::xml::Reader reader(input);
-  while(reader.next() != anch::xml::Event::END_DOCUMENT) {
-    if(reader.event() == anch::xml::Event::START_ELEMENT && reader.name().local == "pet") {
+  anch::xml::ReaderContext reader(input);
+  while(reader.next() != anch::xml::EventType::END_DOCUMENT) {
+    if(reader.event() == anch::xml::EventType::START_ELEMENT && reader.name().local == "pet") {
       // name().uri is "urn:example:pets" (default namespace)
       std::cout << "pet " << reader.attribute("id").value_or("?") << ": ";
-    } else if(reader.event() == anch::xml::Event::TEXT && !reader.whitespace()) {
+    } else if(reader.event() == anch::xml::EventType::TEXT && !reader.whitespace()) {
       std::cout << reader.text() << std::endl; // Rex & Médor
     }
   }
-  //! [reader]
+  //! [context]
+  //! [sax]
+  std::istringstream document(out.str());
+  anch::xml::Reader sax(document);
+  PetsObserver pets;
+  sax.itemObs().addObserver(pets);
+  ErrorObserver errors;
+  sax.errorObs().addObserver(errors);
+  sax.parse();
+  //! [sax]
   return 0;
 }

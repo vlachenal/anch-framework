@@ -17,8 +17,8 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "xml/reader.hpp"
-#include "xml/writer.hpp"
+#include "xml/readerContext.hpp"
+#include "xml/writerContext.hpp"
 
 #include <sstream>
 #include <stdexcept>
@@ -28,11 +28,11 @@
 #include "ut/unit.hpp"
 
 using anch::xml::ErrorCode;
-using anch::xml::Event;
+using anch::xml::EventType;
 using anch::xml::MappingError;
 using anch::xml::MappingOptions;
-using anch::xml::Reader;
-using anch::xml::Writer;
+using anch::xml::ReaderContext;
+using anch::xml::WriterContext;
 
 namespace {
 
@@ -63,7 +63,7 @@ namespace {
 void
 testWrite() {
   std::ostringstream out;
-  Writer writer(out);
+  WriterContext writer(out);
   writer.declaration();
   writer.startElement("p:pet");
   writer.namespaceDeclaration("p", "urn:pets");
@@ -84,7 +84,7 @@ testWrite() {
   anch::ut::assertThat(out.str() == expected, "Unexpected XML:\n{}\n{}", out.str(), expected);
   // Read again
   std::istringstream input(out.str());
-  Reader reader(input);
+  ReaderContext reader(input);
   reader.next();
   anch::ut::assertTrue(reader.name().uri == "urn:pets" && reader.attribute("note", "urn:pets") == "a<b & \"c\"\t\n\r'",
 		       "Attribute value round trip");
@@ -104,7 +104,7 @@ testIndent() {
   MappingOptions options;
   options.prettify_nbs = 2;
   std::ostringstream out;
-  Writer writer(out, options);
+  WriterContext writer(out, options);
   writer.declaration();
   writer.startElement("a");
   writer.startElement("b");
@@ -128,7 +128,7 @@ testIndent() {
 void
 testErrors() {
   std::ostringstream out;
-  Writer writer(out);
+  WriterContext writer(out);
   anch::ut::assertTrue(refused([&writer]() { writer.startElement("1a"); }), "Invalid element name");
   anch::ut::assertTrue(refused([&writer]() { writer.startElement("a:b:c"); }), "Invalid qualified name");
   anch::ut::assertTrue(misused([&writer]() { writer.text("x"); }), "Text outside of an element");
@@ -150,8 +150,8 @@ testErrors() {
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
-    .name("AnCH XML writer unit tests")
-    .description("Test AnCH XML writer: escaping, indentation, errors")
+    .name("AnCH XML writer context unit tests")
+    .description("Test AnCH XML writer context: escaping, indentation, errors")
     .add("write", testWrite)
     .add("indent", testIndent)
     .add("errors", testErrors)
