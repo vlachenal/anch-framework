@@ -23,6 +23,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace anch::xml {
 
@@ -41,7 +42,18 @@ namespace anch::xml {
     /*! Indentation number of spaces ( \c 0 : no indentation). Elements which contain text are written on one line.
      * Default to \c 0 */
     uint16_t prettify_nbs = 0;
+    /*! Write the XML declaration ( \c &lt;?xml version="1.0" encoding="UTF-8"?> ) before the root element of the
+     * objects. Default to \c true */
+    bool serialize_declaration = true;
+    /*! Check the constraints of the fields (anch-val) when objects are written. Default to \c false */
+    bool serialize_check_constraints = false;
     // Serialization -
+
+    // Objects mapping +
+    /*! Name of the root element of collections, maps and fluxes of objects (in the namespace of the objects
+     * element). Default to \c items */
+    std::string collection_name = "items";
+    // Objects mapping -
 
     // Deserialization +
     /*! Maximum number of bytes read from the input stream before raising an error
@@ -59,6 +71,11 @@ namespace anch::xml {
     /*! Maximum size of a text (attribute value, or text between two tags), in bytes. Use \c 0 value for unlimited
      * texts (the length of a field is limited by its \c maxLength constraint). Default to \c 0 */
     std::size_t max_text_size = 0;
+    /*! Check the constraints of the fields (anch-val, required fields) when objects are read. Default to \c true */
+    bool deserialize_check_constraints = true;
+    /*! Ignore the unknown elements and attributes when objects are read, instead of raising an error
+     * ( \c UNEXPECTED_FIELD ). Default to \c false */
+    bool deserialize_ignore_unknown_field = false;
     /*! Input buffer size. Default to \c 4096 */
     std::size_t buffer_size = 4096;
     /*! Report comments and processing instructions ( \ref anch::xml::Reader and \ref anch::xml::ReaderContext

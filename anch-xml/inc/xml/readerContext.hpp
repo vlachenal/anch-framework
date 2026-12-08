@@ -348,6 +348,13 @@ namespace anch::xml {
     std::size_t depth() const noexcept;
 
     /*!
+     * Options getter
+     *
+     * \return the options
+     */
+    const anch::xml::MappingOptions& options() const noexcept;
+
+    /*!
      * Line getter
      *
      * \return the current line (from 1)

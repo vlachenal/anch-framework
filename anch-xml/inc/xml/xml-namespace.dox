@@ -1,0 +1,8 @@
+/*!
+ * \namespace anch::xml
+ *
+ * \brief XML namespace.
+ *
+ * Provides the objects mapping, the DOM ( \ref anch::xml::dom ), the SAX reader and the reader and writer contexts of
+ * XML documents.
+ */

@@ -254,3 +254,38 @@ Réalisation de la révision (2026-12-08, PR #58)
 - WriterContext::comment() et processingInstruction() (refus de --, de - final, de ?>, de la cible xml).
 - Profondeur : lecture et text() itératifs ; destruction, égalité et écriture récursives (profondeur bornée par
   max_depth à la lecture).
+
+Étape 3 : mapping d'objets (2026-12-08, branche xml-mapping)
+- API (xml/xml.hpp) : serialize(value, out, options) / serialize(value, options) -> std::string, collections C<T>,
+  std::map<std::string, T>, anch::Flux<T> ; deserialize(value, input, options), deserialize<T>(input, options),
+  collections, Flux (objets poussés un par un), maps ; XMLMapper ; XmlFormat (xml/format.hpp, concept Mappable)
+  pour le plugin anch-codec-xml de l'étape 4. Racine : T décrit avec anch::xml::Element<T> (concept Mapped) ; les
+  scalaires seuls ne sont pas des documents.
+- Collections, maps et Flux à la racine : élément racine nommé MappingOptions::collection_name ("items" par défaut),
+  dans l'espace de noms de Element<T> ; éléments Element<T>::name pour les collections, entry / key / value pour
+  les maps (comme les champs map).
+- Espaces de noms : un champ élément est dans l'espace de noms de l'élément de son objet (sauf anch::xml::ns) ; un
+  attribut n'a pas d'espace de noms (sauf anch::xml::ns, préfixe nsN déclaré sur l'élément). Écriture par
+  déclarations d'espace de noms par défaut (xmlns="...") quand il change (detail::Output).
+- Options de champ (xml/fieldOptions.hpp) : attribute, text, collapse (objets constexpr), wrapped(name), ns(uri) ;
+  refus à la compilation : attribut / texte non scalaire, wrapped hors collection, collapse hors chaîne ; à la
+  construction du mapper (std::logic_error) : texte avec des champs éléments, deux textes.
+- Collections : éléments répétés nommés comme le champ, ou dans un élément enveloppe (wrapped, écrit même vide) ;
+  collections imbriquées refusées à la compilation. Les éléments lus sont accumulés puis affectés en fin d'objet
+  (champs à setter compris), contraintes de la collection vérifiées alors.
+- Lecture stricte : curseur dans l'ordre d'enregistrement ; élément d'un champ déjà passé -> UNEXPECTED_FIELD
+  (« out of order or repeated ») ; champ requis sauté -> MISSING_FIELD ; inconnus refusés ou ignorés
+  (deserialize_ignore_unknown_field) ; attributs xsi:* et xml:* ignorés ; xsi:nil="true" pour les nullables ;
+  texte non blanc refusé hors champ texte. Requis : attribut présent, élément présent, collection non enveloppée :
+  au moins un élément.
+- Valeurs : chaînes telles quelles, autres types rognés ; bool true / false / 1 / 0 ; flottants INF, -INF, NaN
+  (formes inf / nan / hexadécimales refusées), + initial accepté ; dates RFC 3339 (sous-ensemble de xs:dateTime :
+  le fuseau est requis, à revoir avec la génération XSD) ; ScalarMapping pour les énumérations.
+- Erreurs : MappingError garde le chemin XPath (getPath : /pet/tag[2], /pet/@id, /pet/price/text(),
+  /pet/attributes/entry[key='k']/value), index à partir de 1 ; what() = position, chemin, message.
+- Options ajoutées : serialize_declaration, serialize_check_constraints, deserialize_check_constraints,
+  deserialize_ignore_unknown_field, collection_name ; dépendances anch-val, et anch-uuid / anch-date avec
+  ANCH_UUID / ANCH_DATE (comme anch-json).
+- Fuzzing xml-objects : lecture -> écriture -> lecture, mêmes objets.
+- Reste pour plus tard : xs:any (champ anch::xml::dom::Element, question R-c), xsi:nil à l'écriture des éléments
+  nuls d'une collection (omis aujourd'hui).

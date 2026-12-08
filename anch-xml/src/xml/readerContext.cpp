@@ -851,6 +851,11 @@ ReaderContext::depth() const noexcept {
   return _depth;
 }
 
+const anch::xml::MappingOptions&
+ReaderContext::options() const noexcept {
+  return _options;
+}
+
 std::size_t
 ReaderContext::line() const noexcept {
   return _line;

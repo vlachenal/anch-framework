@@ -27,14 +27,13 @@ anch::xml::MappingOptions anch::xml::DEFAULT_MAPPING_OPTIONS;
 
 // Constructors +
 MappingError::MappingError(ErrorCode code, std::string_view message):
-  std::exception(), _code(code), _line(0), _column(0), _message(message) {
-  // Nothing to do
+  std::exception(), _code(code), _line(0), _column(0), _detail(message), _path(), _message() {
+  computeMessage();
 }
 
 MappingError::MappingError(ErrorCode code, std::string_view message, std::size_t line, std::size_t column):
-  std::exception(), _code(code), _line(line), _column(column),
-  _message("line " + std::to_string(line) + ", column " + std::to_string(column) + ": " + std::string(message)) {
-  // Nothing to do
+  std::exception(), _code(code), _line(line), _column(column), _detail(message), _path(), _message() {
+  computeMessage();
 }
 // Constructors -
 
@@ -42,6 +41,36 @@ MappingError::MappingError(ErrorCode code, std::string_view message, std::size_t
 const char*
 MappingError::what() const noexcept {
   return _message.c_str();
+}
+
+void
+MappingError::prependField(std::string_view name) {
+  _path.insert(0, "/" + std::string(name));
+  computeMessage();
+}
+
+void
+MappingError::prependIndex(std::size_t index) {
+  _path.insert(0, "[" + std::to_string(index) + "]");
+  computeMessage();
+}
+
+void
+MappingError::prependKey(std::string_view key) {
+  _path.insert(0, "[key='" + std::string(key) + "']");
+  computeMessage();
+}
+
+void
+MappingError::computeMessage() {
+  _message.clear();
+  if(_line != 0) {
+    _message = "line " + std::to_string(_line) + ", column " + std::to_string(_column) + ": ";
+  }
+  if(!_path.empty()) {
+    _message += _path + ": ";
+  }
+  _message += _detail;
 }
 // Methods -
 
@@ -59,5 +88,10 @@ MappingError::getLine() const noexcept {
 std::size_t
 MappingError::getColumn() const noexcept {
   return _column;
+}
+
+const std::string&
+MappingError::getPath() const noexcept {
+  return _path;
 }
 // Accessors -

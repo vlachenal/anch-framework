@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pet xmlns="urn:p" id="1">
+  <name>Rex &amp; co</name>
+  <age>3</age>
+  <tag>dog</tag>
+  <tag>big</tag>
+  <scores><score>1</score><score>-2</score></scores>
+  <price currency="EUR">12.5</price>
+  <attributes><entry><key>color</key><value>brown</value></entry></attributes>
+  <note xmlns="urn:n"> good   dog </note>
+  <vaccinated>1</vaccinated>
+  <parent id="2"><name>Max</name><age xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/></parent>
+</pet>
