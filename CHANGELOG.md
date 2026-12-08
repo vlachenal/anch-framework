@@ -35,8 +35,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
   Safe for untrusted documents: document type declarations refused (no external entity, no entity expansion), UTF-8
   only, limits of `anch::xml::MappingOptions` (payload, depth, names, attributes, texts). Readers fuzzed by
-  `xml-reader`, DOM by `xml-dom`, objects by `xml-objects`. The codec plugin and the XSD generation come next
+  `xml-reader`, DOM by `xml-dom`, objects by `xml-objects`. The XSD generation comes next
   (`anch-xml/anch-xml.todo`).
+- anch-codec: XML plugin (target `anch::codec-xml`, option `ANCH_CODEC_XML`, built with anch-xml): codecs
+  `anch::codec::Xml` (`application/xml`) and `anch::codec::XmlText` (`text/xml`, same options) of described objects
+  with their root element, and of collections and maps of them, listed in `anch::codec::Available` after CSV.
+  `SERVER` checks constraints of read values and bounds them to 2 MiB (`ContentTooLarge`), `CLIENT` checks written
+  values and ignores unknown fields; anch-rest and anch-msg read and write XML bodies without code of their own.
 
 ### Changed
 

@@ -51,6 +51,9 @@
 
 #include <chrono>
 #endif
+#ifdef ANCH_TEST_CODEC_XML
+#include "codec/xml.hpp"
+#endif
 #ifdef ANCH_TEST_REST
 #include "codec/json.hpp"
 
@@ -141,6 +144,18 @@ main() {
   anch::rest::Request request(anch::rest::Method::GET, "/pets/4a1b5c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d");
   const anch::rest::Response response = api.handle(request);
   check(anch::rest::code(response.getStatus()) == 200 && response.content() == json, "anch-rest-server: " + response.content());
+#endif
+#ifdef ANCH_TEST_CODEC_XML
+  // anch-codec-xml (options of each side unique in the program)
+  {
+    std::ostringstream xmlBody;
+    anch::codec::Xml::serialize(pet, xmlBody, anch::codec::Side::SERVER);
+    std::istringstream xmlInput(xmlBody.str());
+    Pet xmlPet;
+    anch::codec::XmlText::deserialize(xmlPet, xmlInput, anch::codec::Side::SERVER);
+    check(xmlPet.name == "Rex" && anch::codec::Xml::options(anch::codec::Side::SERVER).max_payload == 2 * 1024 * 1024,
+	  "anch-codec-xml: " + xmlBody.str());
+  }
 #endif
 #ifdef ANCH_TEST_MSG
   // anch-msg (memory provider)

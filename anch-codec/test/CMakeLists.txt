@@ -20,6 +20,13 @@ if(ANCH_CODEC_CSV_ENABLED AND ANCH_CODEC_JSON_ENABLED)
   add_test(NAME anch-codec-csv-media-types COMMAND anch-codec-csv-test -t media-types)
 endif()
 
+if(ANCH_CODEC_XML_ENABLED AND ANCH_CODEC_JSON_ENABLED)
+  anch_add_executable(anch-codec-xml-test SOURCES testXml.cpp LIBS anch::codec-all anch::ut)
+  foreach(test IN ITEMS negotiation sides too-large media-types)
+    add_test(NAME anch-codec-xml-${test} COMMAND anch-codec-xml-test -t ${test})
+  endforeach()
+endif()
+
 if(ANCH_CODEC_JSON_ENABLED)
   anch_add_executable(anch-codec-json-test SOURCES testJson.cpp LIBS anch::codec-all anch::ut)
 

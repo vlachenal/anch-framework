@@ -10,7 +10,7 @@
  * \section rest_libs_sec Libraries
  *
  * anch-rest is built by default (option \c ANCH_BUILD_REST , since 0.3). Optional libraries are skipped with a
- * CMake status message when their dependencies are not found. Codecs (media types, JSON, Protocol Buffers, Thrift)
+ * CMake status message when their dependencies are not found. Codecs (media types, JSON, XML, Protocol Buffers, Thrift)
  * are in anch-codec (see \ref page_codec , since 0.3).
  *
  * - \c anch-rest-common : HTTP model (\ref anch::rest::Method "Method", \ref anch::rest::Status "Status",
