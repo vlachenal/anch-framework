@@ -6,3 +6,11 @@
  * Provides the objects mapping, the DOM ( \ref anch::xml::dom ), the SAX reader and the reader and writer contexts of
  * XML documents.
  */
+
+/*!
+ * \namespace anch::xml::xsd
+ *
+ * \brief XML schemas namespace.
+ *
+ * Provides the model of XML schemas (XSD), their generation from the descriptions of objects and their writing.
+ */

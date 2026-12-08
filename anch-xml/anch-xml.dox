@@ -8,8 +8,8 @@
  * AnCH XML library reads and writes XML 1.0 documents with namespaces, with an API shaped like anch-json: objects
  * described by \c anch::Mapping written and read on streams, a DOM (documents as modifiable trees), a SAX reader
  * based on events, and reader and writer contexts. It has no external dependency.\n
- * The XSD generation and the \c anch-xml-gen generator are the next steps of its design
- * (\c anch-xml/anch-xml.todo ).
+ * It generates the XML schemas (XSD) of the described objects. Reading schemas and validating documents against
+ * them, then the \c anch-xml-gen generator, are the next steps of its design (\c anch-xml/anch-xml.todo ).
  *
  * \section xml_req_sec Prerequisites
  *
@@ -56,6 +56,32 @@
  * \ref anch::xml::MappingOptions::deserialize_ignore_unknown_field "deserialize_ignore_unknown_field"), required
  * fields and constraints are checked (anch-val). Errors give the XPath of the value in error with their position:
  * \snippet{trimleft} anch-xml/examples/mapping.cpp errors
+ *
+ * \section xml_schema_sec XML schemas
+ *
+ * \ref anch::xml::xsd::generate "anch::xml::xsd::generate<T, U...>()" generates the schemas of the documents of root
+ * types (one schema by namespace, \ref anch::xml::xsd::SchemaSet "SchemaSet", with their \c xs:import ) and
+ * \ref anch::xml::xsd::write "anch::xml::xsd::write" writes them:
+ * \snippet{trimleft} anch-xml/examples/schema.cpp generate
+ *
+ * Schemas are a model ( \ref anch::xml::xsd::Schema "Schema", \ref anch::xml::xsd::ComplexType "ComplexType",
+ * \ref anch::xml::xsd::SimpleType "SimpleType", ...) which can also be built or modified before it is written:
+ * - a root type gets a global element and a complex type named by its \ref anch::xml::Element "Element" ; nested
+ *   types are anonymous, except types whose element is in the namespace where they are used (recursive types need
+ *   one) ;
+ * - fields are elements of a sequence, in the registration order, or attributes: required fields have
+ *   \c minOccurs="1" (attributes \c use="required" ), nullable ones are \c nillable , collections are repeated
+ *   ( \c minItems , \c maxItems ) or wrapped, maps have \c entry , \c key and \c value elements, fields of
+ *   another namespace ( \c anch::xml::ns ) are global elements and attributes of its schema ;
+ * - scalars have built-in types ( \c xs:string , \c xs:token for \c anch::xml::collapse , \c xs:boolean ,
+ *   \c xs:int , \c xs:double , \c xs:dateTime , ...), enumerations of \c anch::ScalarMapping values are
+ *   \c xs:enumeration , UUID and dates have the patterns of their text ;
+ * - constraints are facets ( \c minLength , \c maxLength , \c length , \c xs:pattern of \c anch::val::xsdPattern ,
+ *   \c minInclusive , \c maxExclusive , \c totalDigits , ...) when the type accepts them ; others (ECMAScript
+ *   patterns, \c multipleOf , formats, custom constraints) are \c xs:annotation and
+ *   \ref anch::xml::xsd::Generated::warnings "warnings": the objects mapping still checks them.
+ *
+ * Documents written by \c anch::xml::serialize are valid for these schemas.
  *
  * \section xml_dom_sec DOM
  *
