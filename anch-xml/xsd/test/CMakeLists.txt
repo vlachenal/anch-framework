@@ -10,3 +10,8 @@ anch_add_executable(anch-xsd-validator-test SOURCES testValidator.cpp LIBS anch:
 foreach(test IN ITEMS generated generated-errors hand-written builtins schema-errors)
   add_test(NAME anch-xsd-validator-${test} COMMAND anch-xsd-validator-test -t ${test})
 endforeach()
+
+anch_add_executable(anch-xsd-models-test SOURCES testModels.cpp LIBS anch::xsd anch::ut)
+foreach(test IN ITEMS hand-written generated types names strict errors)
+  add_test(NAME anch-xsd-models-${test} COMMAND anch-xsd-models-test -t ${test})
+endforeach()

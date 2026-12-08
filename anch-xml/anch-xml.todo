@@ -133,6 +133,59 @@ Proposition
 6. anch-xml-gen : lecture des XSD, modèles générés, exécutable.
 7. anch-oas-gen appelle anch-xml-gen (objets xml d'OpenAPI, corps application/xml).
 
+Étape 6 : générateur de modèles (validée le 2026-12-08 : anch-xsd, champs recopiés, decimal -> double, list -> std::string, G1 / G2)
+- Nom : les XSD sont dans anch-xsd (anch::xsd) ; le générateur suit : anch::xsd::generateModels(SchemaSet,
+  ModelOptions) -> GeneratedModels dans la bibliothèque anch-xsd (xsd/modelGenerator.hpp, lecture déjà faite par
+  anch::xsd::parse / load), exécutable anch-xsd-gen (anch-xml/xsd/utils, dépend d'anch-cli) installé comme
+  anch-oas-gen. Le nom anch-xml-gen des notes précédentes est abandonné.
+- Même forme que anch-oas-gen : NAME.hpp (énumérations, structures, ScalarMapping, Mapping, anch::xml::Element) et
+  NAME.cpp, mêmes options : -i (fichier XSD, include / import relatifs par fileResolver), -o, -n (espace de noms
+  C++), -f, --no-uuid, --no-date, --no-constraints, --strict (refus au lieu d'avertissement). Pas de --server /
+  --client.
+- Correspondances :
+  - élément global de type complexe -> structure + anch::xml::Element<T> (name, ns) ; type complexe nommé ->
+    structure PascalCase(nom) ; type anonyme local -> structure Parent + PascalCase(élément) ; un type nommé
+    utilisé par deux éléments globaux -> une seule Element<T> (le premier), avertissement pour les autres ;
+    élément global de type simple -> avertissement (pas de racine scalaire) ;
+  - séquence -> champs dans l'ordre ; attribut -> anch::xml::attribute ; simpleContent -> champ value
+    anch::xml::text + attributs ; extension complexContent -> champs de la base recopiés (pas d'héritage C++ :
+    registerField(&Derived::membreDeBase) déduit la classe de base) ;
+  - minOccurs="0" -> std::optional, maxOccurs > 1 -> std::vector (minItems / maxItems), nillable -> std::optional,
+    obligatoire -> anch::val::required ; récursion -> std::shared_ptr (comme anch-oas) ;
+  - motifs reconnus pour l'aller-retour avec anch::xsd::generate : élément local à type anonyme contenant un seul
+    élément répété -> collection anch::xml::wrapped ; entry / key / value -> std::map<std::string, V> ;
+  - espaces de noms : anch::xml::ns(uri) quand l'élément ou l'attribut n'est pas dans l'espace de noms hérité
+    (élément local non qualifié -> ns(""), ref vers un autre schéma -> ns(uri)) ; un type nommé utilisé sous des
+    éléments d'espaces de noms différents reçoit ns explicites sur ses champs ;
+  - types simples : énumération de chaînes -> enum class + ScalarMapping ; autres restrictions -> type de la base et
+    contraintes anch-val (length, minLength, maxLength, xsdPattern, minimum / maximum (exclusifs), totalDigits,
+    fractionDigits, allowed pour les énumérations non chaînes) ; whiteSpace collapse sur xs:token et dérivés ->
+    anch::xml::collapse ; default -> initialiseur du membre ; fixed -> avertissement ;
+  - types prédéfinis : string et dérivés -> std::string ; boolean -> bool ; decimal, float, double -> double / float
+    (decimal : avertissement de précision) ; integer, long, int, short, byte et non signés -> int64_t ... uint8_t
+    (bornes de positiveInteger, ... en minimum) ; dateTime / date / time -> anch::date::DateTime / Date / OffsetTime
+    (--no-date : std::string) ; motif UUID -> anch::UUID (--no-uuid : std::string) ; duration, gYear..., hexBinary,
+    base64Binary, anyURI, QName -> std::string ; xs:list -> std::string avec avertissement (anch-xml n'a pas de
+    valeurs listes) ; xs:anyType -> non pris en charge (avertissement ou refus en --strict).
+- Tests :
+  - unitaires sur le texte généré (types, options, contraintes, avertissements, --strict) ;
+  - aller-retour à la compilation (comme anch-oas : add_custom_command lance anch-xsd-gen sur les XSD de test) :
+    XSD -> modèles -> anch::xsd::generate<T>() -> même modèle que le XSD lu (schémas écrits par anch::xsd::write
+    et schémas écrits à la main) ; documents d'exemple validés par anch::xsd::Validator puis relus par les modèles
+    générés et réécrits à l'identique.
+- Découpage : G1 bibliothèque (generateModels) et tests du texte généré ; G2 exécutable, aller-retour à la
+  compilation, exemple, documentation. Une PR, un push par étape, arrêt pour relecture après chaque push.
+- G1 fait : anch::xsd::generateModels (xsd/modelGenerator.hpp). Précisions de réalisation :
+  - minOccurs="0" -> std::optional (forme naturelle des schémas écrits à la main) ; anch::xsd::generate marque
+    nillable tout std::optional : un schéma généré par anch-xsd puis relu n'est donc pas identique (nillable en
+    plus), mais stable après un tour (schéma -> modèles -> schéma -> modèles : mêmes modèles). Test G2 en ce sens ;
+  - anch::xml::Element aussi pour les types complexes nommés sans élément global (nom et espace de noms du type) :
+    anch::xsd::generate garde ainsi les types nommés ;
+  - noms : types complexes nommés réservés d'abord, membres homonymes d'un type suffixés par _ ;
+  - xs:time -> anch::date::Time quand le motif de anch::xsd::generate (sans décalage) est présent ;
+  - fixed -> avertissement ; default -> initialiseur (attribut facultatif avec default : membre simple), sinon
+    avertissement.
+
 Questions (tranchées le 2026-12-06)
 -----------------------------------
 1. Analyseur écrit dans anch-xml, sans dépendance, en se basant sur l'API d'anch-json (§3).
