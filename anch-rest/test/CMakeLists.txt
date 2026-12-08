@@ -38,6 +38,12 @@ if(ANCH_REST_SERVER_LIB)
   add_test(NAME anch-rest-api-errors COMMAND anch-rest-api-test -t errors)
   add_test(NAME anch-rest-api-registration COMMAND anch-rest-api-test -t registration)
   add_test(NAME anch-rest-api-validate COMMAND anch-rest-api-test -t validate)
+
+  if(ANCH_CODEC_XML_ENABLED)
+    anch_add_executable(anch-rest-xml-test SOURCES testXml.cpp LIBS anch::rest-server anch::codec-xml anch::ut)
+    add_test(NAME anch-rest-xml-produces COMMAND anch-rest-xml-test -t produces)
+    add_test(NAME anch-rest-xml-consumes COMMAND anch-rest-xml-test -t consumes)
+  endif()
 endif()
 
 if(ANCH_REST_CLIENT_LIB)

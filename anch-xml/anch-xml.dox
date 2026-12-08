@@ -45,7 +45,9 @@
  * \c anch::xml::serialize and \c anch::xml::deserialize write and read objects on streams (and strings), as
  * anch-json: an object, a collection, a map or an \c anch::Flux of objects (items in a root element named
  * \ref anch::xml::MappingOptions::collection_name "collection_name"); \ref anch::xml::XMLMapper "XMLMapper" keeps
- * the options and \ref anch::xml::XmlFormat "XmlFormat" is the format of anch-codec.
+ * the options and \ref anch::xml::XmlFormat "XmlFormat" is the format of anch-codec: its \c anch-codec-xml plugin
+ * (option \c ANCH_CODEC_XML ) gives the \c anch::codec::Xml ( \c application/xml ) and \c anch::codec::XmlText
+ * ( \c text/xml ) codecs used by anch-rest and anch-msg (see \ref page_codec ).
  * \snippet{trimleft} anch-xml/examples/mapping.cpp serialize
  * \snippet{trimleft} anch-xml/examples/mapping.cpp deserialize
  * \snippet{trimleft} anch-xml/examples/mapping.cpp collections

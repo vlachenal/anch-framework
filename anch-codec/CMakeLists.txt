@@ -44,6 +44,22 @@ elseif(ANCH_CODEC_CSV)
 endif()
 set(ANCH_CODEC_CSV_ENABLED ${ANCH_CODEC_CSV_ENABLED} PARENT_SCOPE)
 
+# XML (anch-xml): described objects with their root element, application/xml and text/xml
+set(ANCH_CODEC_XML_ENABLED OFF)
+if(ANCH_CODEC_XML AND TARGET anch::xml)
+  set(ANCH_CODEC_XML_ENABLED ON)
+  anch_add_library(anch-codec-xml
+    INCLUDE_DIRS xml/inc
+    SOURCES xml/src/codec/xml.cpp
+    PUBLIC_DEPS anch::codec anch::xml)
+  list(APPEND codec_headers "codec/xml.hpp")
+  list(APPEND codec_types "anch::codec::Xml" "anch::codec::XmlText")
+  list(APPEND codec_macros ANCH_CODEC_XML_ENABLED)
+elseif(ANCH_CODEC_XML)
+  message(STATUS "anch-xml is not built: anch-codec-xml is not built")
+endif()
+set(ANCH_CODEC_XML_ENABLED ${ANCH_CODEC_XML_ENABLED} PARENT_SCOPE)
+
 # Protocol Buffers (libprotobuf)
 set(ANCH_CODEC_PROTOBUF_ENABLED OFF)
 if(ANCH_CODEC_PROTOBUF)
@@ -104,7 +120,7 @@ list(JOIN codec_types ", " ANCH_CODEC_ALL_TYPES)
 set(all_dir ${CMAKE_CURRENT_BINARY_DIR}/all/inc)
 configure_file(all.hpp.in ${all_dir}/codec/all.hpp @ONLY)
 set(all_deps anch::codec)
-foreach(plugin IN ITEMS json csv protobuf thrift)
+foreach(plugin IN ITEMS json csv xml protobuf thrift)
   if(TARGET anch::codec-${plugin})
     list(APPEND all_deps anch::codec-${plugin})
   endif()

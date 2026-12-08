@@ -127,7 +127,7 @@ Proposition
    noms, entités, CDATA, refus des DTD, encodages), fuzzing.
 3. Mapper sur anch::Mapping : XmlFormat, serialize / deserialize, options de champ XML, Element<T>, contraintes et
    chemins XPath, elements<T> ; fuzzing des objets.
-4. Plugin anch-codec-xml (anch-rest, anch-msg), exemples, documentation.
+4. Faite le 2026-12-08. Plugin anch-codec-xml (anch-rest, anch-msg), exemples, documentation.
 5. Génération de XSD, validée par xmllint dans les tests.
 6. anch-xml-gen : lecture des XSD, modèles générés, exécutable.
 7. anch-oas-gen appelle anch-xml-gen (objets xml d'OpenAPI, corps application/xml).
@@ -289,3 +289,13 @@ Réalisation de la révision (2026-12-08, PR #58)
 - Fuzzing xml-objects : lecture -> écriture -> lecture, mêmes objets.
 - Reste pour plus tard : xs:any (champ anch::xml::dom::Element, question R-c), xsi:nil à l'écriture des éléments
   nuls d'une collection (omis aujourd'hui).
+
+Étape 4 : plugin anch-codec-xml (2026-12-08, branche xml-codec)
+- anch-codec/xml : FormatPolicy<anch::xml::XmlFormat> (SERVER : contraintes vérifiées à la lecture, max_payload
+  2 Mio si non fixé, PAYLOAD_TOO_LARGE -> ContentTooLarge ; CLIENT : contraintes vérifiées à l'écriture, champs
+  inconnus ignorés), Xml = FormatCodec<XmlFormat> (application/xml), XmlText (text/xml) délègue à Xml : mêmes
+  options. Option ANCH_CODEC_XML (ON), construit si anch-xml l'est ; Available : Json, Csv, Xml, XmlText, ...
+- Un codec a un seul type de média (Codecs compare type et sous-type) : d'où XmlText plutôt qu'une liste de types
+  dans FormatCodec. Les suffixes +xml (application/atom+xml, ...) ne sont pas reconnus.
+- anch-rest : test de bout en bout (anch-rest-xml-test : produces / consumes, 400 avec chemin, 413, DTD refusée) ;
+  anch-msg passe par Codecs, sans code propre.
