@@ -61,6 +61,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Changed
 
+- anch-xsd: run-time description of the documents (`xsd/description.hpp`: `Descriptions`, `ObjectDescription`,
+  `FieldDescription`, `ValueDescription`, `SimpleDescription`), built from `anch::Mapping` by
+  `anch::xsd::describe<T...>()` or by other generators, and `anch::xsd::generate(descriptions)`:
+  `generate<T...>()` generates the schemas of `describe<T...>()`.
 - anch-oas: XML representation of the generated models, by default when the document has `xml` objects or XML
   bodies (`--xml` / `--no-xml`, `ModelOptions::xml`): `xml` objects read (`anch::oas::XmlObject`), field options
   (`attribute`, `name`, `wrapped`, `ns`) and root elements (`anch::xml::Element`); `application/xml` and `text/xml`
