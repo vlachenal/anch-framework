@@ -22,8 +22,19 @@
 #include "sql/mysqlResultSet.hpp"
 #include "sql/mysqlConnection.hpp"
 
+#include <stdexcept>
+
+#include "date/rfc3339.hpp"
+
 using anch::sql::MySQLResultSet;
 using anch::sql::ResultSet;
+
+namespace {
+
+  /*! MySQL binary character set number */
+  constexpr unsigned int BINARY_CHARSET = 63;
+
+}
 
 
 MySQLResultSet::MySQLResultSet(MYSQL* conn, MYSQL_RES* result) noexcept:
@@ -46,34 +57,47 @@ MySQLResultSet::~MySQLResultSet() noexcept {
   }
 }
 
-bool
-MySQLResultSet::getValue(std::size_t idx, std::string& out) {
-  if(idx >= _fields.size()) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_fields.size() - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
+anch::sql::Value
+MySQLResultSet::getValue(std::size_t idx) {
+  if(_row[idx] == NULL) {
+    return anch::sql::Value();
   }
-  bool null = true;
-  if(_row[idx] != NULL) {
-    null = false;
-    out.assign(_row[idx], mysql_fetch_lengths(_result)[idx]); // binary values can contain '\0'
+  const std::size_t length = mysql_fetch_lengths(_result)[idx];
+  const MYSQL_FIELD* field = mysql_fetch_field_direct(_result, static_cast<unsigned int>(idx));
+  switch(field->type) {
+  case MYSQL_TYPE_DATETIME:
+  case MYSQL_TYPE_TIMESTAMP:
+    // Points in time are UTC, as in prepared statements ; zero dates and dates out of range stay texts
+    if(length >= 19) {
+      std::string iso(_row[idx], length);
+      iso[10] = 'T';
+      iso += 'Z';
+      try {
+	return anch::date::rfc3339::parseDateTime(iso);
+      } catch(const std::invalid_argument&) {
+	// Text value
+      }
+    }
+    break;
+  case MYSQL_TYPE_TINY_BLOB:
+  case MYSQL_TYPE_MEDIUM_BLOB:
+  case MYSQL_TYPE_LONG_BLOB:
+  case MYSQL_TYPE_BLOB:
+  case MYSQL_TYPE_STRING:
+  case MYSQL_TYPE_VAR_STRING:
+  case MYSQL_TYPE_VARCHAR:
+  case MYSQL_TYPE_BIT:
+    if(field->charsetnr == BINARY_CHARSET) {
+      const std::byte* data = reinterpret_cast<const std::byte*>(_row[idx]);
+      return anch::sql::Bytes(data, data + length);
+    }
+    break;
+  default:
+    break;
   }
-  return null;
+  return std::string(_row[idx], length); // binary values can contain '\0'
 }
 
-std::optional<std::string>
-MySQLResultSet::getValue(std::size_t idx) {
-  if(idx >= _fields.size()) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_fields.size() - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
-  }
-  std::optional<std::string> res;
-  if(_row[idx] != NULL) {
-    res = std::string(_row[idx], mysql_fetch_lengths(_result)[idx]);
-  }
-  return res;
-}
 
 bool
 MySQLResultSet::fetchNext() {

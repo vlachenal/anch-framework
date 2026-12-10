@@ -26,6 +26,7 @@
 #include "sql/postgresqlConnection.hpp"
 
 #include <atomic>
+#include <vector>
 
 typedef struct pg_conn PGconn;
 
@@ -55,6 +56,12 @@ namespace anch::sql {
 
     /** PostgreSQL statement identifier */
     std::string _stmtId;
+
+    /*! Parameters types inferred by the server (values are encoded in binary format for them) */
+    std::vector<unsigned int> _paramTypes; // Oid of libpq
+
+    /*! Result in binary format: every column type is decoded by the driver (text format otherwise) */
+    bool _binaryResult;
     // Attributes -
 
     // Constructors +

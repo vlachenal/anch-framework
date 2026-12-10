@@ -238,7 +238,7 @@ ClausesBuilder::addParameter(const std::string& column, std::string_view suffix,
 }
 
 template<>
-std::optional<std::string>
+std::optional<anch::sql::Value>
 anch::sql::isValidValue<std::string>(const std::string& value) {
-  return value.empty() ? std::optional<std::string>() : std::optional(value);
+  return value.empty() ? std::optional<anch::sql::Value>() : std::optional<anch::sql::Value>(value);
 }

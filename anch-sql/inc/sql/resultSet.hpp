@@ -30,6 +30,7 @@
 #include <optional>
 
 #include "sql/sqlException.hpp"
+#include "sql/value.hpp"
 
 #include "date/dateFormatter.hpp"
 #include "date/date.hpp"
@@ -287,25 +288,33 @@ namespace anch::sql {
     void invalidateStatement() noexcept;
 
     /*!
-     * Retrieve string value from result set according to SQL database engine.
+     * Retrieve the value of a field of the current row (driver implementation): value of the type read by the
+     * native library ( \c std::string when the driver reads text), \c std::monostate for \c NULL .
+     * \ref get converts it to the requested type.
      *
-     * \param idx the field index
-     * \param out the result
+     * \param idx the field index (checked by \ref get )
+     *
+     * \return the value
      *
      * \throw SqlException any error
+     *
+     * \since 0.4
      */
-    virtual bool getValue(std::size_t idx, std::string& out) = 0;
+    virtual anch::sql::Value getValue(std::size_t idx) = 0;
 
+  private:
     /*!
-     * Retrieve string value from result set according to SQL database engine.
+     * Value of a field of the current row
      *
      * \param idx the field index
      *
-     * \return the result as optional character string
+     * \return the value
      *
-     * \throw SqlException any error
+     * \throw SqlException index out of range, or driver error
      */
-    virtual std::optional<std::string> getValue(std::size_t idx) = 0;
+    anch::sql::Value fieldValue(std::size_t idx);
+
+  protected:
 
     /*!
      * Retrieve SQL timestamp formatter
@@ -544,6 +553,23 @@ namespace anch::sql {
   bool
   ResultSet::get<anch::date::DateTime>(std::size_t idx, anch::date::DateTime& out);
 
+  /*!
+   * Get field value by index as binary value (binary values, or the bytes of a text).\n
+   * The output parameter is set only if SQL result is not \c NULL.
+   *
+   * \param idx the index
+   * \param out the result
+   *
+   * \return \c true if result is \c NULL , \c false otherwise
+   *
+   * \throw SqlException index out of range or value of another type (non fatal), database error
+   *
+   * \since 0.4
+   */
+  template<>
+  ANCH_SQL_EXPORT bool // std::byte has no visibility: Clang would hide the specialization
+  ResultSet::get<anch::sql::Bytes>(std::size_t idx, anch::sql::Bytes& out);
+
 #ifdef ANCH_UUID
   /*!
    * Get field value by index as UUID (canonical form).\n
@@ -753,6 +779,21 @@ namespace anch::sql {
   template<>
   std::optional<anch::date::DateTime>
   ResultSet::get<anch::date::DateTime>(std::size_t idx);
+
+  /*!
+   * Get field value by index as binary value (binary values, or the bytes of a text).
+   *
+   * \param idx the index
+   *
+   * \return the value, \c std::nullopt if result is \c NULL
+   *
+   * \throw SqlException index out of range or value of another type (non fatal), database error
+   *
+   * \since 0.4
+   */
+  template<>
+  ANCH_SQL_EXPORT std::optional<anch::sql::Bytes> // std::byte has no visibility: Clang would hide the specialization
+  ResultSet::get<anch::sql::Bytes>(std::size_t idx);
 
 #ifdef ANCH_UUID
   /*!

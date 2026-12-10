@@ -21,11 +21,15 @@
 
 #include "sql/postgresqlResultSet.hpp"
 #include "sql/postgresqlConnection.hpp"
+#include "postgresqlTypes.hpp"
+
+#include <stdexcept>
 
 #include "libpq-fe.h"
 
 using anch::sql::PostgreSQLResultSet;
 using anch::sql::ResultSet;
+using anch::sql::SqlException;
 
 
 // Constructors +
@@ -52,34 +56,24 @@ PostgreSQLResultSet::~PostgreSQLResultSet() noexcept {
 // Destructor -
 
 // Methods +
-bool
-PostgreSQLResultSet::getValue(std::size_t idx, std::string& out) {
-  if(static_cast<int>(idx) >= _nbFields) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_nbFields - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
+anch::sql::Value
+PostgreSQLResultSet::getValue(std::size_t idx) {
+  const int col = static_cast<int>(idx);
+  if(PQgetisnull(_result, _currentRow, col)) {
+    return anch::sql::Value();
   }
-  bool null = true;
-  if(!PQgetisnull(_result, _currentRow, static_cast<int>(idx))) {
-    null = false;
-    out = PQgetvalue(_result, _currentRow, static_cast<int>(idx));
+  const char* data = PQgetvalue(_result, _currentRow, col);
+  const std::size_t size = static_cast<std::size_t>(PQgetlength(_result, _currentRow, col));
+  if(PQfformat(_result, col) == 0) {
+    return anch::sql::postgresql::decodeText(PQftype(_result, col), data, size);
   }
-  return null;
+  try {
+    return anch::sql::postgresql::decode(PQftype(_result, col), data, size);
+  } catch(const std::invalid_argument& e) {
+    throw SqlException(std::string("Invalid PostgreSQL value of column ") + PQfname(_result, col) + ": " + e.what(), true);
+  }
 }
 
-std::optional<std::string>
-PostgreSQLResultSet::getValue(std::size_t idx) {
-  if(static_cast<int>(idx) >= _nbFields) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_nbFields - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
-  }
-  std::optional<std::string> res;
-  if(!PQgetisnull(_result, _currentRow, static_cast<int>(idx))) {
-    res = PQgetvalue(_result, _currentRow, static_cast<int>(idx));
-  }
-  return res;
-}
 
 bool
 PostgreSQLResultSet::fetchNext() {

@@ -84,25 +84,16 @@ namespace anch::sql {
 
   protected:
     /*!
-     * Retrieve string value from result set according to SQL database engine.
+     * Retrieve the value of a field of the current row with its SQLite storage class: \c INTEGER ( \c int64_t ),
+     * \c REAL ( \c double ), \c TEXT ( \c std::string ), \c BLOB ( \c anch::sql::Bytes ) or \c NULL
      *
      * \param idx the field index
-     * \param out the result
+     *
+     * \return the value ( \c std::monostate for \c NULL )
      *
      * \throw SqlException any error
      */
-    virtual bool getValue(std::size_t idx, std::string& out) override;
-
-    /*!
-     * Retrieve string value from result set according to SQL database engine.
-     *
-     * \param idx the index
-     *
-     * \return the result
-     *
-     * \throw SqlException any error
-     */
-    virtual std::optional<std::string> getValue(std::size_t idx) override;
+    virtual anch::sql::Value getValue(std::size_t idx) override;
 
     /*!
      * Retrieve SQL timestamp formatter

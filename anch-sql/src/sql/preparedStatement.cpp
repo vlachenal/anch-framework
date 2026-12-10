@@ -135,7 +135,7 @@ PreparedStatement::getBindingCount() const noexcept {
   return _bindings.size();
 }
 
-const anch::sql::ParameterValue&
+const anch::sql::Value&
 PreparedStatement::getBindingValue(std::size_t idx) const {
   const anch::sql::NamedQuery::Binding& binding = _bindings[idx];
   if(binding.element == anch::sql::NamedQuery::SCALAR) {
@@ -156,7 +156,7 @@ PreparedStatement::invalidate() noexcept {
 
 void
 PreparedStatement::clearParameters() noexcept {
-  _values.assign(_names.size(), std::nullopt);
+  _values.assign(_names.size(), anch::sql::Value());
   _lists.assign(_names.size(), std::nullopt);
   _bound.assign(_names.size(), false);
 }
@@ -195,7 +195,7 @@ PreparedStatement::checkBindings() const {
 
 void
 PreparedStatement::setNull(std::string_view name) {
-  bind(name, anch::sql::BoundValue{std::nullopt, std::nullopt});
+  bind(name, anch::sql::BoundValue{anch::sql::Value(), std::nullopt});
 }
 
 void

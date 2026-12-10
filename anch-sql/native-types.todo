@@ -1,0 +1,148 @@
+Types natifs dans anch-sql
+==========================
+
+Demande (2026-12-08, priorité 2) : optimiser le mapping des types d'anch-sql sur les types des bibliothèques
+natives (MySQL / MariaDB, PostgreSQL, SQLite). Conception validée le 2026-12-10 (branche sql-native-types).
+
+État actuel
+-----------
+- Tout passe en texte, dans les deux sens :
+  - paramètres : ParameterValue = std::optional<std::string> (inc/sql/parameters.hpp), toParameter(valeur) formate
+    entiers, double, bool (1 / 0), chaînes, Date / Time / OffsetTime / DateTime (heure locale, millisecondes),
+    UUID (36 caractères), time_point ;
+  - MySQL : MYSQL_BIND en MYSQL_TYPE_STRING pour les paramètres et pour les colonnes des requêtes préparées ;
+    requêtes simples par mysql_query (protocole texte : toujours des chaînes) ;
+  - PostgreSQL : PQprepare sans types (déduits par le serveur), PQsendQueryPrepared en format texte, résultats texte ;
+    requêtes simples par PQexec (texte) ;
+  - SQLite : sqlite3_bind_text64 et sqlite3_column_text (SQLite convertit lui-même) ;
+  - lecture : ResultSet::getValue(idx) -> std::optional<std::string> des pilotes, conversions dans
+    src/sql/resultSet.cpp (anch::convert pour les nombres : négatif accepté modulo 2^n dans un non signé, constat
+    S7 de ANALYSE.md ; DateTime analysé avec getTimestampFormatter).
+- Conséquences :
+  - coût : formatage et analyse de chaque valeur, des deux côtés (client et serveur) ;
+  - précision : double écrit / relu en texte (dépend du format), DateTime limité aux millisecondes et à l'heure
+    locale ;
+  - pas de données binaires (BLOB / BYTEA) : une chaîne C++ avec des octets nuls passe en MySQL et SQLite mais pas
+    en PostgreSQL texte (bytea attend \x...) ;
+  - erreurs de conversion tardives et silencieuses (S7).
+
+Proposition
+-----------
+N1. Valeur typée commune (cœur, sans dépendance aux pilotes) : anch::sql::Value
+    std::variant<std::monostate (NULL), bool, int64_t, uint64_t, double, std::string, anch::sql::Bytes
+    (std::vector<std::byte>), anch::date::Date, anch::date::Time, anch::date::OffsetTime, anch::date::DateTime,
+    anch::UUID (avec ANCH_UUID)>.
+    - ParameterValue devient Value : toParameter garde ses surcharges (int16 / int32 -> int64, float -> double,
+      time_point -> DateTime, ...), ajout de Bytes / std::span<const std::byte>.
+    - Lecture : nouvelle méthode des pilotes getValue(idx) -> Value (type natif de la colonne) ; les get<T> du
+      cœur convertissent Value -> T avec contrôle (hors limites, négatif vers non signé, texte non numérique :
+      SqlException avec l'indice et le type ; corrige S7). Une colonne texte reste lisible en nombre (conversion
+      depuis la chaîne, comme aujourd'hui) pour les requêtes non préparées de MySQL.
+    - Transition des pilotes : implémentations par défaut (Value <-> texte) dans le cœur, de sorte que chaque
+      pilote passe au natif dans sa propre étape sans casser les autres.
+N2. SQLite : sqlite3_bind_int64 / double / text64 / blob64 / null ; lecture selon sqlite3_column_type (INTEGER,
+    FLOAT, TEXT, BLOB, NULL). Dates : SQLite n'a pas de type date -> texte ISO 8601 (comme aujourd'hui, mais en
+    UTC avec décalage pour DateTime ? voir Q4), UUID -> texte.
+N3. MySQL / MariaDB (requêtes préparées, protocole binaire) :
+    - paramètres : MYSQL_TYPE_LONGLONG (is_unsigned pour uint64), DOUBLE, TINY (bool), STRING, BLOB, DATE / TIME /
+      DATETIME en MYSQL_TIME (microsecondes), UUID en texte (type UUID de MariaDB, CHAR(36)) ;
+    - résultats : buffers liés selon mysql_stmt_result_metadata (entiers, flottants, MYSQL_TIME, chaînes et blobs
+      de longueur variable relus par mysql_stmt_fetch_column) ; DECIMAL reste texte (pas de type C++ exact) ;
+    - requêtes simples (mysql_query) : protocole texte inchangé (valeurs Value texte, converties à la lecture).
+N4. PostgreSQL (format binaire) :
+    - paramètres : types déduits par le serveur lus avec PQdescribePrepared / PQparamtype (déjà appelé pour le
+      nombre de paramètres) ; encodage binaire selon l'OID attendu (int2 / int4 / int8 avec contrôle des limites,
+      float4 / float8, bool, text / varchar, bytea, uuid (16 octets), date, time, timetz, timestamp, timestamptz
+      (microsecondes depuis 2000-01-01)) ; OID non pris en charge (numeric, json, tableaux, types utilisateurs) :
+      paramètre en texte pour ce paramètre seulement (paramFormats par paramètre) ;
+    - résultats : resultFormat = 1, décodage selon PQftype ; OID non pris en charge : on ne peut pas mélanger les
+      formats par colonne avec libpq -> si une colonne n'est pas décodable, tout le résultat est demandé en texte
+      (statement décrit une fois par PQdescribePrepared, résultat de PQfformat) ;
+    - requêtes simples : PQexecParams sans paramètre avec resultFormat = 1 sous la même règle, ou PQexec inchangé.
+N5. Tests : aller-retour de chaque type sur les trois bases (valeurs limites, NULL, octets nuls, microsecondes,
+    fuseaux), erreurs de conversion, listes (BindableList, tableaux PostgreSQL) ; mesure avant / après sur un lot
+    d'insertions et de lectures (exemple ou test non enregistré, pas de seuil en CI).
+
+Étapes (une PR chacune, relecture avant chaque commit)
+1. N1 (Value, conversions contrôlées, implémentations texte par défaut) : comportement inchangé pour les pilotes.
+2. N2 SQLite.
+3. N3 MySQL / MariaDB.
+4. N4 PostgreSQL.
+
+Questions
+---------
+Q1. PostgreSQL : format binaire (paramètres encodés selon le type déduit, résultats binaires, texte en repli pour
+    les types non gérés) ou garder le texte pour PostgreSQL (seuls MySQL et SQLite passent en natif) ?
+Q2. Données binaires : ajouter anch::sql::Bytes (BLOB / BYTEA / BINARY) ?
+Q3. Lecture stricte : refuser les valeurs hors limites et négatives lues dans un non signé (SqlException) ? Rupture
+    de comportement (avant 1.0 : directe, CHANGELOG).
+Q4. DateTime : écrire en UTC (timestamptz PostgreSQL, DATETIME MySQL en UTC, texte ISO avec Z pour SQLite) au lieu
+    de l'heure locale, avec les microsecondes ? (DateTime est un instant : l'heure locale dépend du fuseau du
+    processus, et un DATETIME MySQL n'a pas de fuseau.)
+
+Décisions (2026-12-10)
+----------------------
+- Q1 : PostgreSQL en format binaire, repli en texte pour les types non gérés.
+- Q2 : anch::sql::Bytes ajouté.
+- Q3 : lecture stricte (SqlException), rupture notée dans le CHANGELOG.
+- Q4 : DateTime en UTC avec les microsecondes (rupture pour les colonnes sans fuseau remplies en heure locale).
+
+Étape 1 faite (2026-12-10, branche sql-native-types)
+----------------------------------------------------
+- sql/value.hpp : Value, Bytes, isNull, toText (texte identique à l'ancien envoi), typeName ; ParameterValue supprimé
+  (toParameter rend des valeurs typées : int16 / int32 -> int64, uint16 / uint32 -> uint64, Bytes ajouté) ;
+  ValueChecker du constructeur de requêtes -> std::optional<Value>.
+- Pilotes inchangés en comportement : envoi par toText (textes conservés jusqu'à l'exécution pour MySQL et
+  PostgreSQL), lecture par getValue(idx) -> Value (std::string ou NULL).
+- ResultSet : fieldValue (contrôle d'indice) et conversions strictes (toInteger, toFloating, toBool, toParsed,
+  toString, toBytes) ; get<Bytes> ; Bytes lisible (ReadableScalar). Test strict-values (faux jeu de résultats typé).
+- Clang : les spécialisations get<Bytes> sont déclarées ANCH_SQL_EXPORT (std::byte n'a pas de visibilité explicite
+  dans libstdc++ : Clang cachait la spécialisation avec -fvisibility=hidden).
+- Vérifié : GCC (169 tests sql et exemples, MariaDB et PostgreSQL démarrés), Clang (127 tests sql), exports, Doxygen.
+
+Étape 2 (SQLite) faite (2026-12-10, même PR)
+--------------------------------------------
+- Liaison selon le type : bool / int64 -> sqlite3_bind_int64, uint64 -> int64 s'il tient (sinon texte décimal,
+  exact hors affinité INTEGER), double, texte, Bytes -> blob64 (vide : zeroblob64(0), un pointeur NULL lierait NULL),
+  DateTime -> texte ISO 8601 UTC à 6 décimales fixes (YYYY-MM-DDTHH:MM:SS.ffffffZ : ordre textuel conservé,
+  compris par les fonctions de date SQLite), autres dates et UUID -> texte.
+- Lecture selon sqlite3_column_type : INTEGER -> int64, REAL -> double, TEXT -> string, BLOB -> Bytes (vide si
+  pointeur NULL), NULL.
+- Cœur : get<DateTime> lit l'ISO 8601 avec décalage (rfc3339::parseDateTime, si 'T' en position 10), sinon le
+  formateur (heure locale) : servira aussi au repli texte des autres pilotes.
+- Tests : stmt-native-types (typeof, BLOB, datetime(), grands non signés), stmt-time-points en microsecondes pour
+  SQLite.
+
+Étape 3 (MySQL / MariaDB) faite (2026-12-10, même PR)
+-----------------------------------------------------
+- Paramètres : ParamBuffer par paramètre (bool en TINY, MYSQL_TIME, textes), entiers / double / chaînes / Bytes
+  pointés directement dans les Value de l'instruction (stables jusqu'à l'exécution) ; Bytes vide : tampon non NULL ;
+  DateTime en DATETIME UTC avec microsecondes ; Date d'année négative, OffsetTime et UUID en texte.
+- Résultats des requêtes préparées : MySQLPreparedStatementResultSet::Column (genre selon MYSQL_FIELD::type : entiers
+  en LONGLONG signé ou non, FLOAT / DOUBLE en DOUBLE, DATE, TIME, DATETIME / TIMESTAMP en MYSQL_TIME UTC, chaînes et
+  blobs de jeu de caractères binaire (63) en Bytes, DECIMAL / JSON / ENUM... en texte) ; dates nulles, TIME négatifs
+  ou > 23 h et DATETIME hors des années 1678-2261 restent du texte.
+- Requêtes sans paramètre (protocole texte) : DATETIME / TIMESTAMP lus en UTC (rfc3339 après 'T' et 'Z'), colonnes
+  binaires en Bytes, le reste en texte.
+- TIMESTAMP : converties par le serveur depuis le fuseau de session, justes en UTC seulement si la session est en
+  UTC (time_zone = '+00:00') ; décision (2026-12-10) : documenté seulement, fuseau de session non modifié.
+- Tests : 23-stmt-native-types (binaire, limites, octets nuls, DECIMAL, microsecondes UTC vérifiées côté serveur
+  par TIMESTAMPDIFF, mêmes valeurs en protocole binaire et texte), time-points en DATETIME(6) ; expectSqlError
+  partagé dans commonTests.hpp. Les colonnes de même nom (« ? ») se confondent dans ResultSet (_fields par nom) :
+  alias dans le test.
+
+Étape 4 (PostgreSQL) faite (2026-12-10, même PR)
+------------------------------------------------
+- Privé src/sql/postgresqlTypes.hpp : OID, encode(Value, OID attendu) -> binaire ou nullopt (texte : chaînes,
+  types non pris en charge, entiers hors limites -> erreur du serveur), decode(OID, données) en binaire,
+  decodeText (texte : timestamp / timestamptz en DateTime UTC, bytea \x... en Bytes, le reste en texte).
+- doPrepare : PQdescribePrepared après PQprepare -> types des paramètres et _binaryResult (toutes les colonnes
+  décodables) ; PQsendQueryPrepared avec paramFormats par paramètre et resultFormat.
+- Un nom utilisé plusieurs fois est un seul paramètre ($n répété) : son type vient de sa première utilisation
+  (CAST(:t AS timestamptz), CAST(:t AS timestamp) convertit selon le fuseau de session).
+- Cœur : texte de DateTime (toText) en ISO 8601 UTC avec microsecondes, pour les tableaux PostgreSQL (cohérent avec
+  le binaire) ; SQLite réutilise toText.
+- Tests : 26-stmt-native-types (binaire, int8 minimal, float4, bytea vide, timetz, UTC vérifié côté serveur par
+  EXTRACT(EPOCH), int2 hors limites refusé par le serveur, format texte avec numeric, requête sans paramètre, UUID
+  binaire), time-points en timestamp(6). Vérifié aussi sous ASan / UBSan (build temporaire avec ANCH_BUILD_SQL).
+- Reste éventuel (N5) : mesure avant / après sur un lot d'insertions et de lectures.

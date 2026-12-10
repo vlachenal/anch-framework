@@ -52,11 +52,56 @@ namespace anch::sql {
     /*! MySQL statement */
     MYSQL_STMT* _stmt;
 
-    /*! Columns buffers (bound with a bounded size: truncated values are read again with their real size) */
-    std::vector<std::vector<char>> _buffers;
+  public:
+    /*!
+     * \brief Column buffers, bound according to the column type
+     *
+     * \since 0.4
+     */
+    struct Column {
+      /*! Value kind */
+      enum class Kind {
+	/*! Integers ( \c MYSQL_TYPE_LONGLONG , signed or unsigned) */
+	INTEGER,
+	/*! Floating point numbers ( \c MYSQL_TYPE_DOUBLE ) */
+	REAL,
+	/*! Dates ( \c MYSQL_TYPE_DATE ) */
+	DATE,
+	/*! Times ( \c MYSQL_TYPE_TIME ) */
+	TIME,
+	/*! Points in time ( \c MYSQL_TYPE_DATETIME , UTC) */
+	DATETIME,
+	/*! Texts ( \c MYSQL_TYPE_STRING : texts, \c DECIMAL , ...) */
+	TEXT,
+	/*! Binary values ( \c MYSQL_TYPE_BLOB : binary character set) */
+	BYTES
+      };
 
-    /*! Columns values of current row (\c std::nullopt for \c NULL ) */
-    std::vector<std::optional<std::string>> _values;
+      /*! The value kind */
+      Kind kind = Kind::TEXT;
+
+      /*! Unsigned integer */
+      bool isUnsigned = false;
+
+      /*! Integer buffer */
+      int64_t integer = 0;
+
+      /*! Floating point number buffer */
+      double real = 0.;
+
+      /*! Dates and times buffer */
+      MYSQL_TIME time{};
+
+      /*! Texts and binary values buffer (bounded size: truncated values are read again with their real size) */
+      std::vector<char> buffer;
+    };
+
+  private:
+    /*! Columns buffers */
+    std::vector<Column> _columns;
+
+    /*! Columns values of current row */
+    std::vector<anch::sql::Value> _values;
 
     /*! Columns length */
     std::vector<unsigned long> _lengths;
@@ -103,25 +148,17 @@ namespace anch::sql {
 
   protected:
     /*!
-     * Retrieve string value from result set according to SQL database engine.
+     * Retrieve the value of a field of the current row with its type: integers ( \c int64_t , \c uint64_t ),
+     * \c double , \c anch::date::Date , \c anch::date::Time , \c anch::date::DateTime (UTC), binary values
+     * ( \c anch::sql::Bytes ) and texts (texts, \c DECIMAL , zero dates, ...)
      *
      * \param idx the field index
-     * \param out the result
+     *
+     * \return the value ( \c std::monostate for \c NULL )
      *
      * \throw SqlException any error
      */
-    virtual bool getValue(std::size_t idx, std::string& out) override;
-
-    /*!
-     * Retrieve string value from result set according to SQL database engine.
-     *
-     * \param idx the index
-     *
-     * \return the result
-     *
-     * \throw SqlException any error
-     */
-    virtual std::optional<std::string> getValue(std::size_t idx) override;
+    virtual anch::sql::Value getValue(std::size_t idx) override;
 
     /*!
      * Retrieve SQL timestamp formatter

@@ -50,7 +50,7 @@ namespace anch::sql {
 
   /*! Check if value is valid to add a clause */
   template<typename T>
-  using ValueChecker = std::function<std::optional<std::string>(const T&)>;
+  using ValueChecker = std::function<std::optional<anch::sql::Value>(const T&)>;
 
   /*! Clauses provider */
   using ClausesProvider = std::function<const anch::sql::ClausesBuilder&()>;
@@ -64,7 +64,7 @@ namespace anch::sql {
    * \return the parameter value, \c std::nullopt to skip the clause
    */
   template<anch::sql::Bindable T>
-  std::optional<std::string> isValidValue(const T& value);
+  std::optional<anch::sql::Value> isValidValue(const T& value);
 
   /*!
    * Default value checker of strings: an empty string skips the clause
@@ -74,7 +74,7 @@ namespace anch::sql {
    * \return the parameter value, \c std::nullopt to skip the clause
    */
   template<>
-  ANCH_SQL_EXPORT std::optional<std::string> isValidValue<std::string>(const std::string& value);
+  ANCH_SQL_EXPORT std::optional<anch::sql::Value> isValidValue<std::string>(const std::string& value);
 
   /*!
    * \brief SQL clauses builder
@@ -568,7 +568,7 @@ namespace anch::sql {
      * \return the bound value
      */
     template<typename T>
-    static anch::sql::BoundValue bound(const T& value, std::optional<std::string>&& checked);
+    static anch::sql::BoundValue bound(const T& value, std::optional<anch::sql::Value>&& checked);
 
     /*!
      * Add boolean clauses aggregator
@@ -625,7 +625,7 @@ namespace anch::sql {
 
   // Implementations +
   template<anch::sql::Bindable T>
-  std::optional<std::string>
+  std::optional<anch::sql::Value>
   isValidValue(const T& value) {
     if constexpr (anch::sql::BindableList<T>) {
       if(std::ranges::empty(value)) {
@@ -633,7 +633,11 @@ namespace anch::sql {
       }
       return anch::sql::toBound(value).value;
     } else {
-      return anch::sql::toParameter(value);
+      anch::sql::Value res = anch::sql::toParameter(value);
+      if(anch::sql::isNull(res)) {
+	return std::nullopt;
+      }
+      return res;
     }
   }
 
@@ -729,11 +733,11 @@ namespace anch::sql {
   }
   template<typename T>
   anch::sql::BoundValue
-  ClausesBuilder::bound(const T& value, std::optional<std::string>&& checked) {
+  ClausesBuilder::bound(const T& value, std::optional<anch::sql::Value>&& checked) {
     if constexpr (anch::sql::BindableList<T>) {
       return anch::sql::toBound(value);
     } else {
-      return anch::sql::BoundValue{std::move(checked), std::nullopt};
+      return anch::sql::BoundValue{std::move(*checked), std::nullopt};
     }
   }
   // Implementations -
