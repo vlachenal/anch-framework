@@ -92,29 +92,14 @@ MySQLPreparedStatementResultSet::~MySQLPreparedStatementResultSet() noexcept {
   mysql_stmt_free_result(_stmt);
 }
 
-bool
-MySQLPreparedStatementResultSet::getValue(std::size_t idx, std::string& out) {
-  if(idx >= _values.size()) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_values.size() - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
-  }
+anch::sql::Value
+MySQLPreparedStatementResultSet::getValue(std::size_t idx) {
   if(!_values[idx].has_value()) {
-    return true;
+    return anch::sql::Value();
   }
-  out = _values[idx].value();
-  return false;
+  return *_values[idx];
 }
 
-std::optional<std::string>
-MySQLPreparedStatementResultSet::getValue(std::size_t idx) {
-  if(idx >= _values.size()) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_values.size() - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
-  }
-  return _values[idx];
-}
 
 bool
 MySQLPreparedStatementResultSet::fetchNext() {

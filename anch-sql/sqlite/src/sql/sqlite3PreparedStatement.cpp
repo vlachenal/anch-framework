@@ -85,7 +85,7 @@ bindParams(sqlite3* conn, sqlite3_stmt* stmt, const SQLite3PreparedStatement& st
   for(std::size_t i = 0 ; i < statement.getBindingCount() ; ++i) {
     int idx = static_cast<int>(i + 1);
     int res = SQLITE_OK;
-    const anch::sql::ParameterValue& value = statement.getBindingValue(i);
+    const std::optional<std::string> value = anch::sql::toText(statement.getBindingValue(i));
     if(value.has_value()) {
       res = sqlite3_bind_text64(stmt, idx, value->data(), value->size(), SQLITE_TRANSIENT, SQLITE_UTF8);
     } else {

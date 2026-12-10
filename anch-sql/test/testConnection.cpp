@@ -111,7 +111,7 @@ raise(Failure failure) {
 }
 
 /*! Columns (names and values) of the rows given by mock result sets */
-std::vector<std::pair<std::string, std::optional<std::string>>> mockRow{{"a", "1"}};
+std::vector<std::pair<std::string, anch::sql::Value>> mockRow{{"a", "1"}};
 
 /*! Number of rows given by mock result sets */
 int mockRows = 2;
@@ -120,7 +120,7 @@ class MockResultSet: public ResultSet {
 public:
   Failure _failure;
   int _rows;
-  std::vector<std::optional<std::string>> _values;
+  std::vector<anch::sql::Value> _values;
   explicit MockResultSet(Failure failure): _failure(failure), _rows(mockRows), _values() {
     for(std::size_t i = 0 ; i < mockRow.size() ; ++i) {
       _values.push_back(mockRow[i].second);
@@ -137,14 +137,7 @@ protected:
     }
     return _rows-- > 0;
   }
-  virtual bool getValue(std::size_t idx, std::string& out) override {
-    if(!_values[idx]) {
-      return true;
-    }
-    out = *_values[idx];
-    return false;
-  }
-  virtual std::optional<std::string> getValue(std::size_t idx) override {
+  virtual anch::sql::Value getValue(std::size_t idx) override {
     return _values[idx];
   }
   virtual const anch::date::DateFormatter& getTimestampFormatter() override {
@@ -269,6 +262,16 @@ resetCalls() {
   calls = Calls();
 }
 
+namespace {
+
+  /*! Text of a parameter value ( \c std::nullopt for \c NULL ) */
+  std::optional<std::string>
+  text(const anch::sql::Value& value) {
+    return anch::sql::toText(value);
+  }
+
+}
+
 void
 testFatalInvalidates() {
   MockConnection conn;
@@ -334,7 +337,7 @@ testPreparedStatementErrors() {
   stmt.setNull("b");
   // MySQL style: one value for each '?', a name used several times gives the same value (no copy)
   anch::ut::assertThat(stmt.getBindingCount() == 4, "{} bindings", stmt.getBindingCount());
-  anch::ut::assertTrue(stmt.getBindingValue(0) == "1" && stmt.getBindingValue(1) == "2" && !stmt.getBindingValue(2).has_value()
+  anch::ut::assertTrue(text(stmt.getBindingValue(0)) == "1" && text(stmt.getBindingValue(1)) == "2" && !text(stmt.getBindingValue(2)).has_value()
 		       && &stmt.getBindingValue(2) == &stmt.getBindingValue(3), "Values should be '1', '2', NULL and NULL");
   anch::ut::assertThat(stmt.executeUpdate() == 1, "Update should succeed");
   // Parameters: values of previous executions are not reused, unknown names are refused
@@ -362,8 +365,8 @@ testFieldsOf() {
   const std::string query = "UPDATE pet SET name = :name, upper = :upper, nickname = :nickname, weight = :weight WHERE id = :id";
   anch::ut::assertThat(conn.update(query, anch::sql::fieldsOf(pet)) == 1, "Update with fields should succeed");
   PreparedStatement& stmt = conn.prepareStatement(query);
-  anch::ut::assertTrue(stmt.getBindingValue(0) == "rex" && stmt.getBindingValue(1) == "REX" && !stmt.getBindingValue(2).has_value()
-		       && stmt.getBindingValue(3) == "1.5" && stmt.getBindingValue(4) == "3", "Unexpected fields values");
+  anch::ut::assertTrue(text(stmt.getBindingValue(0)) == "rex" && text(stmt.getBindingValue(1)) == "REX" && !text(stmt.getBindingValue(2)).has_value()
+		       && text(stmt.getBindingValue(3)) == "1.5" && text(stmt.getBindingValue(4)) == "3", "Unexpected fields values");
   // A parameter which is not a field (or which is only written) is not bound
   expectMessage([&conn, &pet]() { conn.update("UPDATE pet SET code = :legacy WHERE id = :id AND owner = :owner", anch::sql::fieldsOf(pet)); },
 		"parameters 'legacy', 'owner' have not been bound");
@@ -374,7 +377,7 @@ testFieldsOf() {
   std::vector<Pet> pets{pet, other};
   anch::ut::assertThat(conn.batchUpdate("UPDATE pet SET nickname = :nickname WHERE id = :id", pets) == 2, "Batch should update 2 rows");
   PreparedStatement& batch = conn.prepareStatement("UPDATE pet SET nickname = :nickname WHERE id = :id");
-  anch::ut::assertTrue(batch.getBindingValue(0) == "Bob" && batch.getBindingValue(1) == "4", "Last object values expected");
+  anch::ut::assertTrue(text(batch.getBindingValue(0)) == "Bob" && text(batch.getBindingValue(1)) == "4", "Last object values expected");
   anch::ut::assertTrue(conn.isValid(), "Binding errors should not invalidate connection");
 }
 
@@ -384,8 +387,8 @@ testLists() {
   static_assert(anch::sql::BindableList<std::vector<int32_t>> && anch::sql::BindableList<std::set<std::string>>
 		&& !anch::sql::BindableList<std::string> && !anch::sql::BindableList<std::vector<std::vector<int32_t>>>
 		&& anch::sql::Bindable<std::list<std::optional<int64_t>>>);
-  anch::ut::assertThat(anch::sql::arrayLiteral({"1", "a\"b", "c\\d", std::nullopt}) == "{\"1\",\"a\\\"b\",\"c\\\\d\",NULL}" && anch::sql::arrayLiteral({}) == "{}",
-		       "Unexpected array literal '{}'", anch::sql::arrayLiteral({"1", "a\"b", "c\\d", std::nullopt}));
+  anch::ut::assertThat(anch::sql::arrayLiteral({"1", "a\"b", "c\\d", anch::sql::Value()}) == "{\"1\",\"a\\\"b\",\"c\\\\d\",NULL}" && anch::sql::arrayLiteral({}) == "{}",
+		       "Unexpected array literal '{}'", anch::sql::arrayLiteral({"1", "a\"b", "c\\d", anch::sql::Value()}));
   MockConnection conn;
   const std::string query = "SELECT a FROM t WHERE id IN (:ids) AND b = :b AND c NOT IN (:ids)";
   MockStatement& stmt = dynamic_cast<MockStatement&>(conn.prepareStatement(query));
@@ -394,12 +397,12 @@ testLists() {
   delete stmt.executeQuery();
   anch::ut::assertThat(stmt._prepared.back() == "SELECT a FROM t WHERE id IN (?, ?, ?) AND b = ? AND c NOT IN (?, ?, ?)",
 		       "Unexpected expanded query '{}'", stmt._prepared.back());
-  anch::ut::assertTrue(stmt.getBindingCount() == 7 && stmt.getBindingValue(0) == "1" && stmt.getBindingValue(2) == "3"
-		       && stmt.getBindingValue(3) == "x" && stmt.getBindingValue(6) == "3", "Unexpected expanded values");
+  anch::ut::assertTrue(stmt.getBindingCount() == 7 && text(stmt.getBindingValue(0)) == "1" && text(stmt.getBindingValue(2)) == "3"
+		       && text(stmt.getBindingValue(3)) == "x" && text(stmt.getBindingValue(6)) == "3", "Unexpected expanded values");
   // Same size: not prepared again ; other size and empty list: prepared again
   stmt.set("ids", std::list<int32_t>{4, 5, 6});
   delete stmt.executeQuery();
-  anch::ut::assertThat(stmt._prepared.size() == 2 && stmt.getBindingValue(0) == "4", "{} prepared queries instead of 2", stmt._prepared.size());
+  anch::ut::assertThat(stmt._prepared.size() == 2 && text(stmt.getBindingValue(0)) == "4", "{} prepared queries instead of 2", stmt._prepared.size());
   stmt.set("ids", std::vector<int32_t>());
   delete stmt.executeQuery();
   anch::ut::assertThat(stmt._prepared.back() == "SELECT a FROM t WHERE id IN (SELECT NULL FROM (SELECT 1) AS anch_empty WHERE 1 = 0)"
@@ -428,16 +431,16 @@ testUuids() {
   const anch::UUID uuid("1B4E28BA-2FA1-11D2-883F-0016D3CCA427");
   static_assert(anch::sql::BindableScalar<anch::UUID> && anch::sql::BindableScalar<std::optional<anch::UUID>>
 		&& anch::sql::BindableList<std::vector<anch::UUID>>);
-  anch::ut::assertThat(anch::sql::toParameter(uuid) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected UUID parameter '{}'",
-		       anch::sql::toParameter(uuid).value_or("NULL"));
-  anch::ut::assertFalse(anch::sql::toParameter(std::optional<anch::UUID>()).has_value(), "Empty UUID should be NULL");
+  anch::ut::assertThat(text(anch::sql::toParameter(uuid)) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected UUID parameter '{}'",
+		       text(anch::sql::toParameter(uuid)).value_or("NULL"));
+  anch::ut::assertFalse(text(anch::sql::toParameter(std::optional<anch::UUID>())).has_value(), "Empty UUID should be NULL");
   anch::sql::BoundValue bound = anch::sql::toBound(std::vector<anch::UUID>{uuid, anch::UUID()});
-  anch::ut::assertThat(bound.value == "{\"1b4e28ba-2fa1-11d2-883f-0016d3cca427\",\"00000000-0000-0000-0000-000000000000\"}",
-		       "Unexpected UUID array literal '{}'", bound.value.value_or("NULL"));
+  anch::ut::assertThat(text(bound.value) == "{\"1b4e28ba-2fa1-11d2-883f-0016d3cca427\",\"00000000-0000-0000-0000-000000000000\"}",
+		       "Unexpected UUID array literal '{}'", text(bound.value).value_or("NULL"));
   MockConnection conn;
   MockStatement& stmt = dynamic_cast<MockStatement&>(conn.prepareStatement("SELECT a FROM t WHERE id = :id"));
   stmt.set("id", uuid);
-  anch::ut::assertTrue(stmt.getBindingValue(0) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected bound UUID");
+  anch::ut::assertTrue(text(stmt.getBindingValue(0)) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected bound UUID");
   // Invalid UUID read: non fatal error
   conn.queryMapRow("SELECT a FROM t", [](ResultSet& res) {
     expectMessage([&res]() { res.get<anch::UUID>(0); }, "Invalid SQL UUID: Invalid UUID '1'");
@@ -451,7 +454,7 @@ testUuids() {
 void
 testTimePoints() {
   using namespace std::chrono;
-  // system_clock points in time are bound as anch::date::DateTime (milliseconds), other clocks are refused
+  // system_clock points in time are bound as anch::date::DateTime (text in milliseconds), other clocks are refused
   static_assert(anch::sql::BindableScalar<sys_seconds> && anch::sql::BindableScalar<sys_days> && anch::sql::BindableScalar<system_clock::time_point>
 		&& anch::sql::BindableScalar<std::optional<sys_time<milliseconds>>> && anch::sql::BindableList<std::vector<sys_seconds>>
 		&& !anch::sql::BindableScalar<steady_clock::time_point> && !anch::sql::BindableScalar<utc_seconds>);
@@ -460,10 +463,10 @@ testTimePoints() {
   const sys_seconds instant = sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56);
   const sys_time<microseconds> micro = instant + milliseconds(789) + microseconds(123);
   anch::ut::assertThat(anch::sql::toParameter(instant) == anch::sql::toParameter(anch::date::DateTime(instant)), "Unexpected parameter '{}'",
-		       anch::sql::toParameter(instant).value_or("NULL"));
-  anch::ut::assertThat(anch::sql::toParameter(micro) == anch::sql::toParameter(anch::date::DateTime(instant + milliseconds(789)))
-		       && anch::sql::toParameter(micro)->ends_with(".789"), "Unexpected parameter '{}'", anch::sql::toParameter(micro).value_or("NULL"));
-  anch::ut::assertFalse(anch::sql::toParameter(std::optional<sys_seconds>()).has_value(), "Empty point in time should be NULL");
+		       text(anch::sql::toParameter(instant)).value_or("NULL"));
+  anch::ut::assertThat(anch::sql::toParameter(micro) == anch::sql::toParameter(anch::date::DateTime(time_point_cast<system_clock::duration>(micro)))
+		       && text(anch::sql::toParameter(micro))->ends_with(".789"), "Unexpected parameter '{}'", text(anch::sql::toParameter(micro)).value_or("NULL"));
+  anch::ut::assertFalse(text(anch::sql::toParameter(std::optional<sys_seconds>())).has_value(), "Empty point in time should be NULL");
   // Fields of described objects
   MockConnection conn;
   Pet pet;
@@ -479,9 +482,9 @@ testResultTypes() {
   // Booleans: '1' / '0', only bool values (pointers are not booleans)
   static_assert(anch::sql::BindableScalar<bool> && anch::sql::BindableScalar<std::optional<bool>> && anch::sql::BindableList<std::vector<bool>>
 		&& !anch::sql::BindableScalar<int*>);
-  anch::ut::assertTrue(anch::sql::toParameter(true) == "1" && anch::sql::toParameter(false) == "0", "Booleans should be '1' and '0'");
+  anch::ut::assertTrue(text(anch::sql::toParameter(true)) == "1" && text(anch::sql::toParameter(false)) == "0", "Booleans should be '1' and '0'");
   // Columns, floating point numbers and booleans
-  mockRow = {{"id", "3"}, {"weight", "1.5"}, {"ratio", "-Infinity"}, {"pg", "t"}, {"my", "0"}, {"txt", "TRUE"}, {"empty", std::nullopt},
+  mockRow = {{"id", "3"}, {"weight", "1.5"}, {"ratio", "-Infinity"}, {"pg", "t"}, {"my", "0"}, {"txt", "TRUE"}, {"empty", anch::sql::Value()},
 	     {"bad", "1.5x"}};
   MockConnection conn;
   conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
@@ -505,12 +508,44 @@ testResultTypes() {
 }
 
 void
+testStrictValues() {
+  // Values read by native libraries: converted only when the value is exactly representable, texts are parsed
+  // completely (negative text read as unsigned is refused)
+  mockRow = {{"big", int64_t(70000)}, {"negative", int64_t(-1)}, {"integral", 2.0}, {"fraction", 2.5}, {"flag", true},
+	     {"two", int64_t(2)}, {"text", "-1"}, {"large", uint64_t(18446744073709551615u)}, {"bytes", anch::sql::Bytes{std::byte{0}, std::byte{255}}},
+	     {"name", "ab"}};
+  MockConnection conn;
+  conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
+    anch::ut::assertTrue(res.get<int32_t>(0) == 70000 && res.get<int64_t>(1) == -1 && res.get<int64_t>(2) == 2 && res.get<int32_t>(4) == 1
+			 && res.get<bool>(4) == true && res.get<double>(5) == 2.0 && res.get<std::string>(5) == "2" && res.get<int16_t>(6) == -1
+			 && res.get<uint64_t>(7) == 18446744073709551615u && res.get<double>(2) == 2.0, "Unexpected converted values");
+    expectMessage([&res]() { res.get<int16_t>(0); }, "Can not convert '70000' (int64_t) into int16_t");
+    expectMessage([&res]() { res.get<uint32_t>(1); }, "Can not convert '-1' (int64_t) into uint32_t");
+    expectMessage([&res]() { res.get<int64_t>(3); }, "Can not convert '2.5' (double) into int64_t");
+    expectMessage([&res]() { res.get<bool>(5); }, "Can not convert '2' (int64_t) into bool");
+    expectMessage([&res]() { res.get<uint16_t>(6); }, "Can not convert '-1' into uint16_t");
+    expectMessage([&res]() { res.get<int64_t>(7); }, "Can not convert '18446744073709551615' (uint64_t) into int64_t");
+    expectMessage([&res]() { res.get<anch::date::Date>(5); }, "Can not convert '2' (int64_t) into date");
+    std::optional<anch::sql::Bytes> bytes = res.get<anch::sql::Bytes>(8);
+    anch::ut::assertTrue(bytes && bytes->size() == 2 && (*bytes)[1] == std::byte{255}, "Unexpected bytes");
+    std::optional<anch::sql::Bytes> text = res.get<anch::sql::Bytes>(9);
+    anch::ut::assertTrue(text && text->size() == 2 && (*text)[0] == std::byte{'a'}, "Text read as bytes expected");
+    expectMessage([&res]() { res.get<anch::sql::Bytes>(5); }, "Can not convert '2' (int64_t) into bytes");
+  });
+  anch::ut::assertTrue(conn.isValid(), "Conversion errors should not invalidate connection");
+  anch::ut::assertTrue(anch::sql::toParameter(anch::sql::Bytes{std::byte{1}}) == anch::sql::Value(anch::sql::Bytes{std::byte{1}})
+		       && std::holds_alternative<int64_t>(anch::sql::toParameter(int16_t(-3)))
+		       && std::holds_alternative<uint64_t>(anch::sql::toParameter(uint32_t(3))), "Native parameter values expected");
+  mockRow = {{"a", "1"}};
+}
+
+void
 testRows() {
   static_assert(anch::sql::Row<Pet> && anch::sql::Row<int64_t> && anch::sql::Row<std::optional<std::string>> && anch::sql::Row<std::chrono::sys_seconds>
 		&& !anch::sql::Row<std::vector<int32_t>> && !anch::sql::Row<char> && !anch::sql::Row<std::optional<std::optional<int32_t>>>);
   // Columns associated with fields by name (case ignored), other columns ignored, fields without column unchanged,
   // setters written, getters ignored
-  mockRow = {{"ID", "3"}, {"name", "rex"}, {"nickname", std::nullopt}, {"weight", "1.5"}, {"upper", "X"}, {"legacy", "L"}, {"extra", "?"}};
+  mockRow = {{"ID", "3"}, {"name", "rex"}, {"nickname", anch::sql::Value()}, {"weight", "1.5"}, {"upper", "X"}, {"legacy", "L"}, {"extra", "?"}};
   MockConnection conn;
   std::vector<Pet> pets = conn.queryList<Pet>("SELECT * FROM pet");
   anch::ut::assertThat(pets.size() == 2, "{} pets instead of 2", pets.size());
@@ -540,16 +575,16 @@ testRows() {
   mockRows = 2;
   // Values: first column
   anch::ut::assertTrue(conn.queryList<int64_t>("SELECT id FROM pet") == std::vector<int64_t>{3, 3}, "Unexpected identifiers");
-  mockRow = {{"nickname", std::nullopt}};
+  mockRow = {{"nickname", anch::sql::Value()}};
   anch::ut::assertTrue(conn.queryList<std::optional<std::string>>("SELECT nickname FROM pet") == std::vector<std::optional<std::string>>(2),
 		       "NULL values expected");
   expectMessage([&conn]() { conn.queryList<std::string>("SELECT nickname FROM pet"); }, "column 'nickname' is NULL: the row is not optional");
   // NULL in a field which is not optional, invalid value
-  mockRow = {{"id", "3"}, {"name", std::nullopt}};
+  mockRow = {{"id", "3"}, {"name", anch::sql::Value()}};
   expectMessage([&conn]() { conn.queryList<Pet>("SELECT * FROM pet"); }, "column 'name' is NULL: field 'name' is not optional");
   mockRow = {{"id", "3"}, {"weight", "heavy"}};
   expectMessage([&conn]() { conn.queryList<Pet>("SELECT * FROM pet"); }, "Can not convert 'heavy' into double");
-  mockRow = {{"id", "3"}, {"legacy", std::nullopt}};
+  mockRow = {{"id", "3"}, {"legacy", anch::sql::Value()}};
   expectMessage([&conn]() { conn.queryList<Pet>("SELECT * FROM pet"); }, "column 'legacy' is NULL: field 'legacy' is not optional");
   anch::ut::assertTrue(conn.isValid(), "Rows errors should not invalidate connection");
   mockRow = {{"a", "1"}};
@@ -561,10 +596,10 @@ testOffsetTimes() {
   using anch::date::OffsetTime;
   using anch::date::Time;
   static_assert(anch::sql::BindableScalar<OffsetTime> && anch::sql::Readable<std::optional<OffsetTime>>);
-  anch::ut::assertThat(anch::sql::toParameter(OffsetTime(Time(13, 45, 30), 330min)) == "13:45:30+05:30", "Unexpected parameter");
+  anch::ut::assertThat(text(anch::sql::toParameter(OffsetTime(Time(13, 45, 30), 330min))) == "13:45:30+05:30", "Unexpected parameter");
   // PostgreSQL offsets: without minutes, with seconds (truncated)
   mockRow = {{"utc", "13:45:30Z"}, {"hour", "13:45:30.5+01"}, {"minutes", "13:45:30-05:30"}, {"seconds", "00:09:21+00:09:21"},
-	     {"empty", std::nullopt}, {"bad", "13:45:30"}};
+	     {"empty", anch::sql::Value()}, {"bad", "13:45:30"}};
   MockConnection conn;
   conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
     anch::ut::assertTrue(res.get<OffsetTime>(0) == OffsetTime(Time(13, 45, 30), 0min)
@@ -765,6 +800,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("uuids", testUuids)
     .add("time-points", testTimePoints)
     .add("result-types", testResultTypes)
+    .add("strict-values", testStrictValues)
     .add("rows", testRows)
     .add("offset-times", testOffsetTimes)
     .add("result-set-errors", testResultSetErrors)

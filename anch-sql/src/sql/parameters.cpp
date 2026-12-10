@@ -21,93 +21,160 @@
 
 #include <algorithm>
 #include <charconv>
+#include <type_traits>
+#include <variant>
 
 #include "date/dateFormatter.hpp"
 
 using anch::sql::Parameter;
-using anch::sql::ParameterValue;
+using anch::sql::Value;
 using anch::sql::Parameters;
 
 // Values conversion +
-ParameterValue
+Value
 anch::sql::toParameter(int16_t value) {
-  return std::to_string(value);
+  return static_cast<int64_t>(value);
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(uint16_t value) {
-  return std::to_string(value);
+  return static_cast<uint64_t>(value);
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(int32_t value) {
-  return std::to_string(value);
+  return static_cast<int64_t>(value);
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(uint32_t value) {
-  return std::to_string(value);
+  return static_cast<uint64_t>(value);
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(int64_t value) {
-  return std::to_string(value);
+  return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(uint64_t value) {
-  return std::to_string(value);
+  return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(double value) {
-  char buffer[32];
-  auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
-  return std::string(buffer, result.ptr);
+  return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(const std::string& value) {
   return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(const char* value) {
   if(value == NULL) {
-    return std::nullopt;
+    return Value();
   }
   return std::string(value);
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(const anch::date::Date& value) {
-  return value.format();
+  return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(const anch::date::Time& value) {
-  return value.format();
+  return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(const anch::date::OffsetTime& value) {
-  return value.format();
+  return value;
 }
 
-ParameterValue
+Value
 anch::sql::toParameter(const anch::date::DateTime& value) {
-  static const anch::date::DateFormatter formatter("%Y-%m-%d %H:%M:%S.%s");
-  std::string str;
-  formatter.format(value, str);
-  return str;
+  return value;
+}
+
+Value
+anch::sql::toParameter(const anch::sql::Bytes& value) {
+  return value;
 }
 
 #ifdef ANCH_UUID
-ParameterValue
+Value
 anch::sql::toParameter(const anch::UUID& value) {
-  return value.toString();
+  return value;
 }
 #endif
+
+std::optional<std::string>
+anch::sql::toText(const Value& value) {
+  return std::visit([](const auto& alternative) -> std::optional<std::string> {
+    using T = std::remove_cvref_t<decltype(alternative)>;
+    if constexpr (std::same_as<T, std::monostate>) {
+      return std::nullopt;
+    } else if constexpr (std::same_as<T, bool>) {
+      return std::string(alternative ? "1" : "0");
+    } else if constexpr (std::same_as<T, int64_t> || std::same_as<T, uint64_t>) {
+      return std::to_string(alternative);
+    } else if constexpr (std::same_as<T, double>) {
+      char buffer[32];
+      auto result = std::to_chars(buffer, buffer + sizeof(buffer), alternative);
+      return std::string(buffer, result.ptr);
+    } else if constexpr (std::same_as<T, std::string>) {
+      return alternative;
+    } else if constexpr (std::same_as<T, anch::sql::Bytes>) {
+      return std::string(reinterpret_cast<const char*>(alternative.data()), alternative.size());
+    } else if constexpr (std::same_as<T, anch::date::DateTime>) {
+      static const anch::date::DateFormatter formatter("%Y-%m-%d %H:%M:%S.%s");
+      std::string str;
+      formatter.format(alternative, str);
+      return str;
+#ifdef ANCH_UUID
+    } else if constexpr (std::same_as<T, anch::UUID>) {
+      return alternative.toString();
+#endif
+    } else { // Date, Time, OffsetTime
+      return alternative.format();
+    }
+  }, value);
+}
+
+const char*
+anch::sql::typeName(const Value& value) noexcept {
+  return std::visit([](const auto& alternative) -> const char* {
+    using T = std::remove_cvref_t<decltype(alternative)>;
+    if constexpr (std::same_as<T, std::monostate>) {
+      return "NULL";
+    } else if constexpr (std::same_as<T, bool>) {
+      return "bool";
+    } else if constexpr (std::same_as<T, int64_t>) {
+      return "int64_t";
+    } else if constexpr (std::same_as<T, uint64_t>) {
+      return "uint64_t";
+    } else if constexpr (std::same_as<T, double>) {
+      return "double";
+    } else if constexpr (std::same_as<T, std::string>) {
+      return "string";
+    } else if constexpr (std::same_as<T, anch::sql::Bytes>) {
+      return "bytes";
+    } else if constexpr (std::same_as<T, anch::date::Date>) {
+      return "date";
+    } else if constexpr (std::same_as<T, anch::date::Time>) {
+      return "time";
+    } else if constexpr (std::same_as<T, anch::date::OffsetTime>) {
+      return "time with offset";
+    } else if constexpr (std::same_as<T, anch::date::DateTime>) {
+      return "date time";
+    } else {
+      return "UUID";
+    }
+  }, value);
+}
 
 std::string
 anch::sql::arrayLiteral(const anch::sql::ParameterList& elements) {
@@ -116,12 +183,13 @@ anch::sql::arrayLiteral(const anch::sql::ParameterList& elements) {
     if(i > 0) {
       literal += ',';
     }
-    if(!elements[i].has_value()) {
+    const std::optional<std::string> text = anch::sql::toText(elements[i]);
+    if(!text.has_value()) {
       literal += "NULL";
       continue;
     }
     literal += '"';
-    for(char c : *elements[i]) {
+    for(char c : *text) {
       if(c == '"' || c == '\\') {
 	literal += '\\';
       }
@@ -144,7 +212,7 @@ Parameters::Parameters(std::initializer_list<Parameter> parameters): _parameters
 
 Parameters&
 Parameters::addNull(std::string_view name) {
-  put(name, anch::sql::BoundValue{std::nullopt, std::nullopt});
+  put(name, anch::sql::BoundValue{Value(), std::nullopt});
   return *this;
 }
 

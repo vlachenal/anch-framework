@@ -50,7 +50,7 @@ namespace anch::sql {
     || std::same_as<V, uint16_t> || std::same_as<V, uint32_t> || std::same_as<V, uint64_t>
     || std::same_as<V, double> || std::same_as<V, float> || std::same_as<V, bool>
     || std::same_as<V, anch::date::Date> || std::same_as<V, anch::date::Time> || std::same_as<V, anch::date::DateTime>
-    || std::same_as<V, anch::date::OffsetTime>
+    || std::same_as<V, anch::date::OffsetTime> || std::same_as<V, anch::sql::Bytes>
     || anch::sql::SystemTimePoint<V>
 #ifdef ANCH_UUID
     || std::same_as<V, anch::UUID>

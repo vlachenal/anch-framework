@@ -41,12 +41,17 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * Every parameter has to be bound before execution (missing parameters are reported with their names, unknown names
  * are refused) ; \c NULL is bound with \c setNull , \c std::nullopt , a \c NULL pointer or an empty
  * \c std::optional .\n
- * Values are sent as text: integers, floating point numbers, booleans ( \c 1 / \c 0 ), strings,
+ * Values are \ref anch::sql::Value "anch::sql::Value" (integers, floating point numbers, booleans, strings, binary
+ * values ( \ref anch::sql::Bytes "Bytes": \c BLOB , \c BYTEA , \c BINARY ), dates, UUID), sent by the drivers as
+ * text for now: integers, floating point numbers, booleans ( \c 1 / \c 0 ), strings,
  * \c anch::date::Date , \c anch::date::Time , \c anch::date::OffsetTime (PostgreSQL \c timetz ),
  * \c anch::date::DateTime and, with \c ANCH_UUID , \c anch::UUID (canonical form: PostgreSQL \c uuid , MariaDB
  * \c UUID , \c CHAR(36) , ... columns ; \c BINARY(16) columns need \c UUID_TO_BIN(:id) in the query). Result
  * fields are read with \c ResultSet::get<T> as the same types (booleans: \c 1 / \c 0 , PostgreSQL \c t / \c f ,
- * \c true / \c false ; \c ResultSet::columns and \c columnIndex give the columns names):
+ * \c true / \c false ; \c ResultSet::columns and \c columnIndex give the columns names). Conversions are strict:
+ * a value outside the range of the requested type (a negative value read as an unsigned integer, ...), a number
+ * with a fraction read as an integer or a text which is not entirely a value of the type raise a non fatal
+ * \c SqlException :
  * \snippet{trimleft} anch-sql/examples/connection.cpp uuid
  * Points in time of \c std::chrono::system_clock ( \c std::chrono::sys_time<Duration> : \c sys_seconds ,
  * \c sys_days , ...) are bound and read as \c anch::date::DateTime (milliseconds, local time), rounded down to

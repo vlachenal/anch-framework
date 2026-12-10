@@ -47,36 +47,15 @@ SQLite3ResultSet::~SQLite3ResultSet() {
 // Destructor -
 
 // Methods +
-bool
-SQLite3ResultSet::getValue(std::size_t idx, std::string& out) {
-  if(static_cast<int>(idx) >= _nbFields) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_nbFields - 1) << "): " << idx;
-    throw SqlException(msg.str());
-  }
-  bool null = true;
+anch::sql::Value
+SQLite3ResultSet::getValue(std::size_t idx) {
   const unsigned char* data = sqlite3_column_text(_stmt, static_cast<int>(idx));
-  if(data != NULL) {
-    out.assign(reinterpret_cast<const char*>(data), static_cast<std::size_t>(sqlite3_column_bytes(_stmt, static_cast<int>(idx))));
-    null = false;
+  if(data == NULL) {
+    return anch::sql::Value();
   }
-  return null;
+  return std::string(reinterpret_cast<const char*>(data), static_cast<std::size_t>(sqlite3_column_bytes(_stmt, static_cast<int>(idx))));
 }
 
-std::optional<std::string>
-SQLite3ResultSet::getValue(std::size_t idx) {
-  if(static_cast<int>(idx) >= _nbFields) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_nbFields - 1) << "): " << idx;
-    throw SqlException(msg.str());
-  }
-  std::optional<std::string> res;
-  const unsigned char* data = sqlite3_column_text(_stmt, static_cast<int>(idx));
-  if(data != NULL) {
-    res = std::string(reinterpret_cast<const char*>(data), static_cast<std::size_t>(sqlite3_column_bytes(_stmt, static_cast<int>(idx))));
-  }
-  return res;
-}
 
 bool
 SQLite3ResultSet::fetchNext() {

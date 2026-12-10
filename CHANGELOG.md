@@ -14,11 +14,22 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-sql: parameter and column values are `anch::sql::Value` (`std::variant` of `NULL`, `bool`, `int64_t`,
+  `uint64_t`, `double`, `std::string`, `anch::sql::Bytes`, dates and `anch::UUID`) instead of
+  `std::optional<std::string>`: `anch::sql::ParameterValue` is removed, `toParameter` returns typed values
+  (`anch::sql::toText` gives their text), `ValueChecker` of the query builder returns `std::optional<Value>`, and
+  drivers implement `ResultSet::getValue(idx) -> Value` instead of the two text `getValue` methods.
+- anch-sql: `ResultSet::get<T>` conversions are strict: a value outside the range of the type (negative value read
+  as an unsigned integer, which was accepted modulo 2^n), a fraction read as an integer or a text which is not
+  entirely a value raise a non fatal `SqlException`.
 - anch-oas: `anch::oas::Schema::properties` is an `anch::oas::Properties` (properties in the order of the document,
   `entries`, `find`) instead of a `std::map`; generated models declare and register their fields in the order of the
   document instead of the alphabetical order (JSON fields are written in this order).
 
 ### Added
+
+- anch-sql: binary values `anch::sql::Bytes` (`std::vector<std::byte>`) bound as parameters and read from columns
+  (also as fields of described objects).
 
 - anch-utils: `anch::ScalarMapping<T>`, text form of value types (enumerations, identifiers, ...) shared by every
   format: enumerated values (`values` of `anch::ScalarValue<T>`) or `toString` / `fromString` functions;

@@ -83,8 +83,9 @@ MySQLPreparedStatement::~MySQLPreparedStatement() noexcept {
 static void
 bindParamsAndSend(MYSQL_STMT* stmt, const MySQLPreparedStatement& statement) {
   std::vector<MYSQL_BIND> binds(statement.getBindingCount()); // value initialized (zeros) ; empty without parameter
+  std::vector<std::optional<std::string>> texts(binds.size()); // values are sent as text: kept until execution
   for(std::size_t i = 0 ; i < binds.size() ; ++i) {
-    const anch::sql::ParameterValue& value = statement.getBindingValue(i);
+    std::optional<std::string>& value = texts[i] = anch::sql::toText(statement.getBindingValue(i));
     if(value.has_value()) {
       binds[i].buffer_type = MYSQL_TYPE_STRING;
       binds[i].buffer = const_cast<char*>(value->data());

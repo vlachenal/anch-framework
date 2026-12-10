@@ -52,34 +52,15 @@ PostgreSQLResultSet::~PostgreSQLResultSet() noexcept {
 // Destructor -
 
 // Methods +
-bool
-PostgreSQLResultSet::getValue(std::size_t idx, std::string& out) {
-  if(static_cast<int>(idx) >= _nbFields) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_nbFields - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
+anch::sql::Value
+PostgreSQLResultSet::getValue(std::size_t idx) {
+  if(PQgetisnull(_result, _currentRow, static_cast<int>(idx))) {
+    return anch::sql::Value();
   }
-  bool null = true;
-  if(!PQgetisnull(_result, _currentRow, static_cast<int>(idx))) {
-    null = false;
-    out = PQgetvalue(_result, _currentRow, static_cast<int>(idx));
-  }
-  return null;
+  return std::string(PQgetvalue(_result, _currentRow, static_cast<int>(idx)),
+		     static_cast<std::size_t>(PQgetlength(_result, _currentRow, static_cast<int>(idx))));
 }
 
-std::optional<std::string>
-PostgreSQLResultSet::getValue(std::size_t idx) {
-  if(static_cast<int>(idx) >= _nbFields) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_nbFields - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
-  }
-  std::optional<std::string> res;
-  if(!PQgetisnull(_result, _currentRow, static_cast<int>(idx))) {
-    res = PQgetvalue(_result, _currentRow, static_cast<int>(idx));
-  }
-  return res;
-}
 
 bool
 PostgreSQLResultSet::fetchNext() {

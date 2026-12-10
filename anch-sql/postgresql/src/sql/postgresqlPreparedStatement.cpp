@@ -86,8 +86,9 @@ static void
 bindParamsAndSend(PGconn* conn, const std::string& stmtId, const PostgreSQLPreparedStatement& statement) {
   std::vector<const char*> values(statement.getBindingCount(), NULL);
   std::vector<int> lengths(values.size(), 0);
+  std::vector<std::optional<std::string>> texts(values.size()); // values are sent as text: kept until sending
   for(std::size_t i = 0 ; i < values.size() ; ++i) {
-    const anch::sql::ParameterValue& value = statement.getBindingValue(i);
+    const std::optional<std::string>& value = texts[i] = anch::sql::toText(statement.getBindingValue(i));
     if(value.has_value()) {
       values[i] = value->data();
       lengths[i] = static_cast<int>(value->size());

@@ -65,7 +65,7 @@ namespace anch::sql {
     std::vector<std::string> _names;
 
     /*! Value of each name ( \c std::nullopt for \c NULL ; PostgreSQL array literal of a list) */
-    std::vector<anch::sql::ParameterValue> _values;
+    std::vector<anch::sql::Value> _values;
 
     /*! Values of each name bound to a list */
     std::vector<std::optional<anch::sql::ParameterList>> _lists;
@@ -268,7 +268,7 @@ namespace anch::sql {
      *
      * \return the value ( \c std::nullopt for \c NULL )
      */
-    const anch::sql::ParameterValue& getBindingValue(std::size_t idx) const;
+    const anch::sql::Value& getBindingValue(std::size_t idx) const;
 
   protected:
     /*!

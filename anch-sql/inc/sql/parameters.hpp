@@ -32,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include "sql/value.hpp"
 #include "date/date.hpp"
 #include "date/dateTime.hpp"
 #include "date/time.hpp"
@@ -43,12 +44,6 @@
 
 namespace anch::sql {
 
-  /*!
-   * Parameter value bound to a prepared statement: values are sent as text, \c std::nullopt is SQL \c NULL
-   *
-   * \since 0.3
-   */
-  using ParameterValue = std::optional<std::string>;
 
   // Values conversion +
   /*!
@@ -60,7 +55,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(int16_t value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(int16_t value);
 
   /*!
    * Convert 16 bits unsigned integer to parameter value
@@ -71,7 +66,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(uint16_t value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(uint16_t value);
 
   /*!
    * Convert 32 bits signed integer to parameter value
@@ -82,7 +77,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(int32_t value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(int32_t value);
 
   /*!
    * Convert 32 bits unsigned integer to parameter value
@@ -93,7 +88,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(uint32_t value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(uint32_t value);
 
   /*!
    * Convert 64 bits signed integer to parameter value
@@ -104,7 +99,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(int64_t value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(int64_t value);
 
   /*!
    * Convert 64 bits unsigned integer to parameter value
@@ -115,7 +110,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(uint64_t value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(uint64_t value);
 
   /*!
    * Convert boolean to parameter value ( \c 1 / \c 0 : PostgreSQL \c boolean , MySQL \c BOOLEAN ( \c TINYINT ),
@@ -130,7 +125,7 @@ namespace anch::sql {
    * \since 0.3
    */
   template<std::same_as<bool> B>
-  anch::sql::ParameterValue toParameter(B value);
+  anch::sql::Value toParameter(B value);
 
   /*!
    * Convert floating point number to parameter value (shortest representation which reads back the same value ;
@@ -142,7 +137,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(double value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(double value);
 
   /*!
    * Convert string to parameter value
@@ -153,7 +148,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const std::string& value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const std::string& value);
 
   /*!
    * Convert character array to parameter value
@@ -164,7 +159,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const char* value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const char* value);
 
   /*!
    * Convert date to parameter value ( \c YYYY-MM-DD )
@@ -175,7 +170,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::Date& value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::date::Date& value);
 
   /*!
    * Convert time of day to parameter value ( \c HH:MM:SS[.fraction] , RFC 3339 \c partial-time )
@@ -186,7 +181,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::Time& value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::date::Time& value);
 
   /*!
    * Convert time of day with offset to parameter value ( \c HH:MM:SS[.fraction](Z|+HH:MM) , RFC 3339 \c full-time :
@@ -198,7 +193,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::OffsetTime& value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::date::OffsetTime& value);
 
   /*!
    * Convert point in time to parameter value ( \c YYYY-MM-DD HH:MM:SS.mmm , local time)
@@ -209,7 +204,18 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::date::DateTime& value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::date::DateTime& value);
+
+  /*!
+   * Convert binary value to parameter value
+   *
+   * \param value the value
+   *
+   * \return the parameter value
+   *
+   * \since 0.4
+   */
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::sql::Bytes& value);
 
 #ifdef ANCH_UUID
   /*!
@@ -222,7 +228,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  ANCH_SQL_EXPORT anch::sql::ParameterValue toParameter(const anch::UUID& value);
+  ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::UUID& value);
 #endif
 
   /*!
@@ -240,17 +246,17 @@ namespace anch::sql {
    * \since 0.3
    */
   template<typename Duration>
-  anch::sql::ParameterValue toParameter(const std::chrono::sys_time<Duration>& value);
+  anch::sql::Value toParameter(const std::chrono::sys_time<Duration>& value);
 
   /*!
    * SQL \c NULL parameter value
    *
-   * \return \c std::nullopt
+   * \return SQL \c NULL
    *
    * \since 0.3
    */
-  inline anch::sql::ParameterValue toParameter(std::nullopt_t) {
-    return std::nullopt;
+  inline anch::sql::Value toParameter(std::nullopt_t) {
+    return anch::sql::Value();
   }
 
   /*!
@@ -265,7 +271,7 @@ namespace anch::sql {
    * \since 0.3
    */
   template<typename T>
-  anch::sql::ParameterValue toParameter(const std::optional<T>& value);
+  anch::sql::Value toParameter(const std::optional<T>& value);
   // Values conversion -
 
   /*!
@@ -279,7 +285,7 @@ namespace anch::sql {
    */
   template<typename T>
   concept BindableScalar = requires(const T& value) {
-    { anch::sql::toParameter(value) } -> std::same_as<anch::sql::ParameterValue>;
+    { anch::sql::toParameter(value) } -> std::same_as<anch::sql::Value>;
   };
 
   /*!
@@ -310,7 +316,7 @@ namespace anch::sql {
    *
    * \since 0.3
    */
-  using ParameterList = std::vector<anch::sql::ParameterValue>;
+  using ParameterList = std::vector<anch::sql::Value>;
 
   /*!
    * PostgreSQL array literal of a list ( \c {"1","2",NULL} : elements are quoted, \c '\\' and \c '"' are escaped)
@@ -329,8 +335,8 @@ namespace anch::sql {
    * \since 0.3
    */
   struct ANCH_SQL_EXPORT BoundValue {
-    /*! The value ( \c std::nullopt for \c NULL ; PostgreSQL array literal of a list) */
-    anch::sql::ParameterValue value;
+    /*! The value (SQL \c NULL : \c std::monostate ; PostgreSQL array literal of a list) */
+    anch::sql::Value value;
 
     /*! The values of a list, \c std::nullopt for a value which is not a list */
     std::optional<anch::sql::ParameterList> list;
@@ -359,8 +365,8 @@ namespace anch::sql {
     /*! Parameter name (without \c ':' ) */
     std::string name;
 
-    /*! Parameter value ( \c std::nullopt for \c NULL ; PostgreSQL array literal of a list) */
-    anch::sql::ParameterValue value;
+    /*! Parameter value (SQL \c NULL : \c std::monostate ; PostgreSQL array literal of a list) */
+    anch::sql::Value value;
 
     /*! The values of a list, \c std::nullopt for a value which is not a list */
     std::optional<anch::sql::ParameterList> list;
@@ -462,24 +468,24 @@ namespace anch::sql {
 namespace anch::sql {
 
   template<std::same_as<bool> B>
-  anch::sql::ParameterValue
+  anch::sql::Value
   toParameter(B value) {
-    return std::string(value ? "1" : "0");
+    return anch::sql::Value(static_cast<bool>(value));
   }
 
   template<typename Duration>
-  anch::sql::ParameterValue
+  anch::sql::Value
   toParameter(const std::chrono::sys_time<Duration>& value) {
     return anch::sql::toParameter(anch::date::DateTime(std::chrono::time_point_cast<std::chrono::system_clock::duration>(value)));
   }
 
   template<typename T>
-  anch::sql::ParameterValue
+  anch::sql::Value
   toParameter(const std::optional<T>& value) {
     if(value.has_value()) {
       return anch::sql::toParameter(*value);
     }
-    return std::nullopt;
+    return anch::sql::Value();
   }
 
   template<anch::sql::Bindable T>

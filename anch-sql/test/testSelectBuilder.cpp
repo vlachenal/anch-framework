@@ -215,8 +215,8 @@ namespace {
     std::vector<std::pair<std::string, std::string>> found;
     std::string text;
     for(const anch::sql::Parameter& parameter : query.getParameters().values()) {
-      found.emplace_back(parameter.name, parameter.value.value_or("NULL"));
-      text += parameter.name + '=' + parameter.value.value_or("NULL") + ' ';
+      found.emplace_back(parameter.name, anch::sql::toText(parameter.value).value_or("NULL"));
+      text += parameter.name + '=' + anch::sql::toText(parameter.value).value_or("NULL") + ' ';
     }
     anch::ut::assertThat(found == expected, "Unexpected parameters '{}' of query '{}'", text, query.getQuery());
   }

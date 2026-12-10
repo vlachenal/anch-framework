@@ -46,34 +46,14 @@ MySQLResultSet::~MySQLResultSet() noexcept {
   }
 }
 
-bool
-MySQLResultSet::getValue(std::size_t idx, std::string& out) {
-  if(idx >= _fields.size()) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_fields.size() - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
+anch::sql::Value
+MySQLResultSet::getValue(std::size_t idx) {
+  if(_row[idx] == NULL) {
+    return anch::sql::Value();
   }
-  bool null = true;
-  if(_row[idx] != NULL) {
-    null = false;
-    out.assign(_row[idx], mysql_fetch_lengths(_result)[idx]); // binary values can contain '\0'
-  }
-  return null;
+  return std::string(_row[idx], mysql_fetch_lengths(_result)[idx]); // binary values can contain '\0'
 }
 
-std::optional<std::string>
-MySQLResultSet::getValue(std::size_t idx) {
-  if(idx >= _fields.size()) {
-    std::ostringstream msg;
-    msg << "Index out of range (0.." << (_fields.size() - 1) << "): " << idx;
-    throw SqlException(msg.str(), true);
-  }
-  std::optional<std::string> res;
-  if(_row[idx] != NULL) {
-    res = std::string(_row[idx], mysql_fetch_lengths(_result)[idx]);
-  }
-  return res;
-}
 
 bool
 MySQLResultSet::fetchNext() {
