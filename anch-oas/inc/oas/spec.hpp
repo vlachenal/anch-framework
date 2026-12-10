@@ -27,6 +27,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "json/factory.hpp"
@@ -82,6 +84,86 @@ namespace anch::oas {
   };
 
   /*!
+   * \brief XML object of a schema: representation of the schema in XML documents
+   *
+   * \since 0.4
+   *
+   * \author Vincent Lachenal
+   */
+  struct ANCH_OAS_EXPORT XmlObject {
+    /*! Element or attribute name (items name in arrays, wrapper name of wrapped arrays) */
+    std::optional<std::string> name;
+
+    /*! Namespace URI ( \c namespace keyword) */
+    std::optional<std::string> uri;
+
+    /*! Namespace prefix (ignored: anch-xml chooses the prefixes) */
+    std::optional<std::string> prefix;
+
+    /*! The property is an attribute */
+    std::optional<bool> attribute;
+
+    /*! The items of the array are in a wrapper element */
+    std::optional<bool> wrapped;
+  };
+
+  /*!
+   * \brief Schema properties, in the order of the document (XML elements are read and written in this order).
+   * It is not a range: formats would map it as an array ( \ref entries are iterated)
+   *
+   * \since 0.4
+   *
+   * \author Vincent Lachenal
+   */
+  struct ANCH_OAS_EXPORT Properties {
+    /*! Properties: name and schema, in the order of the document */
+    std::vector<std::pair<std::string,anch::oas::Schema>> entries;
+
+    // Special members are defined where anch::oas::Schema is complete +
+    /*! \ref Properties default constructor */
+    Properties();
+
+    /*! \ref Properties copy constructor */
+    Properties(const Properties&);
+
+    /*! \ref Properties move constructor */
+    Properties(Properties&&) noexcept;
+
+    /*! \ref Properties destructor */
+    ~Properties();
+
+    /*! \ref Properties copy assignment */
+    Properties& operator=(const Properties&);
+
+    /*! \ref Properties move assignment */
+    Properties& operator=(Properties&&) noexcept;
+    // Special members are defined where anch::oas::Schema is complete -
+
+    /*!
+     * Check if there is no property
+     *
+     * \return \c true when there is no property
+     */
+    bool empty() const noexcept;
+
+    /*!
+     * Number of properties
+     *
+     * \return the number of properties
+     */
+    std::size_t size() const noexcept;
+
+    /*!
+     * Find a property
+     *
+     * \param name the property name
+     *
+     * \return the property schema, \c nullptr when there is none
+     */
+    const anch::oas::Schema* find(std::string_view name) const noexcept;
+  };
+
+  /*!
    * \brief OpenAPI 3.0 schema object
    *
    * Only the keywords used to generate models are kept: other keywords are ignored.
@@ -109,8 +191,8 @@ namespace anch::oas {
     /*! \c null is allowed */
     std::optional<bool> nullable;
 
-    /*! Object properties */
-    std::map<std::string,anch::oas::Schema> properties;
+    /*! Object properties, in the order of the document (since 0.4: \ref anch::oas::Properties ) */
+    anch::oas::Properties properties;
 
     /*! Required object properties */
     std::vector<std::string> required;
@@ -123,6 +205,12 @@ namespace anch::oas {
 
     /*! Allowed values */
     std::vector<anch::oas::Scalar> enumeration;
+
+    /*! XML representation
+     *
+     * \since 0.4
+     */
+    std::optional<anch::oas::XmlObject> xml;
 
     /*! Composition: every schema */
     std::vector<anch::oas::Schema> allOf;
@@ -450,6 +538,16 @@ namespace anch::json {
    */
   template<>
   constexpr bool isPrimitive<anch::oas::AdditionalProperties>() {
+    return true;
+  }
+
+  /*!
+   * \ref anch::oas::Properties is deserialized with a dedicated mapper (object which keeps the order of its fields)
+   *
+   * \return \c true
+   */
+  template<>
+  constexpr bool isPrimitive<anch::oas::Properties>() {
     return true;
   }
 

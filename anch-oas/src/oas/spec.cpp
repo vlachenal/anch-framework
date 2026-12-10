@@ -33,11 +33,13 @@ using anch::oas::MediaTypeObject;
 using anch::oas::Operation;
 using anch::oas::Parameter;
 using anch::oas::PathItem;
+using anch::oas::Properties;
 using anch::oas::RequestBody;
 using anch::oas::ResponseObject;
 using anch::oas::OpenAPI;
 using anch::oas::Scalar;
 using anch::oas::Schema;
+using anch::oas::XmlObject;
 
 
 namespace anch::json {
@@ -80,6 +82,44 @@ namespace anch::json {
 
   template class PrimitiveMapper<AdditionalProperties>;
   // AdditionalProperties mapper: boolean or schema -
+
+  // Properties mapper: object which keeps the order of its fields +
+  template<>
+  PrimitiveMapper<Properties>::PrimitiveMapper():
+    anch::json::GenericMapper<PrimitiveMapper<Properties>,Properties>() {
+    // Nothing to do
+  }
+
+  template<>
+  PrimitiveMapper<Properties>::~PrimitiveMapper() {
+    // Nothing to do
+  }
+
+  template<>
+  void
+  PrimitiveMapper<Properties>::serializeValue(const Properties& value, anch::json::WriterContext& context) const {
+    context.beginObject();
+    for(const auto& [name, schema] : value.entries) {
+      context.writeField(name);
+      anch::json::Factory<Schema>::getInstance().serialize(schema, context);
+    }
+    context.endObject();
+  }
+
+  template<>
+  bool
+  PrimitiveMapper<Properties>::deserializeValue(Properties& value, anch::json::ReaderContext& context) const {
+    value.entries.clear();
+    return anch::json::lexMap([&value](const std::string& name, anch::json::ReaderContext& ctxt) {
+      Schema schema;
+      if(anch::json::Factory<Schema>::getInstance().deserialize(schema, ctxt)) {
+	value.entries.emplace_back(name, std::move(schema));
+      }
+    }, context);
+  }
+
+  template class PrimitiveMapper<Properties>;
+  // Properties mapper: object which keeps the order of its fields -
 
   // Scalar mapper: any JSON value +
   template<>
@@ -154,6 +194,20 @@ namespace anch::json {
 
 // Objects mappers +
 template<>
+struct anch::Mapping<XmlObject> {
+  static void
+  registerObject(anch::ObjectMapper<XmlObject> auto& mapper) {
+    mapper
+      .registerField("name", &XmlObject::name)
+      .registerField("namespace", &XmlObject::uri)
+      .registerField("prefix", &XmlObject::prefix)
+      .registerField("attribute", &XmlObject::attribute)
+      .registerField("wrapped", &XmlObject::wrapped)
+      ;
+  }
+};
+
+template<>
 struct anch::Mapping<Schema> {
   static void
   registerObject(anch::ObjectMapper<Schema> auto& mapper) {
@@ -185,6 +239,7 @@ struct anch::Mapping<Schema> {
       .registerField("uniqueItems", &Schema::uniqueItems)
       .registerField("minProperties", &Schema::minProperties)
       .registerField("maxProperties", &Schema::maxProperties)
+      .registerField("xml", &Schema::xml)
       ;
   }
 };
@@ -310,6 +365,40 @@ struct anch::Mapping<OpenAPI> {
   }
 };
 // Objects mappers -
+
+Properties::Properties() = default;
+
+Properties::Properties(const Properties&) = default;
+
+Properties::Properties(Properties&&) noexcept = default;
+
+Properties::~Properties() = default;
+
+Properties&
+Properties::operator=(const Properties&) = default;
+
+Properties&
+Properties::operator=(Properties&&) noexcept = default;
+
+bool
+Properties::empty() const noexcept {
+  return entries.empty();
+}
+
+std::size_t
+Properties::size() const noexcept {
+  return entries.size();
+}
+
+const Schema*
+Properties::find(std::string_view name) const noexcept {
+  for(const auto& [key, schema] : entries) { // few properties: linear search
+    if(key == name) {
+      return &schema;
+    }
+  }
+  return nullptr;
+}
 
 OpenAPI
 anch::oas::parse(std::istream& input) {

@@ -29,6 +29,7 @@
 #include <functional>
 #include <iomanip>
 #include <map>
+#include <optional>
 #include <ostream>
 #include <regex>
 #include <set>
@@ -108,6 +109,50 @@ namespace anch::oas::detail {
   };
 
   /*!
+   * Body media type with its codec (form and XML bodies)
+   */
+  struct BodyContent {
+    /*! Media type */
+    std::string mediaType;
+    /*! Codec */
+    std::string codec;
+    /*! Schema ( \c nullptr without schema) */
+    const Schema* schema;
+  };
+
+  /*!
+   * Media type without parameters, in lower case
+   *
+   * \param mediaType the media type
+   *
+   * \return the media type
+   */
+  inline
+  std::string
+  baseMediaType(const std::string& mediaType) {
+    std::string type = mediaType.substr(0, mediaType.find(';'));
+    while(!type.empty() && type.back() == ' ') {
+      type.pop_back();
+    }
+    std::transform(type.begin(), type.end(), type.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return type;
+  }
+
+  /*!
+   * Check if a media type is XML ( \c application/xml or \c text/xml , codecs of anch-codec-xml)
+   *
+   * \param mediaType the media type
+   *
+   * \return \c true for XML
+   */
+  inline
+  bool
+  isXmlMediaType(const std::string& mediaType) {
+    const std::string type = baseMediaType(mediaType);
+    return type == "application/xml" || type == "text/xml";
+  }
+
+  /*!
    * Generated type (model or enumeration)
    *
    * \param cpp the type name
@@ -141,12 +186,33 @@ namespace anch::oas::detail {
    * Model properties after \c allOf merge
    */
   struct Composite {
-    /*! Properties indexed by their JSON names */
-    std::map<std::string,Property> properties;
+    /*! Properties with their JSON names, in the order of the document (inherited properties first) */
+    std::vector<std::pair<std::string,Property>> properties;
     /*! Required properties */
     std::set<std::string> required;
     /*! Additional properties */
     const anch::oas::AdditionalProperties* additional = nullptr;
+
+    /*! Find a property */
+    Property*
+    find(const std::string& name) {
+      for(auto& [json, property] : properties) {
+	if(json == name) {
+	  return &property;
+	}
+      }
+      return nullptr;
+    }
+
+    /*! Add a property, or replace it at its place when it is already defined */
+    void
+    set(const std::string& name, const Property& property) {
+      if(Property* current = find(name) ; current != nullptr) {
+	*current = property;
+      } else {
+	properties.emplace_back(name, property);
+      }
+    }
   };
 
   /*!
@@ -169,6 +235,8 @@ namespace anch::oas::detail {
     bool required = false;
     /*! Value constraints (C++ expressions) */
     std::vector<std::string> constraints;
+    /*! XML field options (C++ expressions) */
+    std::vector<std::string> xml;
     /*! Description */
     std::string description;
   };
@@ -185,6 +253,10 @@ namespace anch::oas::detail {
     std::vector<Field> fields;
     /*! Properties which have not been generated (with reason) */
     std::vector<std::string> skipped;
+    /*! Root element name ( \c anch::xml::Element ) */
+    std::string element;
+    /*! Root element namespace */
+    std::optional<std::string> elementNs;
   };
 
   /*!
@@ -771,6 +843,12 @@ namespace anch::oas::detail {
     std::set<std::string> _formCodecs;
     /*! \c anch::rest::Form is used as raw body */
     bool _rawForm = false;
+    /*! XML representation of the models is generated */
+    bool _xml = false;
+    /*! Component name of each component model (default root element name) */
+    std::map<std::string,std::string> _componentOfType;
+    /*! XML codecs used by operations */
+    std::set<std::string> _xmlCodecs;
 
   public:
     Generator(const OpenAPI& api, const ModelOptions& options): _api(api), _options(options) {
@@ -784,7 +862,9 @@ namespace anch::oas::detail {
       // Reserve components names first: inline schemas get other names +
       for(const auto& [name, schema] : schemas) {
 	_componentTypes[name] = uniqueName(pascal(name));
+	_componentOfType[_componentTypes[name]] = name;
       }
+      _xml = _options.xml.value_or(usesXml());
       // Reserve components names first: inline schemas get other names -
       // Models and enumerations +
       for(const auto& [name, schema] : schemas) {
@@ -891,6 +971,29 @@ namespace anch::oas::detail {
     std::string argumentType(const Type& type, bool optional) const;
 
     /*!
+     * Check if a body is read and written by the XML codecs: object, collection or map of objects, when XML is
+     * generated (other XML bodies are raw streams)
+     *
+     * \param schema the body schema
+     *
+     * \return \c true when the XML codecs are used
+     */
+    bool xmlBody(const Schema& schema) const;
+
+    /*!
+     * Add the XML codecs of a body: same schema as the other media types, model or collection of models
+     *
+     * \param codecs the codecs of the body ( \c consumes or \c produces )
+     * \param xmls the XML media types of the body
+     * \param schema the schema of the body
+     * \param type the type of the body
+     * \param where the operation path for warnings
+     * \param what the body kind for warnings
+     */
+    void addXmlCodecs(std::vector<std::string>& codecs, const std::vector<BodyContent>& xmls,
+		      const Schema* schema, const Type& type, const std::string& where, const std::string& what);
+
+    /*!
      * Operation method declaration (without return type and class name)
      */
     std::string signature(const Op& op, bool defaults, bool client) const;
@@ -988,6 +1091,147 @@ namespace anch::oas::detail {
 	throw GeneratorError(path + ": " + reason);
       }
       _warnings.push_back(path + ": " + reason);
+    }
+
+    /*!
+     * Check if the document uses XML: \c xml objects in schemas, \c application/xml or \c text/xml bodies
+     */
+    bool
+    usesXml() const {
+      std::function<bool(const Schema&)> schemaXml = [&schemaXml](const Schema& schema) -> bool {
+	if(schema.xml.has_value()) {
+	  return true;
+	}
+	for(const auto& [name, property] : schema.properties.entries) {
+	  if(schemaXml(property)) {
+	    return true;
+	  }
+	}
+	if((schema.items && schemaXml(*schema.items))
+	   || (schema.additionalProperties.has_value() && schema.additionalProperties->schema
+	       && schemaXml(*schema.additionalProperties->schema))) {
+	  return true;
+	}
+	for(const auto* compositions : {&schema.allOf, &schema.oneOf, &schema.anyOf}) {
+	  for(const Schema& sub : *compositions) {
+	    if(schemaXml(sub)) {
+	      return true;
+	    }
+	  }
+	}
+	return false;
+      };
+      const auto contentXml = [&schemaXml](const std::map<std::string,anch::oas::MediaTypeObject>& content) -> bool {
+	for(const auto& [mediaType, media] : content) {
+	  if(isXmlMediaType(mediaType) || (media.schema.has_value() && schemaXml(media.schema.value()))) {
+	    return true;
+	  }
+	}
+	return false;
+      };
+      for(const auto& [name, schema] : _api.components.schemas) {
+	if(schemaXml(schema)) {
+	  return true;
+	}
+      }
+      for(const auto& [name, body] : _api.components.requestBodies) {
+	if(contentXml(body.content)) {
+	  return true;
+	}
+      }
+      for(const auto& [name, response] : _api.components.responses) {
+	if(contentXml(response.content)) {
+	  return true;
+	}
+      }
+      for(const auto& [path, item] : _api.paths) {
+	for(const std::optional<anch::oas::Operation>* operation : {&item.get, &item.put, &item.post, &item.del,
+								     &item.patch, &item.head, &item.options, &item.trace}) {
+	  if(!operation->has_value()) {
+	    continue;
+	  }
+	  if(operation->value().requestBody.has_value() && contentXml(operation->value().requestBody->content)) {
+	    return true;
+	  }
+	  for(const auto& [code, response] : operation->value().responses) {
+	    if(contentXml(response.content)) {
+	      return true;
+	    }
+	  }
+	}
+      }
+      return false;
+    }
+
+    /*!
+     * XML field options of a property: \c xml object of the property (and of its items for arrays)
+     *
+     * \param json the property name
+     * \param property the property schema
+     * \param type the property type
+     * \param path the property path for warnings
+     *
+     * \return the options (C++ expressions)
+     */
+    std::vector<std::string>
+    xmlOptions(const std::string& json, const Schema& property, const Type& type, const std::string& path) {
+      std::vector<std::string> res;
+      if(!_xml) {
+	return res;
+      }
+      const XmlObject* xml = property.xml.has_value() ? &property.xml.value() : nullptr;
+      const bool array = type.container == Container::VECTOR;
+      const bool map = type.container == Container::MAP;
+      std::string name = json;
+      std::optional<std::string> uri = (xml == nullptr) ? std::nullopt : xml->uri;
+      bool prefix = xml != nullptr && xml->prefix.has_value();
+      if(xml != nullptr && xml->attribute.value_or(false)) {
+	if(array || map || type.model) {
+	  constraintWarning(path, "xml attribute is ignored for arrays, maps and objects (XML attributes are scalars)");
+	} else {
+	  res.push_back("anch::xml::attribute");
+	}
+      }
+      if(array) {
+	// Items named by the xml object of the items (the property name by default), wrapper named by the xml object
+	// of the array
+	const XmlObject* items = (property.items && property.items->xml.has_value()) ? &property.items->xml.value()
+	  : nullptr;
+	if(items != nullptr) {
+	  name = items->name.value_or(name);
+	  prefix = prefix || items->prefix.has_value();
+	  if(items->uri.has_value()) {
+	    if(!uri.has_value()) {
+	      uri = items->uri;
+	    } else if(uri != items->uri) {
+	      constraintWarning(path, "xml namespace of the items is ignored (the array has another one)");
+	    }
+	  }
+	}
+	if(xml != nullptr && xml->wrapped.value_or(false)) {
+	  res.push_back("anch::xml::wrapped(" + literal(xml->name.value_or(json)) + ")");
+	}
+      } else {
+	if(xml != nullptr && xml->name.has_value()) {
+	  name = xml->name.value();
+	}
+	if(xml != nullptr && xml->wrapped.value_or(false)) {
+	  constraintWarning(path, "xml wrapped is ignored for values which are not arrays");
+	}
+	if(map) {
+	  _warnings.push_back(path + ": map is written in XML as entry elements with key and value elements");
+	}
+      }
+      if(prefix) {
+	_warnings.push_back(path + ": xml prefix is ignored (anch-xml chooses the prefixes)");
+      }
+      if(name != json) {
+	res.push_back("anch::xml::name(" + literal(name) + ")");
+      }
+      if(uri.has_value()) {
+	res.push_back("anch::xml::ns(" + literal(uri.value()) + ")");
+      }
+      return res;
     }
 
     std::string
@@ -1256,8 +1500,8 @@ namespace anch::oas::detail {
 	}
 	merge(*target, subOwner, result, path);
       }
-      for(const auto& [name, property] : schema.properties) {
-	result.properties[name] = Property{&property, owner};
+      for(const auto& [name, property] : schema.properties.entries) {
+	result.set(name, Property{&property, owner});
       }
       result.required.insert(schema.required.begin(), schema.required.end());
       if(schema.additionalProperties.has_value()) {
@@ -1522,6 +1766,16 @@ namespace anch::oas::detail {
       Model model;
       model.name = name;
       model.description = describe(schema);
+      // Root element: name of the xml object, of the component, or of the model for inline models
+      auto component = _componentOfType.find(name);
+      model.element = (schema.xml.has_value() && schema.xml->name.has_value()) ? schema.xml->name.value()
+	: (component != _componentOfType.end() ? component->second : name);
+      if(schema.xml.has_value()) {
+	model.elementNs = schema.xml->uri;
+	if(_xml && schema.xml->prefix.has_value()) {
+	  _warnings.push_back(name + ": xml prefix is ignored (anch-xml chooses the prefixes)");
+	}
+      }
       Composite composite;
       std::set<const Schema*> path;
       try {
@@ -1537,7 +1791,7 @@ namespace anch::oas::detail {
 	model.skipped.push_back("additionalProperties: additional properties of model with properties");
       }
       for(const std::string& required : composite.required) {
-	if(!composite.properties.contains(required)) {
+	if(composite.find(required) == nullptr) {
 	  constraintWarning(name, "required property '" + required + "' is not defined in properties");
 	}
       }
@@ -1566,6 +1820,9 @@ namespace anch::oas::detail {
 	  field.optional = (field.type.container == Container::NONE) && (!field.required || nullable);
 	  const Constraints& constraints = field.part ? Constraints{} : propertyConstraints(*property.schema, field.type, property.owner + "." + json);
 	  field.constraints = constraints.code;
+	  if(!field.part) {
+	    field.xml = xmlOptions(json, *property.schema, field.type, property.owner + "." + json);
+	  }
 	  std::string remark = field.type.remark;
 	  if(!constraints.doc.empty()) {
 	    remark += (remark.empty() ? "" : "\n") + std::string("Constraints: ") + join(constraints.doc, ", ");
@@ -1706,8 +1963,11 @@ namespace anch::oas::detail {
 	  << "#include <map>\n"
 	  << "#include <memory>\n"
 	  << "#include <optional>\n"
-	  << "#include <string>\n"
-	  << "#include <vector>\n\n"
+	  << "#include <string>\n";
+      if(_xml) {
+	out << "#include <string_view>\n";
+      }
+      out << "#include <vector>\n\n"
 	  << "#include \"json/factory.hpp\"\n"
 	  << "#include \"mapping.hpp\"\n"
 	  << "#include \"val/constraints.hpp\"\n";
@@ -1716,6 +1976,9 @@ namespace anch::oas::detail {
       }
       if(_uuid) {
 	out << "#include \"uuid.hpp\"\n";
+      }
+      if(_xml) {
+	out << "#include \"xml/fieldOptions.hpp\"\n";
       }
       if(_parts) {
 	out << "\n#include \"rest/form.hpp\"\n";
@@ -1820,8 +2083,11 @@ namespace anch::oas::detail {
 	      if(field.part) {
 		continue;
 	      }
-	      out << "      .registerField(" << literal(field.json) << ", &" << type << "::" << field.member
-		  << (field.required ? ", anch::val::required" : "");
+	      out << "      .registerField(" << literal(field.json) << ", &" << type << "::" << field.member;
+	      for(const std::string& option : field.xml) {
+		out << ", " << option;
+	      }
+	      out << (field.required ? ", anch::val::required" : "");
 	      for(const std::string& constraint : field.constraints) {
 		out << ", " << constraint;
 	      }
@@ -1835,6 +2101,22 @@ namespace anch::oas::detail {
 	out << "// Descriptions -\n";
       }
       // Descriptions -
+      // Root elements (anch::xml::Element) +
+      if(_xml && !order.empty()) {
+	out << "\n// Root elements +\n";
+	for(const std::string& name : order) {
+	  const Model& model = _models.at(name);
+	  out << "template<>\n"
+	      << "struct anch::xml::Element<::" << _options.ns << "::" << name << "> {\n"
+	      << "  static constexpr std::string_view name = " << literal(model.element) << ";\n";
+	  if(model.elementNs.has_value()) {
+	    out << "  static constexpr std::string_view ns = " << literal(model.elementNs.value()) << ";\n";
+	  }
+	  out << "};\n\n";
+	}
+	out << "// Root elements -\n";
+      }
+      // Root elements -
     }
 
     void

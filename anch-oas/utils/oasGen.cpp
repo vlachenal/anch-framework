@@ -92,6 +92,11 @@ parseArgs(int argc, char** argv, GeneratorOptions& opts) {
      .description = "Map date-time, date and time formats to std::string instead of anch::date::DateTime, anch::date::Date and anch::date::OffsetTime"},
     {.handler = anch::cli::bindFalse(opts.models.constraints), .lopt = "no-constraints",
      .description = "Do not generate value constraints (minLength, minimum, minItems, ...): required properties are still checked"},
+    {.handler = [&opts](const std::string&) { opts.models.xml = true; }, .lopt = "xml",
+     .description = "Generate the XML representation of the models (field options from xml objects and root elements) even "
+     "when the document has neither xml object nor XML body"},
+    {.handler = [&opts](const std::string&) { opts.models.xml = false; }, .lopt = "no-xml",
+     .description = "Do not generate the XML representation of the models (XML bodies are raw streams)"},
     {.handler = anch::cli::bindTrue(opts.models.strict), .lopt = "strict",
      .description = "Fail on unsupported schema instead of skipping it with a warning"}
   };

@@ -12,6 +12,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+### Breaking changes
+
+- anch-oas: `anch::oas::Schema::properties` is an `anch::oas::Properties` (properties in the order of the document,
+  `entries`, `find`) instead of a `std::map`; generated models declare and register their fields in the order of the
+  document instead of the alphabetical order (JSON fields are written in this order).
+
 ### Added
 
 - anch-utils: `anch::ScalarMapping<T>`, text form of value types (enumerations, identifiers, ...) shared by every
@@ -55,6 +61,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Changed
 
+- anch-oas: XML representation of the generated models, by default when the document has `xml` objects or XML
+  bodies (`--xml` / `--no-xml`, `ModelOptions::xml`): `xml` objects read (`anch::oas::XmlObject`), field options
+  (`attribute`, `name`, `wrapped`, `ns`) and root elements (`anch::xml::Element`); `application/xml` and `text/xml`
+  bodies of objects use `anch::codec::Xml` and `anch::codec::XmlText` in the generated endpoints.
 - anch-oas: enumerations are generated with their `anch::ScalarMapping` in the models header, instead of anch-json
   mappers in the source file (the source only includes the header). Their texts are used by every format.
 

@@ -60,6 +60,37 @@ if(TARGET anch::rest-server AND TARGET anch::rest-client)
 endif()
 # Form bodies generated from forms.json (anch-rest server and client) -
 
+# XML models and endpoints generated from library.json (anch-xml, anch-codec-xml, anch-rest server and client) +
+if(TARGET anch::rest-server AND TARGET anch::rest-client AND TARGET anch::codec-xml)
+  add_custom_command(
+    OUTPUT ${models_dir}/library.stamp
+    BYPRODUCTS ${models_dir}/library.hpp ${models_dir}/library.cpp
+      ${models_dir}/library-server.hpp ${models_dir}/library-server.cpp
+      ${models_dir}/library-client.hpp ${models_dir}/library-client.cpp
+      ${models_dir}/library-forms.hpp ${models_dir}/library-forms.cpp
+    COMMAND anch-oas-gen -i ${CMAKE_CURRENT_SOURCE_DIR}/library.json -o ${models_dir} -n library::model -f library
+      --server --client
+    COMMAND ${CMAKE_COMMAND} -E touch ${models_dir}/library.stamp
+    DEPENDS anch-oas-gen ${CMAKE_CURRENT_SOURCE_DIR}/library.json
+    COMMENT "Generating library models")
+  add_custom_target(anch-oas-library-models DEPENDS ${models_dir}/library.stamp)
+  set(xml_libs anch::rest-server anch::rest-client anch::codec-xml anch::ut)
+  if(TARGET anch::xsd)
+    list(APPEND xml_libs anch::xsd)
+  endif()
+  anch_add_executable(anch-oas-xml-test SOURCES testXml.cpp ${models_dir}/library.cpp
+    ${models_dir}/library-server.cpp ${models_dir}/library-client.cpp ${models_dir}/library-forms.cpp LIBS ${xml_libs})
+  if(TARGET anch::xsd)
+    target_compile_definitions(anch-oas-xml-test PRIVATE ANCH_OAS_TEST_XSD)
+  endif()
+  add_dependencies(anch-oas-xml-test anch-oas-library-models)
+  target_include_directories(anch-oas-xml-test PRIVATE ${models_dir})
+  foreach(test IN ITEMS xml-models xml-json-names xml-schema xml-server xml-client)
+    add_test(NAME oas-${test} COMMAND anch-oas-xml-test -t ${test})
+  endforeach()
+endif()
+# XML models and endpoints generated from library.json -
+
 add_test(NAME oas-spec-version COMMAND anch-oas-generator-test -t spec-version)
 add_test(NAME oas-spec-invalid-json COMMAND anch-oas-generator-test -t spec-invalid-json)
 add_test(NAME oas-gen-unknown-reference COMMAND anch-oas-generator-test -t gen-unknown-reference)
@@ -84,6 +115,7 @@ add_test(NAME oas-gen-endpoints COMMAND anch-oas-generator-test -t gen-endpoints
 add_test(NAME oas-gen-endpoints-warnings COMMAND anch-oas-generator-test -t gen-endpoints-warnings)
 add_test(NAME oas-gen-forms COMMAND anch-oas-generator-test -t gen-forms)
 add_test(NAME oas-gen-raw-body COMMAND anch-oas-generator-test -t gen-raw-body)
+add_test(NAME oas-gen-xml COMMAND anch-oas-generator-test -t gen-xml)
 add_test(NAME oas-models-pet COMMAND anch-oas-models-test -t models-pet)
 add_test(NAME oas-models-optional COMMAND anch-oas-models-test -t models-optional)
 add_test(NAME oas-models-nullable-enum COMMAND anch-oas-models-test -t models-nullable-enum)

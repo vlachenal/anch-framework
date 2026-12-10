@@ -59,6 +59,12 @@ namespace {
   /*! Text codec */
   const std::string TEXT_CODEC = "anch::codec::Text";
 
+  /*! \c application/xml codec (anch-codec-xml) */
+  const std::string XML_CODEC = "anch::codec::Xml";
+
+  /*! \c text/xml codec (anch-codec-xml) */
+  const std::string XML_TEXT_CODEC = "anch::codec::XmlText";
+
   /*! \c multipart/form-data codec */
   const std::string MULTIPART_CODEC = "anch::rest::Multipart";
 
@@ -86,16 +92,18 @@ namespace {
    */
   std::string
   codecOf(const std::string& mediaType) {
-    std::string type = mediaType.substr(0, mediaType.find(';'));
-    while(!type.empty() && type.back() == ' ') {
-      type.pop_back();
-    }
-    std::transform(type.begin(), type.end(), type.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string type = anch::oas::detail::baseMediaType(mediaType);
     if(type == "application/json") {
       return JSON_CODEC;
     }
     if(type == "text/plain") {
       return TEXT_CODEC;
+    }
+    if(type == "application/xml") {
+      return XML_CODEC;
+    }
+    if(type == "text/xml") {
+      return XML_TEXT_CODEC;
     }
     if(type == "multipart/form-data") {
       return MULTIPART_CODEC;
@@ -115,16 +123,12 @@ namespace {
   }
 
   /*!
-   * Form body media type
+   * Check if a codec is an XML codec
    */
-  struct FormContent {
-    /*! Media type */
-    std::string mediaType;
-    /*! Codec */
-    std::string codec;
-    /*! Schema ( \c nullptr without schema) */
-    const Schema* schema;
-  };
+  bool
+  isXmlCodec(const std::string& codec) {
+    return codec == XML_CODEC || codec == XML_TEXT_CODEC;
+  }
 
   /*!
    * Success status code ( \c 2xx , \c 2XX is \c 200 )
@@ -329,28 +333,37 @@ Generator::buildOperation(const std::string& method, const std::string& path, co
     }
     const Schema* schema = nullptr;
     bool text = false;
-    std::vector<FormContent> forms; // multipart/form-data first
+    bool json = false;
+    std::vector<BodyContent> forms; // multipart/form-data first
+    std::vector<BodyContent> xmls;
     for(const auto& [mediaType, content] : body->content) {
       std::string codec = codecOf(mediaType);
       if(codec == JSON_CODEC && content.schema.has_value()) {
 	schema = &content.schema.value();
+	json = true;
 	op.consumes.insert(op.consumes.begin(), JSON_CODEC);
       } else if(codec == TEXT_CODEC) {
 	text = true;
 	if(schema == nullptr && content.schema.has_value()) {
 	  schema = &content.schema.value();
 	}
+      } else if(isXmlCodec(codec) && content.schema.has_value() && xmlBody(content.schema.value())) {
+	xmls.push_back(BodyContent{mediaType, codec, &content.schema.value()});
       } else if(codec == MULTIPART_CODEC || codec == FORM_CODEC) {
-	FormContent form{mediaType, codec, content.schema.has_value() ? &content.schema.value() : nullptr};
+	BodyContent form{mediaType, codec, content.schema.has_value() ? &content.schema.value() : nullptr};
 	forms.insert(codec == MULTIPART_CODEC ? forms.begin() : forms.end(), std::move(form));
       }
+    }
+    if(!json && !xmls.empty()) { // XML schema before text one
+      schema = xmls.front().schema;
     }
     const std::string where = "paths." + path + "." + method;
     // Media types without codec, JSON and text without schema, no media type (*/*): raw stream
     std::vector<std::string> rawTypes;
     for(const auto& [mediaType, content] : body->content) {
       const std::string codec = codecOf(mediaType);
-      if(codec.empty() || ((codec == TEXT_CODEC || codec == JSON_CODEC) && !content.schema.has_value())) {
+      if(codec.empty() || ((codec == TEXT_CODEC || codec == JSON_CODEC) && !content.schema.has_value())
+	 || (isXmlCodec(codec) && !(content.schema.has_value() && xmlBody(content.schema.value())))) {
 	rawTypes.push_back(mediaType);
       }
     }
@@ -364,7 +377,7 @@ Generator::buildOperation(const std::string& method, const std::string& path, co
     } else {
       if(schema == nullptr && !forms.empty()) {
 	// Form body: model of the first form media type with schema, anch::rest::Form without schema
-	for(const FormContent& form : forms) {
+	for(const BodyContent& form : forms) {
 	  if(form.schema != nullptr) {
 	    schema = form.schema;
 	    break;
@@ -381,6 +394,7 @@ Generator::buildOperation(const std::string& method, const std::string& path, co
 	}
       } else {
 	type = resolve(*schema, pascal(name) + "Request");
+	addXmlCodecs(op.consumes, xmls, schema, type, where, "request body");
 	if(text && type.cpp == "std::string" && type.container == Container::NONE && !type.model && !type.enumeration) {
 	  op.consumes.push_back(TEXT_CODEC);
 	}
@@ -389,7 +403,7 @@ Generator::buildOperation(const std::string& method, const std::string& path, co
 	}
       }
       // Form codecs with the same body type
-      for(const FormContent& form : forms) {
+      for(const BodyContent& form : forms) {
 	const bool mapped = type.model && type.container == Container::NONE;
 	if(form.schema == nullptr ? (type.cpp == "anch::rest::Form" || mapped) : (mapped && sameSchema(form.schema, schema))) {
 	  op.consumes.push_back(form.codec);
@@ -444,23 +458,32 @@ Generator::buildOperation(const std::string& method, const std::string& path, co
     const auto& [code, response] = successes.front();
     const Schema* schema = nullptr;
     bool text = false;
+    bool json = false;
+    std::vector<BodyContent> xmls;
     for(const auto& [mediaType, content] : response->content) {
       std::string codec = codecOf(mediaType);
       if(codec == JSON_CODEC && content.schema.has_value()) {
 	schema = &content.schema.value();
+	json = true;
 	op.produces.insert(op.produces.begin(), JSON_CODEC);
       } else if(codec == TEXT_CODEC) {
 	text = true;
 	if(schema == nullptr && content.schema.has_value()) {
 	  schema = &content.schema.value();
 	}
+      } else if(isXmlCodec(codec) && content.schema.has_value() && xmlBody(content.schema.value())) {
+	xmls.push_back(BodyContent{mediaType, codec, &content.schema.value()});
       }
+    }
+    if(!json && !xmls.empty()) { // XML schema before text one
+      schema = xmls.front().schema;
     }
     if(schema == nullptr) { // other media types: raw response
       op.result = ResultKind::RESPONSE;
       op.produces.clear();
     } else {
       Type type = resolve(*schema, pascal(name) + "Response");
+      addXmlCodecs(op.produces, xmls, schema, type, "paths." + path + "." + method, "response");
       if(text && type.cpp == "std::string" && type.container == Container::NONE && !type.model && !type.enumeration) {
 	op.produces.push_back(TEXT_CODEC);
       }
@@ -785,8 +808,9 @@ Generator::writeServerSource(std::ostream& out) const {
   out << "#include \"" << _options.name << "-server.hpp\"\n\n"
       << "#include \"codec/codec.hpp\"\n"
       << "#include \"codec/json.hpp\"\n"
-      << "#include \"codec/text.hpp\"\n\n"
-      << "#include \"rest/body.hpp\"\n"
+      << "#include \"codec/text.hpp\"\n"
+      << (_xmlCodecs.empty() ? "" : "#include \"codec/xml.hpp\"\n")
+      << "\n#include \"rest/body.hpp\"\n"
       << formCodecInclude(false)
       << (hasRawBody() ? "#include \"rest/headers.hpp\"\n" : "")
       << formCodecInclude(true)
@@ -885,8 +909,9 @@ Generator::writeClientSource(std::ostream& out) const {
       << "#include <utility>\n\n"
       << "#include \"codec/codec.hpp\"\n"
       << "#include \"codec/json.hpp\"\n"
-      << "#include \"codec/text.hpp\"\n\n"
-      << formCodecInclude(false)
+      << "#include \"codec/text.hpp\"\n"
+      << (_xmlCodecs.empty() ? "" : "#include \"codec/xml.hpp\"\n")
+      << "\n" << formCodecInclude(false)
       << "#include \"rest/httpError.hpp\"\n"
       << formCodecInclude(true)
       << "#include \"rest/status.hpp\"\n\n"
@@ -947,4 +972,40 @@ Generator::writeClientSource(std::ostream& out) const {
     out << "  }\n";
   }
   out << "\n}  // " << _options.ns << "\n";
+}
+
+void
+Generator::addXmlCodecs(std::vector<std::string>& codecs, const std::vector<BodyContent>& xmls, const Schema* schema,
+			const Type& type, const std::string& where, const std::string& what) {
+  for(const BodyContent& xml : xmls) {
+    if(!sameSchema(xml.schema, schema)) {
+      _warnings.push_back(where + ": " + xml.mediaType + " " + what
+			  + " is ignored (its schema is not the one of the other media types)");
+    } else if(!type.model) {
+      _warnings.push_back(where + ": " + xml.mediaType + " " + what
+			  + " is ignored (XML bodies are objects or collections of objects)");
+    } else {
+      codecs.push_back(xml.codec);
+      _xmlCodecs.insert(xml.codec);
+    }
+  }
+}
+
+bool
+Generator::xmlBody(const Schema& schema) const {
+  if(!_xml) {
+    return false;
+  }
+  if(schema.ref.has_value()) {
+    const auto found = _componentTypes.find(componentName(schema.ref.value()));
+    return found != _componentTypes.end() && _modelNames.contains(found->second);
+  }
+  if(isModel(schema)) {
+    return true;
+  }
+  if(schema.items) {
+    return xmlBody(*schema.items);
+  }
+  return schema.additionalProperties.has_value() && schema.additionalProperties->schema
+    && schema.properties.empty() && xmlBody(*schema.additionalProperties->schema);
 }

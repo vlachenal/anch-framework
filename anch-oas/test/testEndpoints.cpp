@@ -180,7 +180,7 @@ testServer() {
   expect(call(api, Method::POST, "/pets", "application/json", R"({"name":"t"})"), Status::CREATED, R"({"id":42,"name":"t"})");
   expect(call(api, Method::POST, "/pets", "application/json", R"({"name":"dup"})"), Status::CONFLICT, "Tag already exists");
   // Optional result
-  expect(call(api, Method::GET, "/pets/1"), Status::OK, R"("id":1,"name":"Rex","nicknames":[],"photos":[],"scores":{},"status":"sold")");
+  expect(call(api, Method::GET, "/pets/1"), Status::OK, R"({"id":1,"name":"Rex","visits":[],"status":"sold","tags":[],"nicknames":[],"photos":[],"attributes":{},"scores":{},"friends":[]})");
   expect(call(api, Method::GET, "/pets/2"), Status::NOT_FOUND, "");
   expect(call(api, Method::GET, "/pets/a"), Status::BAD_REQUEST, "");
   // Void results
