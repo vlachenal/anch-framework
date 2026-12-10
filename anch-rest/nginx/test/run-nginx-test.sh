@@ -217,9 +217,27 @@ blocking=$(elapsed "${sync_url}")
 check "thread pool: parallel slow requests < 1.8 s (${threaded} ms)" 'yes' "$([ "${threaded}" -lt 1800 ] && echo yes || echo no)"
 check "thread pool off: serialized slow requests >= 1.9 s (${blocking} ms)" 'yes' "$([ "${blocking}" -ge 1900 ] && echo yes || echo no)"
 
-kill -QUIT "$(cat "${work}/nginx.pid")"
+# Graceful shutdown: workers exit when their requests are closed (a request which is never closed, as a cancelled
+# HTTP/2 stream whose handler waits forever, keeps them running)
+# The master is not a child of this script: in a container whose init process does not reap orphans (CI jobs), it
+# stays a zombie once exited, still found by kill -0 (ps reports its state)
+running() {
+  ps -o stat= -p "$1" 2> /dev/null | grep -qv '^Z'
+}
+master=$(cat "${work}/nginx.pid")
+kill -QUIT "${master}"
 trap - EXIT
-sleep 1
+for _ in $(seq 100); do
+  running "${master}" || break
+  sleep 0.1
+done
+stopped=$(running "${master}" && echo running || echo stopped)
+check "graceful shutdown in 10 s" 'stopped' "${stopped}"
+if [ "${stopped}" = running ]; then
+  # Workers first: they are not children of the master anymore once it is killed
+  pkill -KILL -P "${master}" 2> /dev/null || true
+  kill -KILL "${master}" 2> /dev/null || true
+fi
 check "creation failure logged" '1' "$(grep -c 'creation failed: configured to fail' "${work}/logs/error.log")"
 check "no other alert in error log" '0' "$(grep -E '\[(alert|crit|emerg)\]' "${work}/logs/error.log" | grep -vc 'creation failed: configured to fail')"
 rm -f /tmp/body.$$ /tmp/headers.$$

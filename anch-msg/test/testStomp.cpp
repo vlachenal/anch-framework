@@ -193,8 +193,28 @@ namespace {
   }
 
   /*!
+   * Check if a message of the dead letter queue can belong to a running test. The dead letter queue of ActiveMQ is
+   * shared by every test process and is kept by the broker between runs: messages expired by
+   * \c testPriorityExpiration (no test reads them) and messages of previous runs are never consumed by their tests.
+   * They have to be removed: the receiver does not get more unacknowledged messages than its prefetch count, and the
+   * searched message would not be delivered.
+   *
+   * \param message the dead letter message
+   *
+   * \return \c false when the message can be removed
+   */
+  bool
+  awaited(const Message& message) {
+    using std::chrono::system_clock;
+    // Test processes of one run last a few seconds
+    const system_clock::time_point stale = system_clock::now() - 1min;
+    return message.getBody() != "expired" && static_cast<system_clock::time_point>(message.getTimestamp()) >= stale;
+  }
+
+  /*!
    * Find a message in the dead letter queue and acknowledge it. The dead letter queue of ActiveMQ is shared by the
-   * tests run in parallel: messages of other tests are not acknowledged (given back when the receiver is closed).
+   * tests run in parallel: messages of other running tests are not acknowledged (given back when the receiver is
+   * closed), messages which can not be awaited by a running test are removed (see \ref awaited).
    *
    * \param connection the connection
    * \param body the message body
@@ -208,10 +228,16 @@ namespace {
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     while(std::chrono::steady_clock::now() < deadline) {
       std::optional<Delivery> delivery = receiver->receive(200ms);
-      if(delivery && delivery->message().getBody() == body) {
+      if(!delivery) {
+	continue;
+      }
+      if(delivery->message().getBody() == body) {
 	delivery->acknowledge();
 	receiver->close();
 	return true;
+      }
+      if(!awaited(delivery->message())) {
+	delivery->acknowledge();
       }
     }
     receiver->close();
