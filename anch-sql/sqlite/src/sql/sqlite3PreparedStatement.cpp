@@ -23,7 +23,10 @@
 #include "sql/sqlite3ResultSet.hpp"
 #include "sql/sqlite3Connection.hpp"
 
+#include <cstdio>
+#include <limits>
 #include <sstream>
+#include <variant>
 
 #include "sqlite3.h"
 
@@ -70,6 +73,81 @@ SQLite3PreparedStatement::~SQLite3PreparedStatement() noexcept {
 
 // Functions +
 /*!
+ * SQLite text of a point in time: ISO 8601 in UTC with microseconds ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ ), fixed size
+ * to be ordered as text and understood by SQLite date functions
+ *
+ * \param date the point in time
+ *
+ * \return the text
+ */
+static std::string
+toSqliteText(const anch::date::DateTime& date) {
+  const anch::date::DateFields fields = date.fields(anch::date::Zone::UTC);
+  char buffer[32];
+  const int size = std::snprintf(buffer, sizeof(buffer), "%04d-%02u-%02uT%02u:%02u:%02u.%03u%03uZ", static_cast<int>(fields.year),
+				 static_cast<unsigned>(fields.month), static_cast<unsigned>(fields.day), static_cast<unsigned>(fields.hour),
+				 static_cast<unsigned>(fields.minute), static_cast<unsigned>(fields.second),
+				 static_cast<unsigned>(fields.millisecond), static_cast<unsigned>(fields.microsecond));
+  return std::string(buffer, static_cast<std::size_t>(size));
+}
+
+/*!
+ * Bind a text parameter
+ *
+ * \param stmt the prepared statement
+ * \param idx the parameter index (from 1)
+ * \param text the text
+ *
+ * \return the SQLite result code
+ */
+static int
+bindText(sqlite3_stmt* stmt, int idx, const std::string& text) {
+  return sqlite3_bind_text64(stmt, idx, text.data(), text.size(), SQLITE_TRANSIENT, SQLITE_UTF8);
+}
+
+/*!
+ * Bind a parameter with its SQLite type: \c INTEGER (integers, booleans), \c REAL , \c TEXT (strings, dates,
+ * UUID, unsigned integers out of \c INTEGER range), \c BLOB or \c NULL
+ *
+ * \param stmt the prepared statement
+ * \param idx the parameter index (from 1)
+ * \param value the value
+ *
+ * \return the SQLite result code
+ */
+static int
+bindValue(sqlite3_stmt* stmt, int idx, const anch::sql::Value& value) {
+  return std::visit([stmt, idx, &value](const auto& val) -> int {
+    using T = std::decay_t<decltype(val)>;
+    if constexpr(std::is_same_v<T, std::monostate>) {
+      return sqlite3_bind_null(stmt, idx);
+    } else if constexpr(std::is_same_v<T, bool>) {
+      return sqlite3_bind_int64(stmt, idx, val ? 1 : 0);
+    } else if constexpr(std::is_same_v<T, int64_t>) {
+      return sqlite3_bind_int64(stmt, idx, val);
+    } else if constexpr(std::is_same_v<T, uint64_t>) {
+      if(val <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+	return sqlite3_bind_int64(stmt, idx, static_cast<int64_t>(val));
+      }
+      return bindText(stmt, idx, std::to_string(val)); // exact in columns without INTEGER affinity
+    } else if constexpr(std::is_same_v<T, double>) {
+      return sqlite3_bind_double(stmt, idx, val);
+    } else if constexpr(std::is_same_v<T, std::string>) {
+      return bindText(stmt, idx, val);
+    } else if constexpr(std::is_same_v<T, anch::sql::Bytes>) {
+      if(val.empty()) {
+	return sqlite3_bind_zeroblob64(stmt, idx, 0); // a NULL pointer would bind NULL
+      }
+      return sqlite3_bind_blob64(stmt, idx, val.data(), val.size(), SQLITE_TRANSIENT);
+    } else if constexpr(std::is_same_v<T, anch::date::DateTime>) {
+      return bindText(stmt, idx, toSqliteText(val));
+    } else {
+      return bindText(stmt, idx, *anch::sql::toText(value)); // dates, times and UUID
+    }
+  }, value);
+}
+
+/*!
  * Bind prepared statement parameters
  *
  * \param conn the SQLite3 connection
@@ -84,13 +162,7 @@ bindParams(sqlite3* conn, sqlite3_stmt* stmt, const SQLite3PreparedStatement& st
   sqlite3_clear_bindings(stmt);
   for(std::size_t i = 0 ; i < statement.getBindingCount() ; ++i) {
     int idx = static_cast<int>(i + 1);
-    int res = SQLITE_OK;
-    const std::optional<std::string> value = anch::sql::toText(statement.getBindingValue(i));
-    if(value.has_value()) {
-      res = sqlite3_bind_text64(stmt, idx, value->data(), value->size(), SQLITE_TRANSIENT, SQLITE_UTF8);
-    } else {
-      res = sqlite3_bind_null(stmt, idx);
-    }
+    int res = bindValue(stmt, idx, statement.getBindingValue(i));
     if(res != SQLITE_OK) {
       throw anch::sql::sqlite::error("Error while binding parameter " + std::to_string(idx), conn, res);
     }

@@ -21,6 +21,7 @@
 
 #include <iostream>
 #include <functional>
+#include <limits>
 #include <list>
 
 #include "ut/assert.hpp"
@@ -484,7 +485,7 @@ testUuids() {
 
 void
 testTimePoints() {
-  testStmtTimePoints(*dbCon);
+  testStmtTimePoints(*dbCon, ":t", true);
 }
 
 void
@@ -500,6 +501,65 @@ testRows() {
 void
 testOffsetTimes() {
   testStmtOffsetTimes(*dbCon);
+}
+
+/*!
+ * Check that a function raises a non fatal SQL exception
+ *
+ * \param func the function
+ */
+template<typename F>
+void
+expectSqlError(F func) {
+  try {
+    func();
+  } catch(const anch::sql::SqlException& e) {
+    anch::ut::assertTrue(e.isOK(), "Conversion error should not be fatal");
+    return;
+  }
+  anch::ut::assertTrue(false, "SqlException expected");
+}
+
+void
+testNativeTypes() {
+  using namespace std::chrono;
+  // Parameters are bound with their SQLite storage class
+  const anch::sql::Bytes bytes{std::byte{0}, std::byte{255}, std::byte{0}};
+  const anch::date::DateTime instant(sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56) + microseconds(789123));
+  dbCon->queryMapRow("SELECT typeof(:i), typeof(:u), typeof(:big), typeof(:d), typeof(:s), typeof(:x), typeof(:e), typeof(:n), typeof(:b), typeof(:t)",
+		     [](anch::sql::ResultSet& res) {
+		       std::vector<std::string> types;
+		       for(std::size_t i = 0 ; i < 10 ; ++i) {
+			 types.push_back(res.get<std::string>(i).value_or("?"));
+		       }
+		       anch::ut::assertTrue(types == std::vector<std::string>{"integer", "integer", "text", "real", "text", "blob", "blob", "null",
+									     "integer", "text"}, "Unexpected SQLite types");
+		     }, anch::sql::Parameters().add("i", int16_t(-3)).add("u", uint64_t(3)).add("big", std::numeric_limits<uint64_t>::max())
+		     .add("d", 1.5).add("s", "x").add("x", bytes).add("e", anch::sql::Bytes()).addNull("n").add("b", true).add("t", instant));
+  // Columns are read with their storage class
+  dbCon->queryMapRow("SELECT :i, :d, :s, :x, :e, :n, :t, datetime(:t), :big", [&bytes](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.get<int64_t>(0) == -3 && res.get<std::string>(0) == "-3", "Unexpected integer");
+    anch::ut::assertTrue(res.get<double>(1) == 1.5 && res.get<std::string>(2) == "x", "Unexpected real or text");
+    anch::ut::assertTrue(res.get<anch::sql::Bytes>(3) == bytes, "Unexpected BLOB");
+    std::optional<anch::sql::Bytes> empty = res.get<anch::sql::Bytes>(4);
+    anch::ut::assertTrue(empty.has_value() && empty->empty() && !res.get<anch::sql::Bytes>(5).has_value(), "Empty BLOB and NULL expected");
+    anch::ut::assertThat(res.get<std::string>(6) == "2026-11-30T12:34:56.789123Z", "Unexpected point in time text '{}'",
+			 res.get<std::string>(6).value_or("NULL"));
+    anch::ut::assertThat(res.get<std::string>(7) == "2026-11-30 12:34:56", "SQLite should understand points in time: '{}'",
+			 res.get<std::string>(7).value_or("NULL"));
+    anch::ut::assertTrue(res.get<uint64_t>(8) == std::numeric_limits<uint64_t>::max(), "Unexpected large unsigned integer");
+    expectSqlError([&res]() { res.get<int32_t>(2); });
+    expectSqlError([&res]() { res.get<int64_t>(1); });
+  }, anch::sql::Parameters().add("i", int64_t(-3)).add("d", 1.5).add("s", "x").add("x", bytes).add("e", anch::sql::Bytes()).addNull("n")
+		     .add("t", instant).add("big", std::numeric_limits<uint64_t>::max()));
+  // BLOB columns
+  dbCon->update("CREATE TEMP TABLE T_Blob (id INTEGER PRIMARY KEY, data BLOB)");
+  dbCon->update("INSERT INTO T_Blob (id, data) VALUES (:id, :data)", {{"id", 1}, {"data", bytes}});
+  std::optional<anch::sql::Bytes> data;
+  dbCon->queryMapRow("SELECT data FROM T_Blob WHERE data = :data", [&data](anch::sql::ResultSet& res) { data = res.get<anch::sql::Bytes>(0); },
+		     {{"data", bytes}});
+  dbCon->update("DROP TABLE T_Blob");
+  anch::ut::assertTrue(data == bytes, "BLOB should be found by value");
 }
 
 void
@@ -538,6 +598,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-lists", testLists)
     .add("stmt-dates", testDates)
     .add("stmt-uuids", testUuids)
+    .add("stmt-native-types", testNativeTypes)
     .add("stmt-time-points", testTimePoints)
     .add("stmt-result-types", testResultTypes)
     .add("stmt-rows", testRows)

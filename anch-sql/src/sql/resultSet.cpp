@@ -18,6 +18,8 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "sql/resultSet.hpp"
+
+#include "date/rfc3339.hpp"
 #include "sql/connection.hpp"
 
 #include <charconv>
@@ -413,6 +415,31 @@ namespace {
 
 }
 
+namespace {
+
+  /*!
+   * Parse a point in time: ISO 8601 with an offset ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ , written by drivers without
+   * date type) or text of the timestamp formatter (local time)
+   *
+   * \param text the text
+   * \param formatter the timestamp formatter
+   *
+   * \return the point in time
+   *
+   * \throw std::invalid_argument invalid text
+   */
+  anch::date::DateTime
+  parseDateTime(const std::string& text, const anch::date::DateFormatter& formatter) {
+    if(text.size() > 10 && (text[10] == 'T' || text[10] == 't')) {
+      return anch::date::rfc3339::parseDateTime(text);
+    }
+    anch::date::DateTime date;
+    formatter.parse(text, date);
+    return date;
+  }
+
+}
+
 // SQL field conversion specializations +
 anch::sql::Value
 ResultSet::fieldValue(std::size_t idx) {
@@ -708,9 +735,7 @@ namespace anch::sql {
       return true;
     }
     out = toParsed<anch::date::DateTime>(value, [this](const std::string& text) {
-      anch::date::DateTime date;
-      getTimestampFormatter().parse(text, date);
-      return date;
+      return parseDateTime(text, getTimestampFormatter());
     }, "date time");
     return false;
   }
@@ -723,9 +748,7 @@ namespace anch::sql {
       return std::nullopt;
     }
     return toParsed<anch::date::DateTime>(value, [this](const std::string& text) {
-      anch::date::DateTime date;
-      getTimestampFormatter().parse(text, date);
-      return date;
+      return parseDateTime(text, getTimestampFormatter());
     }, "date time");
   }
 

@@ -22,6 +22,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-sql: `ResultSet::get<T>` conversions are strict: a value outside the range of the type (negative value read
   as an unsigned integer, which was accepted modulo 2^n), a fraction read as an integer or a text which is not
   entirely a value raise a non fatal `SqlException`.
+- anch-sql SQLite: parameters are bound with their storage class (`INTEGER`, `REAL`, `TEXT`, `BLOB`) instead of
+  text, and columns are read with theirs; `anch::date::DateTime` (and `std::chrono::sys_time`) parameters are
+  ISO 8601 texts in UTC with microseconds (`2026-11-30T12:34:56.789123Z`) instead of local time with milliseconds.
+  `ResultSet::get<anch::date::DateTime>` reads both forms.
 - anch-oas: `anch::oas::Schema::properties` is an `anch::oas::Properties` (properties in the order of the document,
   `entries`, `find`) instead of a `std::map`; generated models declare and register their fields in the order of the
   document instead of the alphabetical order (JSON fields are written in this order).

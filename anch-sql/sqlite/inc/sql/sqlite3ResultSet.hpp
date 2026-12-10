@@ -84,7 +84,8 @@ namespace anch::sql {
 
   protected:
     /*!
-     * Retrieve the value of a field of the current row
+     * Retrieve the value of a field of the current row with its SQLite storage class: \c INTEGER ( \c int64_t ),
+     * \c REAL ( \c double ), \c TEXT ( \c std::string ), \c BLOB ( \c anch::sql::Bytes ) or \c NULL
      *
      * \param idx the field index
      *

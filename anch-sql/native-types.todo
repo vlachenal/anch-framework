@@ -99,3 +99,16 @@ Décisions (2026-12-10)
 - Clang : les spécialisations get<Bytes> sont déclarées ANCH_SQL_EXPORT (std::byte n'a pas de visibilité explicite
   dans libstdc++ : Clang cachait la spécialisation avec -fvisibility=hidden).
 - Vérifié : GCC (169 tests sql et exemples, MariaDB et PostgreSQL démarrés), Clang (127 tests sql), exports, Doxygen.
+
+Étape 2 (SQLite) faite (2026-12-10, même PR)
+--------------------------------------------
+- Liaison selon le type : bool / int64 -> sqlite3_bind_int64, uint64 -> int64 s'il tient (sinon texte décimal,
+  exact hors affinité INTEGER), double, texte, Bytes -> blob64 (vide : zeroblob64(0), un pointeur NULL lierait NULL),
+  DateTime -> texte ISO 8601 UTC à 6 décimales fixes (YYYY-MM-DDTHH:MM:SS.ffffffZ : ordre textuel conservé,
+  compris par les fonctions de date SQLite), autres dates et UUID -> texte.
+- Lecture selon sqlite3_column_type : INTEGER -> int64, REAL -> double, TEXT -> string, BLOB -> Bytes (vide si
+  pointeur NULL), NULL.
+- Cœur : get<DateTime> lit l'ISO 8601 avec décalage (rfc3339::parseDateTime, si 'T' en position 10), sinon le
+  formateur (heure locale) : servira aussi au repli texte des autres pilotes.
+- Tests : stmt-native-types (typeof, BLOB, datetime(), grands non signés), stmt-time-points en microsecondes pour
+  SQLite.

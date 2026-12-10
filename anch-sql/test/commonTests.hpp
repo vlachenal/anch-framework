@@ -289,7 +289,7 @@ testStmtUuids([[maybe_unused]] anch::sql::Connection& conn, [[maybe_unused]] con
  * \param timeExpr SQL expression of the parameter ':t' as a timestamp with milliseconds
  */
 inline void
-testStmtTimePoints(anch::sql::Connection& conn, const std::string& timeExpr = ":t") {
+testStmtTimePoints(anch::sql::Connection& conn, const std::string& timeExpr = ":t", bool micros = false) {
   using namespace std::chrono;
   const sys_seconds instant = sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56);
   const sys_time<milliseconds> millis = instant + milliseconds(789);
@@ -302,7 +302,11 @@ testStmtTimePoints(anch::sql::Connection& conn, const std::string& timeExpr = ":
     anch::ut::assertFalse(res.get<sys_seconds>(0, out), "Point in time should not be NULL");
     rounded = out;
   }, {{"t", millis + microseconds(123)}});
-  anch::ut::assertTrue(micro == millis, "Point in time should be read with milliseconds");
+  if(micros) {
+    anch::ut::assertTrue(micro == millis + std::chrono::microseconds(123), "Point in time should be read with microseconds");
+  } else {
+    anch::ut::assertTrue(micro == millis, "Point in time should be read with milliseconds");
+  }
   anch::ut::assertTrue(rounded == instant, "Point in time should be rounded down to seconds");
   conn.queryMapRow(select, [&rounded](anch::sql::ResultSet& res) { rounded = res.get<sys_seconds>(0); }, {{"t", std::optional<sys_seconds>()}});
   anch::ut::assertFalse(rounded.has_value(), "NULL point in time expected");

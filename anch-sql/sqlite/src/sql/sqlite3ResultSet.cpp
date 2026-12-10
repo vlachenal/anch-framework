@@ -49,11 +49,32 @@ SQLite3ResultSet::~SQLite3ResultSet() {
 // Methods +
 anch::sql::Value
 SQLite3ResultSet::getValue(std::size_t idx) {
-  const unsigned char* data = sqlite3_column_text(_stmt, static_cast<int>(idx));
-  if(data == NULL) {
+  const int col = static_cast<int>(idx);
+  switch(sqlite3_column_type(_stmt, col)) {
+  case SQLITE_INTEGER:
+    return static_cast<int64_t>(sqlite3_column_int64(_stmt, col));
+  case SQLITE_FLOAT:
+    return sqlite3_column_double(_stmt, col);
+  case SQLITE_BLOB:
+    {
+      const std::byte* data = static_cast<const std::byte*>(sqlite3_column_blob(_stmt, col)); // before size
+      const std::size_t size = static_cast<std::size_t>(sqlite3_column_bytes(_stmt, col));
+      if(data == NULL) { // empty BLOB
+	return anch::sql::Bytes();
+      }
+      return anch::sql::Bytes(data, data + size);
+    }
+  case SQLITE_TEXT:
+    {
+      const unsigned char* data = sqlite3_column_text(_stmt, col);
+      if(data == NULL) { // out of memory
+	throw anch::sql::sqlite::error("Error while reading column " + std::to_string(idx), sqlite3_db_handle(_stmt), SQLITE_NOMEM);
+      }
+      return std::string(reinterpret_cast<const char*>(data), static_cast<std::size_t>(sqlite3_column_bytes(_stmt, col)));
+    }
+  default: // SQLITE_NULL
     return anch::sql::Value();
   }
-  return std::string(reinterpret_cast<const char*>(data), static_cast<std::size_t>(sqlite3_column_bytes(_stmt, static_cast<int>(idx))));
 }
 
 
