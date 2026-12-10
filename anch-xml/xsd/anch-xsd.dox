@@ -41,6 +41,17 @@
  *
  * Documents written by \c anch::xml::serialize are valid for these schemas.
  *
+ * \c generate<T...>() describes the types ( \ref anch::xsd::describe "anch::xsd::describe<T...>()" ) and generates
+ * the schemas of the descriptions. Descriptions can also be built at run time by other generators
+ * ( \ref page_oas "anch-oas-gen" from OpenAPI models): objects ( \ref anch::xsd::ObjectDescription
+ * "ObjectDescription", root element and fields), fields ( \ref anch::xsd::FieldDescription "FieldDescription":
+ * element, attribute or text, namespace, required, collection) and values
+ * ( \ref anch::xsd::ValueDescription "ValueDescription": scalar, object or map ; scalars are a built-in type and
+ * the facets of their constraints, \ref anch::xsd::SimpleDescription "SimpleDescription", which keeps the others as
+ * notes). \ref anch::xsd::generate(const anch::xsd::Descriptions&, const anch::xsd::GenerationOptions&) "anch::xsd::generate(descriptions)"
+ * applies the same rules:
+ * \snippet{trimleft} anch-xml/xsd/examples/schema.cpp describe
+ *
  * \section xsd_reading_sec Reading
  *
  * \ref anch::xsd::parse "anch::xsd::parse" reads a schema document into the same model, with the documents

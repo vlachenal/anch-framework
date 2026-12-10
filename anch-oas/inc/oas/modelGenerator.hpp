@@ -84,11 +84,34 @@ namespace anch::oas {
      */
     std::optional<bool> xml;
 
+    /*! Generate the XML schemas of the models with anch-xsd (implies the XML representation): one schema by
+     * namespace, every model is a root element ( \ref GeneratedModels::schemas ). anch-oas has to be built with
+     * anch-xsd.
+     * \since 0.4
+     */
+    bool xsd = false;
+
     /*! API name: service is \<api\>Service and client is \<api\>Client (default: document title in PascalCase)
      *
      * \since 0.2
      */
     std::string api;
+  };
+
+  /*!
+   * \brief Generated XML schema
+   * \since 0.4
+   */
+  struct ANCH_OAS_EXPORT GeneratedSchema {
+    /*! Target namespace (empty: no namespace) */
+    std::string ns;
+
+    /*! Location: \c \<name\>.xsd without namespace, \c anch::xsd::defaultLocation of the namespace otherwise
+     * ( \c xs:import locations) */
+    std::string location;
+
+    /*! Schema document */
+    std::string content;
   };
 
   /*!
@@ -142,8 +165,13 @@ namespace anch::oas {
      */
     std::string formsSource;
 
+    /*! XML schemas (when \c xsd option is set)
+     * \since 0.4
+     */
+    std::vector<anch::oas::GeneratedSchema> schemas;
+
     /*! Warnings: schemas, properties and operations which have not been generated, constraints which have been
-     * ignored */
+     * ignored, constraints which are not expressed by the XML schemas */
     std::vector<std::string> warnings;
   };
 
@@ -188,7 +216,7 @@ namespace anch::oas {
    *  - recursive references → \c std::shared_ptr ;
    *  - other schemas (primitives, arrays, maps) → aliases ( \c using ) ;
    *  - fields in the order of the document ; with XML ( \c xml option), \c xml objects → anch-xml field options and
-   *    root elements ( \c anch::xml::Element ).
+   *    root elements ( \c anch::xml::Element ) ; with \c xsd option, XML schemas of the models (anch-xsd).
    *
    * Not supported (warning, or error in strict mode): \c oneOf / \c anyOf , free-form objects, nested containers
    * (array of arrays, ...), references outside \c #/components/schemas .

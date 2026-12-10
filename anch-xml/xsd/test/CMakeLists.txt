@@ -2,7 +2,7 @@ set_property(DIRECTORY PROPERTY LABELS xsd)
 
 anch_add_executable(anch-xsd-schema-test SOURCES testSchema.cpp LIBS anch::xsd anch::ut)
 anch_copy_test_files(xsd-main.xsd xsd-common.xsd xsd-types.xsd xsd-order.xml xsd-zoo.xml)
-foreach(test IN ITEMS generate namespaces errors round-trip parse parse-errors)
+foreach(test IN ITEMS generate namespaces errors descriptions round-trip parse parse-errors)
   add_test(NAME anch-xsd-schema-${test} COMMAND anch-xsd-schema-test -t ${test})
 endforeach()
 

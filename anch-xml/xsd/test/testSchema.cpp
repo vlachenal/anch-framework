@@ -122,6 +122,55 @@ struct anch::xml::Element<Pet> {
 };
 // Model -
 
+// Described book: same schema as the hand-written descriptions +
+struct Publisher {
+  std::string name;
+};
+
+template<>
+struct anch::Mapping<Publisher> {
+  static void
+  registerObject(anch::ObjectMapper<Publisher> auto& mapper) {
+    mapper
+      .registerField("name", &Publisher::name, anch::val::required, anch::val::custom<std::string>([](const std::string&) {
+	return true;
+      }, "known"))
+      ;
+  }
+};
+
+struct Book {
+  std::string isbn;
+  std::string title;
+  std::vector<std::string> authors;
+  std::optional<double> price;
+  std::optional<Publisher> publisher;
+  std::map<std::string, int> labels;
+};
+
+template<>
+struct anch::Mapping<Book> {
+  static void
+  registerObject(anch::ObjectMapper<Book> auto& mapper) {
+    mapper
+      .registerField("isbn", &Book::isbn, anch::xml::attribute, anch::val::required, anch::val::xsdPattern("[0-9]{13}"))
+      .registerField("title", &Book::title, anch::val::required, anch::val::maxLength(100))
+      .registerField("authors", &Book::authors, anch::xml::wrapped("authors"), anch::xml::name("author"), anch::val::maxItems(3))
+      .registerField("price", &Book::price, anch::val::exclusiveMinimum(0.0))
+      .registerField("publisher", &Book::publisher)
+      .registerField("labels", &Book::labels, anch::val::maxProperties(5), anch::val::items(anch::val::minimum(1)))
+      ;
+  }
+};
+
+template<>
+struct anch::xml::Element<Book> {
+  static constexpr std::string_view name = "book";
+  static constexpr std::string_view ns = "urn:books";
+};
+// Described book: same schema as the hand-written descriptions -
+
+
 // Other models +
 // Getters and setters, roots without namespace, named type of another namespace
 struct Counter {
@@ -370,6 +419,112 @@ testErrors() {
 
 namespace {
 
+  /*! Hand-written descriptions of the book */
+  anch::xsd::Descriptions
+  bookDescriptions() {
+    using anch::xsd::FieldDescription;
+    using anch::xsd::FieldKind;
+    using anch::xsd::ValueKind;
+    anch::xsd::Descriptions descriptions;
+    anch::xsd::ObjectDescription& book = descriptions.objects["book"];
+    book.element = anch::xsd::ElementDescription{"book", "urn:books"};
+    FieldDescription isbn;
+    isbn.name = "isbn";
+    isbn.kind = FieldKind::ATTRIBUTE;
+    isbn.required = true;
+    isbn.value.simple.pattern("[0-9]{13}", true);
+    book.fields.push_back(isbn);
+    FieldDescription title;
+    title.name = "title";
+    title.required = true;
+    title.value.simple.maxLength(100);
+    book.fields.push_back(title);
+    FieldDescription authors;
+    authors.name = "author";
+    authors.collection = true;
+    authors.wrapper = "authors";
+    authors.maxItems = 3;
+    book.fields.push_back(authors);
+    FieldDescription price;
+    price.name = "price";
+    price.value.nillable = true;
+    price.value.simple.builtin = "double";
+    price.value.simple.kind = anch::xsd::SimpleKind::FLOAT;
+    price.value.simple.minimum(0.0, true);
+    book.fields.push_back(price);
+    FieldDescription publisher;
+    publisher.name = "publisher";
+    publisher.value.kind = ValueKind::OBJECT;
+    publisher.value.nillable = true;
+    publisher.value.object = "publisher";
+    book.fields.push_back(publisher);
+    FieldDescription labels;
+    labels.name = "labels";
+    labels.value.kind = ValueKind::MAP;
+    labels.value.maxEntries = 5;
+    labels.value.entries = std::make_shared<anch::xsd::ValueDescription>();
+    labels.value.entries->simple.builtin = "int";
+    labels.value.entries->simple.kind = anch::xsd::SimpleKind::DECIMAL;
+    labels.value.entries->simple.minimum(1, false);
+    book.fields.push_back(labels);
+    FieldDescription name;
+    name.name = "name";
+    name.required = true;
+    name.value.simple.note("custom constraint (known)");
+    descriptions.objects["publisher"].fields.push_back(name);
+    descriptions.roots.push_back("book");
+    return descriptions;
+  }
+
+}
+
+void
+testDescriptions() {
+  // Described types
+  const anch::xsd::Descriptions described = anch::xsd::describe<Book>();
+  anch::ut::assertThat(described.roots.size() == 1 && described.objects.size() == 2, "Book and Publisher expected");
+  const anch::xsd::ObjectDescription& book = described.objects.at(described.roots.front());
+  anch::ut::assertThat(book.element && book.element->name == "book" && book.element->ns == "urn:books"
+		       && book.fields.size() == 6, "Book description");
+  const anch::xsd::FieldDescription& isbn = book.fields[0];
+  anch::ut::assertThat(isbn.name == "isbn" && isbn.kind == anch::xsd::FieldKind::ATTRIBUTE && isbn.required
+		       && isbn.value.simple.facets.patterns == std::vector<std::string>{"[0-9]{13}"}, "isbn field");
+  const anch::xsd::FieldDescription& authors = book.fields[2];
+  anch::ut::assertThat(authors.name == "author" && authors.collection && authors.wrapper == "authors"
+		       && authors.maxItems == 3 && !authors.required, "authors field");
+  const anch::xsd::FieldDescription& publisher = book.fields[4];
+  anch::ut::assertThat(publisher.value.kind == anch::xsd::ValueKind::OBJECT && publisher.value.nillable
+		       && described.objects.contains(publisher.value.object)
+		       && !described.objects.at(publisher.value.object).element, "publisher field");
+  // Hand-written descriptions: same schemas and warnings as the described types
+  const anch::xsd::Generated generated = anch::xsd::generate<Book>();
+  const anch::xsd::Generated hand = anch::xsd::generate(bookDescriptions());
+  anch::ut::assertThat(hand.schemas == generated.schemas, "Same schemas expected:\n{}\n{}",
+		       anch::xsd::write(*hand.schemas.find("urn:books")),
+		       anch::xsd::write(*generated.schemas.find("urn:books")));
+  anch::ut::assertThat(hand.warnings == generated.warnings && hand.warnings == std::vector<std::string>{
+      "/book/publisher/name: custom constraint (known) is not expressed by the schema"}, "Same warnings expected");
+  // Errors
+  anch::xsd::Descriptions descriptions = bookDescriptions();
+  descriptions.objects["book"].fields[4].value.object = "unknown";
+  anch::ut::assertTrue(logicError([&descriptions]() { anch::xsd::generate(descriptions); }, "unknown object 'unknown'"),
+		       "Unknown object");
+  descriptions = bookDescriptions();
+  descriptions.roots.push_back("publisher");
+  anch::ut::assertTrue(logicError([&descriptions]() { anch::xsd::generate(descriptions); },
+				  "root object 'publisher' has no element"), "Root without element");
+  descriptions = bookDescriptions();
+  descriptions.objects["book"].fields[4].kind = anch::xsd::FieldKind::ATTRIBUTE;
+  anch::ut::assertTrue(logicError([&descriptions]() { anch::xsd::generate(descriptions); },
+				  "/book: XML attributes and texts are scalars"), "Object attribute");
+  descriptions = bookDescriptions();
+  descriptions.objects["book"].fields[5].value.entries.reset();
+  anch::ut::assertTrue(logicError([&descriptions]() { anch::xsd::generate(descriptions); },
+				  "/book/labels: map without entries value"), "Map without entries");
+}
+
+namespace {
+
   /*! Resolver of written schemas */
   anch::xsd::Resolver
   resolverOf(const std::map<std::string, std::string>& documents) {
@@ -519,6 +674,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("generate", testGenerate)
     .add("namespaces", testNamespaces)
     .add("errors", testErrors)
+    .add("descriptions", testDescriptions)
     .add("round-trip", testRoundTrip)
     .add("parse", testParse)
     .add("parse-errors", testParseErrors)

@@ -62,6 +62,11 @@ endif()
 
 # XML models and endpoints generated from library.json (anch-xml, anch-codec-xml, anch-rest server and client) +
 if(TARGET anch::rest-server AND TARGET anch::rest-client AND TARGET anch::codec-xml)
+  # XML schemas of the models (anch-xsd): compared with anch::xsd::generate on the compiled models
+  set(xsd_option)
+  if(TARGET anch::xsd)
+    set(xsd_option --xsd)
+  endif()
   add_custom_command(
     OUTPUT ${models_dir}/library.stamp
     BYPRODUCTS ${models_dir}/library.hpp ${models_dir}/library.cpp
@@ -69,7 +74,7 @@ if(TARGET anch::rest-server AND TARGET anch::rest-client AND TARGET anch::codec-
       ${models_dir}/library-client.hpp ${models_dir}/library-client.cpp
       ${models_dir}/library-forms.hpp ${models_dir}/library-forms.cpp
     COMMAND anch-oas-gen -i ${CMAKE_CURRENT_SOURCE_DIR}/library.json -o ${models_dir} -n library::model -f library
-      --server --client
+      --server --client ${xsd_option}
     COMMAND ${CMAKE_COMMAND} -E touch ${models_dir}/library.stamp
     DEPENDS anch-oas-gen ${CMAKE_CURRENT_SOURCE_DIR}/library.json
     COMMENT "Generating library models")
@@ -81,11 +86,11 @@ if(TARGET anch::rest-server AND TARGET anch::rest-client AND TARGET anch::codec-
   anch_add_executable(anch-oas-xml-test SOURCES testXml.cpp ${models_dir}/library.cpp
     ${models_dir}/library-server.cpp ${models_dir}/library-client.cpp ${models_dir}/library-forms.cpp LIBS ${xml_libs})
   if(TARGET anch::xsd)
-    target_compile_definitions(anch-oas-xml-test PRIVATE ANCH_OAS_TEST_XSD)
+    target_compile_definitions(anch-oas-xml-test PRIVATE ANCH_OAS_TEST_XSD ANCH_OAS_TEST_MODELS_DIR="${models_dir}")
   endif()
   add_dependencies(anch-oas-xml-test anch-oas-library-models)
   target_include_directories(anch-oas-xml-test PRIVATE ${models_dir})
-  foreach(test IN ITEMS xml-models xml-json-names xml-schema xml-server xml-client)
+  foreach(test IN ITEMS xml-models xml-json-names xml-schema xml-generated-schemas xml-server xml-client)
     add_test(NAME oas-${test} COMMAND anch-oas-xml-test -t ${test})
   endforeach()
 endif()
@@ -116,6 +121,9 @@ add_test(NAME oas-gen-endpoints-warnings COMMAND anch-oas-generator-test -t gen-
 add_test(NAME oas-gen-forms COMMAND anch-oas-generator-test -t gen-forms)
 add_test(NAME oas-gen-raw-body COMMAND anch-oas-generator-test -t gen-raw-body)
 add_test(NAME oas-gen-xml COMMAND anch-oas-generator-test -t gen-xml)
+if(TARGET anch::xsd) # XML schemas need anch-xsd
+  add_test(NAME oas-gen-xsd COMMAND anch-oas-generator-test -t gen-xsd)
+endif()
 add_test(NAME oas-models-pet COMMAND anch-oas-models-test -t models-pet)
 add_test(NAME oas-models-optional COMMAND anch-oas-models-test -t models-optional)
 add_test(NAME oas-models-nullable-enum COMMAND anch-oas-models-test -t models-nullable-enum)

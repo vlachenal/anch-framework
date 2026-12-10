@@ -77,5 +77,20 @@ main() {
     std::cerr << error.what() << std::endl; // line 1, column 37: /pet/@id: '0' does not respect minInclusive 1
   }
   //! [validate]
+  //! [describe]
+  // Documents described at run time (anch-oas-gen does it for OpenAPI models): same rules as generate<Pet>()
+  anch::xsd::Descriptions descriptions;
+  anch::xsd::ObjectDescription& owner = descriptions.objects["owner"];
+  owner.element = anch::xsd::ElementDescription{"owner", "urn:example:owners"};
+  anch::xsd::FieldDescription email;
+  email.name = "email";
+  email.required = true;
+  email.value.simple.maxLength(64);
+  email.value.simple.format("email"); // annotation and warning: not a facet
+  owner.fields.push_back(email);
+  descriptions.roots.push_back("owner");
+  anch::xsd::Generated owners = anch::xsd::generate(descriptions);
+  std::cout << anch::xsd::write(*owners.schemas.find("urn:example:owners"), options) << std::endl;
+  //! [describe]
   return 0;
 }

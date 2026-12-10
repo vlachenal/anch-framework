@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 // Models and endpoints generated from library.json (xml objects, application/xml and text/xml bodies)
+#include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -189,6 +190,38 @@ testSchema() {
 }
 
 void
+testGeneratedSchemas() {
+#ifdef ANCH_OAS_TEST_XSD
+  // anch-oas-gen --xsd writes the schemas anch::xsd::generate gives for the compiled models (every model is a root,
+  // in the declaration order)
+  anch::xsd::GenerationOptions options;
+  options.location = [](std::string_view uri) {
+    return uri.empty() ? std::string("library.xsd") : anch::xsd::defaultLocation(uri);
+  };
+  const anch::xsd::Generated generated = anch::xsd::generate<Publisher, Book, library::model::Stock>(options);
+  anch::ut::assertThat(generated.schemas.schemas().size() == 4, "4 schemas expected: {}",
+		       generated.schemas.schemas().size());
+  anch::xml::MappingOptions writing;
+  writing.prettify_nbs = 2;
+  for(const auto& [uri, schema] : generated.schemas.schemas()) {
+    std::ifstream input(std::string(ANCH_OAS_TEST_MODELS_DIR) + "/" + schema.location);
+    anch::ut::assertThat(input.good(), "{} not generated", schema.location);
+    const std::string written((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    const std::string expected = anch::xsd::write(schema, writing);
+    anch::ut::assertThat(written == expected, "{} differs:\n{}\nexpected:\n{}", schema.location, written, expected);
+  }
+  // The schemas validate the documents of the models
+  const anch::xsd::Validator validator(generated.schemas);
+  library::model::Stock stock;
+  stock.quantity = 10;
+  stock.locations = {"A1"};
+  stock.counts = {{"a", 2}};
+  stock.books = {dune()};
+  validator.validate(anch::xml::serialize(stock));
+#endif
+}
+
+void
 testServer() {
   Library library;
   anch::rest::Api api;
@@ -241,6 +274,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("xml-models", testModels)
     .add("xml-json-names", testJsonNames)
     .add("xml-schema", testSchema)
+    .add("xml-generated-schemas", testGeneratedSchemas)
     .add("xml-server", testServer)
     .add("xml-client", testClient)
     ;

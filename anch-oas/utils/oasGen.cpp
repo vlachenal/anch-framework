@@ -97,6 +97,9 @@ parseArgs(int argc, char** argv, GeneratorOptions& opts) {
      "when the document has neither xml object nor XML body"},
     {.handler = [&opts](const std::string&) { opts.models.xml = false; }, .lopt = "no-xml",
      .description = "Do not generate the XML representation of the models (XML bodies are raw streams)"},
+    {.handler = anch::cli::bindTrue(opts.models.xsd), .lopt = "xsd",
+     .description = "Generate the XML schemas of the models (one file by namespace: NAME.xsd without namespace), "
+     "every model is a root element; implies --xml"},
     {.handler = anch::cli::bindTrue(opts.models.strict), .lopt = "strict",
      .description = "Fail on unsupported schema instead of skipping it with a warning"}
   };
@@ -164,6 +167,9 @@ main(int argc, char** argv) {
     if(opts.models.client) {
       writeFile(opts.output / (opts.models.name + "-client.hpp"), models.clientHeader);
       writeFile(opts.output / (opts.models.name + "-client.cpp"), models.clientSource);
+    }
+    for(const anch::oas::GeneratedSchema& schema : models.schemas) {
+      writeFile(opts.output / schema.location, schema.content);
     }
   } catch(const anch::json::MappingError& error) {
     std::cerr << "Invalid OpenAPI document: " << error.what() << std::endl;

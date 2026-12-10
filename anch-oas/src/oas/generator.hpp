@@ -216,6 +216,18 @@ namespace anch::oas::detail {
   };
 
   /*!
+   * Generated constraint (XML schemas)
+   */
+  struct Check {
+    /*! OpenAPI keyword ( \c minLength , \c exclusiveMinimum , \c allowed for non string \c enum , ...) */
+    std::string keyword;
+    /*! Value as written in the document (number, pattern, format) */
+    std::string value;
+    /*! Allowed values as written in the document ( \c allowed ) */
+    std::vector<std::string> values;
+  };
+
+  /*!
    * Model field
    */
   struct Field {
@@ -237,6 +249,18 @@ namespace anch::oas::detail {
     std::vector<std::string> constraints;
     /*! XML field options (C++ expressions) */
     std::vector<std::string> xml;
+    /*! XML attribute (XML schemas) */
+    bool xmlAttribute = false;
+    /*! XML name: items name of arrays (XML schemas) */
+    std::string xmlName;
+    /*! Wrapper of arrays (XML schemas) */
+    std::string xmlWrapper;
+    /*! XML namespace (XML schemas) */
+    std::optional<std::string> xmlNs;
+    /*! Constraints (XML schemas) */
+    std::vector<anch::oas::detail::Check> checks;
+    /*! Items constraints (XML schemas) */
+    std::vector<anch::oas::detail::Check> itemsChecks;
     /*! Description */
     std::string description;
   };
@@ -561,6 +585,10 @@ namespace anch::oas::detail {
     std::vector<std::string> code;
     /*! Documentation ( \c minLength \c 1 , ...) */
     std::vector<std::string> doc;
+    /*! Constraints in the order of the code, without the items ones */
+    std::vector<anch::oas::detail::Check> checks;
+    /*! Constraints of the items of arrays and of the values of maps ( \c anch::val::items ) */
+    std::vector<anch::oas::detail::Check> items;
   };
 
   /*!
@@ -864,7 +892,7 @@ namespace anch::oas::detail {
 	_componentTypes[name] = uniqueName(pascal(name));
 	_componentOfType[_componentTypes[name]] = name;
       }
-      _xml = _options.xml.value_or(usesXml());
+      _xml = _options.xml.value_or(_options.xsd || usesXml());
       // Reserve components names first: inline schemas get other names -
       // Models and enumerations +
       for(const auto& [name, schema] : schemas) {
@@ -936,11 +964,24 @@ namespace anch::oas::detail {
 	writeClientSource(clientSource);
 	res.clientSource = clientSource.str();
       }
+      if(_options.xsd) {
+	generateSchemas(order, res);
+      }
       res.warnings = _warnings;
       return res;
     }
 
   private:
+    // XML schemas (xsdGenerator.cpp) +
+    /*!
+     * Generate the XML schemas of the models (every model is a root element)
+     *
+     * \param order the models in declaration order
+     * \param res the generated models to complete
+     */
+    void generateSchemas(const std::vector<std::string>& order, GeneratedModels& res);
+    // XML schemas (xsdGenerator.cpp) -
+
     // Endpoints (endpointGenerator.cpp) +
     /*!
      * Collect operations of document paths: types are resolved (inline schemas become models)
@@ -1036,6 +1077,9 @@ namespace anch::oas::detail {
 
     void
     checkOptions() const {
+      if(_options.xsd && !_options.xml.value_or(true)) {
+	throw GeneratorError("XML schemas need the XML representation of the models (xml option)");
+      }
       if(_options.name.empty() || _options.name.find_first_of("/\\") != std::string::npos) {
 	throw GeneratorError("Invalid file name '" + _options.name + "'");
       }
@@ -1168,17 +1212,19 @@ namespace anch::oas::detail {
      *
      * \param json the property name
      * \param property the property schema
-     * \param type the property type
+     * \param field the field (type, XML options of the XML schemas are set)
      * \param path the property path for warnings
      *
      * \return the options (C++ expressions)
      */
     std::vector<std::string>
-    xmlOptions(const std::string& json, const Schema& property, const Type& type, const std::string& path) {
+    xmlOptions(const std::string& json, const Schema& property, Field& field, const std::string& path) {
       std::vector<std::string> res;
+      field.xmlName = json;
       if(!_xml) {
 	return res;
       }
+      const Type& type = field.type;
       const XmlObject* xml = property.xml.has_value() ? &property.xml.value() : nullptr;
       const bool array = type.container == Container::VECTOR;
       const bool map = type.container == Container::MAP;
@@ -1190,6 +1236,7 @@ namespace anch::oas::detail {
 	  constraintWarning(path, "xml attribute is ignored for arrays, maps and objects (XML attributes are scalars)");
 	} else {
 	  res.push_back("anch::xml::attribute");
+	  field.xmlAttribute = true;
 	}
       }
       if(array) {
@@ -1210,6 +1257,7 @@ namespace anch::oas::detail {
 	}
 	if(xml != nullptr && xml->wrapped.value_or(false)) {
 	  res.push_back("anch::xml::wrapped(" + literal(xml->name.value_or(json)) + ")");
+	  field.xmlWrapper = xml->name.value_or(json);
 	}
       } else {
 	if(xml != nullptr && xml->name.has_value()) {
@@ -1228,9 +1276,11 @@ namespace anch::oas::detail {
       if(name != json) {
 	res.push_back("anch::xml::name(" + literal(name) + ")");
       }
+      field.xmlName = name;
       if(uri.has_value()) {
 	res.push_back("anch::xml::ns(" + literal(uri.value()) + ")");
       }
+      field.xmlNs = uri;
       return res;
     }
 
@@ -1592,6 +1642,7 @@ namespace anch::oas::detail {
 	if(string) {
 	  res.code.push_back("anch::val::" + keyword + "(" + std::to_string(value.value()) + ")");
 	  res.doc.push_back(keyword + " " + std::to_string(value.value()));
+	  res.checks.push_back(Check{keyword, std::to_string(value.value()), {}});
 	} else if(!formatted) { // formatted strings are checked by their own parser
 	  ignored(keyword);
 	}
@@ -1607,12 +1658,14 @@ namespace anch::oas::detail {
 	  std::regex check(pattern, std::regex::ECMAScript);
 	  res.code.push_back("anch::val::pattern(" + literal(pattern) + ")");
 	  res.doc.push_back("pattern " + pattern);
+	  res.checks.push_back(Check{"pattern", pattern, {}});
 	} catch(const std::regex_error& error) {
 	  constraintWarning(path, "pattern " + pattern + " is not a valid ECMAScript regular expression (" + error.what() + "): ignored");
 	}
       }
       if(schema->format.has_value() && string) { // unknown formats are not checked by anch-json
 	res.code.push_back("anch::val::format(" + literal(schema->format.value()) + ")");
+	res.checks.push_back(Check{"format", schema->format.value(), {}});
       }
       // Strings -
       // Numbers +
@@ -1638,6 +1691,7 @@ namespace anch::oas::detail {
 	const std::string& name = exclusive ? exclusiveKeyword : keyword;
 	res.code.push_back("anch::val::" + name + "(" + numberLiteral(value->text) + ")");
 	res.doc.push_back(name + " " + value->text);
+	res.checks.push_back(Check{name, value->text, {}});
       };
       bound(schema->minimum, schema->exclusiveMinimum.value_or(false), "minimum", "exclusiveMinimum");
       bound(schema->maximum, schema->exclusiveMaximum.value_or(false), "maximum", "exclusiveMaximum");
@@ -1661,12 +1715,14 @@ namespace anch::oas::detail {
 	} else {
 	  res.code.push_back("anch::val::multipleOf(" + numberLiteral(divisor.text) + ")");
 	  res.doc.push_back("multipleOf " + divisor.text);
+	  res.checks.push_back(Check{"multipleOf", divisor.text, {}});
 	}
       }
       // Numbers -
       // Enumeration (string enumerations are generated as enum class) +
       if(!schema->enumeration.empty()) {
 	std::vector<std::string> values;
+	std::vector<std::string> texts;
 	for(const Scalar& value : schema->enumeration) {
 	  if(value.kind == Scalar::Kind::NUL) { // null is allowed by nullable
 	    continue;
@@ -1687,9 +1743,11 @@ namespace anch::oas::detail {
 	    break;
 	  }
 	  values.push_back(value.kind == Scalar::Kind::STRING ? literal(value.text) : (number ? numberLiteral(value.text) : value.text));
+	  texts.push_back(value.text);
 	}
 	if(!values.empty()) {
 	  res.code.push_back("anch::val::allowed<" + cpp + ">({" + join(values, ", ") + "})");
+	  res.checks.push_back(Check{"allowed", {}, std::move(texts)});
 	}
       }
       // Enumeration -
@@ -1719,6 +1777,7 @@ namespace anch::oas::detail {
 	if(value.has_value()) {
 	  res.code.push_back("anch::val::" + keyword + "(" + std::to_string(value.value()) + ")");
 	  res.doc.push_back(keyword + " " + std::to_string(value.value()));
+	  res.checks.push_back(Check{keyword, std::to_string(value.value()), {}});
 	}
       };
       const Schema* items = nullptr;
@@ -1733,6 +1792,7 @@ namespace anch::oas::detail {
 	  } else {
 	    res.code.push_back("anch::val::uniqueItems");
 	    res.doc.push_back("uniqueItems");
+	    res.checks.push_back(Check{"uniqueItems", {}, {}});
 	  }
 	}
 	items = schema->items ? constrained(*schema->items) : nullptr;
@@ -1753,6 +1813,7 @@ namespace anch::oas::detail {
 	valueConstraints(items, type, path + (type.container == Container::VECTOR ? "[]" : "{}"), itemsConstraints);
 	if(!itemsConstraints.code.empty()) {
 	  res.code.push_back("anch::val::items(" + join(itemsConstraints.code, ", ") + ")");
+	  res.items = std::move(itemsConstraints.checks);
 	}
 	if(!itemsConstraints.doc.empty()) {
 	  res.doc.push_back("items: " + join(itemsConstraints.doc, ", "));
@@ -1820,8 +1881,10 @@ namespace anch::oas::detail {
 	  field.optional = (field.type.container == Container::NONE) && (!field.required || nullable);
 	  const Constraints& constraints = field.part ? Constraints{} : propertyConstraints(*property.schema, field.type, property.owner + "." + json);
 	  field.constraints = constraints.code;
+	  field.checks = constraints.checks;
+	  field.itemsChecks = constraints.items;
 	  if(!field.part) {
-	    field.xml = xmlOptions(json, *property.schema, field.type, property.owner + "." + json);
+	    field.xml = xmlOptions(json, *property.schema, field, property.owner + "." + json);
 	  }
 	  std::string remark = field.type.remark;
 	  if(!constraints.doc.empty()) {

@@ -260,6 +260,54 @@ anch::xml::name dans une PR à part, Q3 automatique avec --xml / --no-xml)
     generate<T> et par anch-oas), réécrire la conversion dans anch-oas, ou générer une fonction appelant
     anch::xsd::generate<racines...>() ; à trancher.
 
+Étape 7c : description des types à l'exécution dans anch-xsd, puis --xsd d'anch-oas-gen (proposition du 2026-12-10,
+branche xsd-runtime, validée le 2026-12-10)
+- Décision du 2026-12-10 (option 1) : les règles d'anch::xsd::generate s'appliquent à une description des types
+  construite à l'exécution ; les templates ne font plus que construire cette description depuis anch::Mapping ;
+  anch-oas la construit depuis ses modèles OpenAPI. Mêmes règles, un seul endroit.
+- Constat : tout est dans impl/generator.hpp (Generator::typeOf / complexTypeOf / simpleTypeOf, TypeMapper::add,
+  place, builtinOf, facetOf, bound) ; seuls GeneratorState (éléments, attributs, imports, nommage des types simples,
+  avertissements, emplacements) et SimpleBuilder (type prédéfini + facettes -> TypeRef) sont déjà à l'exécution.
+- API publique proposée, en-tête xsd/description.hpp (namespace anch::xsd) :
+  - SimpleDescription (remplace detail::SimpleBuilder) : builtin, kind (STRING, BOOLEAN, DECIMAL, FLOAT, DATE),
+    facets, patterns, notes ; règles des contraintes en fonctions (au lieu de facetOf templates) : minLength,
+    maxLength, length, pattern(source, xsd), bound(valeur int64 / uint64 / double, exclusive, minimum), allowed
+    (formes lexicales), totalDigits, fractionDigits, format(nom), note(texte) ; build() -> TypeRef ;
+  - ValueDescription : SCALAR (SimpleDescription), OBJECT (clé d'un ObjectDescription), MAP (entry minOccurs /
+    maxOccurs, valeur : ValueDescription, nillable, notes) ;
+  - FieldDescription : nom XML, genre (ELEMENT, ATTRIBUTE, TEXT), espace de noms (optionnel), required (déjà combiné
+    avec « lu et écrit »), nillable, collection (wrapper, minItems, maxItems, items nillable), valeur
+    (ValueDescription), notes ;
+  - ObjectDescription : clé (identité : nom du type C++ ou du modèle OpenAPI), élément racine optionnel (name, ns),
+    champs ;
+  - Descriptions : objets par clé (les références circulaires passent par les clés) ;
+  - anch::xsd::generate(const Descriptions&, const std::vector<std::string>& racines, const GenerationOptions&) ->
+    Generated : les règles actuelles (types nommés dans l'espace de noms de leur élément, anonymes sinon, récursion
+    sans Element refusée, éléments et attributs globaux des autres espaces de noms, imports, avertissements) ;
+  - anch::xsd::describe<T...>() -> Descriptions (templates : DescriptionMapper<T>, builtinOf, contraintes anch-val
+    traduites en appels de SimpleDescription) ; generate<T...>() = generate(describe<T...>(), racines).
+- Pas de changement de comportement : les tests d'anch-xsd (schémas, validateur, aller-retour, modèles) et
+  d'anch-oas passent sans modification ; fuzz xsd-* inchangés.
+- Ensuite (PR à part) : anch-oas-gen --xsd construit les Descriptions depuis ses modèles (mêmes contraintes que
+  celles qu'il génère, mêmes options XML) et écrit NAME.xsd (un fichier par espace de noms : defaultLocation) ;
+  dépendance d'anch-oas à anch-xsd si ANCH_BUILD_XSD (option absente sinon) ; test : XSD écrit == generate<modèles
+  compilés>() sur library.json.
+- Décisions (2026-12-10) : Q1 API publique (xsd/description.hpp) ; Q2 une seule PR, R (refactorisation sans
+  changement de comportement) puis S (--xsd), relecture avant chaque commit.
+- R fait (2026-12-10) : xsd/description.hpp (+ impl : describe<T...>, Describer, DescriptionMapper, builtinOf,
+  facetOf -> appels de SimpleDescription), src/xsd/description.cpp (SimpleDescription), src/xsd/generator.cpp
+  (générateur à l'exécution, ex GeneratorState / Generator / TypeMapper, plus de detail public) ; clés des objets
+  décrits : typeid(T).name() ; erreurs nouvelles (descriptions incohérentes) : objet inconnu, racine sans élément,
+  attribut ou texte non scalaire, map sans valeur. Tests existants inchangés et verts ; test descriptions
+  (descriptions écrites à la main == generate<Book>()) ; exemple describe.
+- S fait (2026-12-10) : anch-oas-gen --xsd (ModelOptions::xsd, implique xml, refusé avec xml=false ;
+  GeneratedModels::schemas : ns, location, content), src/oas/xsdGenerator.cpp construit les Descriptions depuis
+  les modèles (contraintes structurées Check à côté du code C++, options XML structurées des champs ; nombres au
+  type de leur littéral C++, valeurs autorisées au type du champ), toutes les classes sont racines dans l'ordre de
+  déclaration ; emplacement NAME.xsd sans espace de noms ; anch-oas lié en privé à anch-xsd s'il est construit
+  (ANCH_OAS_XSD), sinon erreur à la génération. Tests : gen-xsd, xml-generated-schemas (library.json, composant
+  Stock pour les contraintes : fichiers écrits == anch::xsd::generate<Publisher, Book, Stock>()).
+
 Questions (tranchées le 2026-12-06)
 -----------------------------------
 1. Analyseur écrit dans anch-xml, sans dépendance, en se basant sur l'API d'anch-json (§3).
