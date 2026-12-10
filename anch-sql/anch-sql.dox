@@ -45,8 +45,11 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * values ( \ref anch::sql::Bytes "Bytes": \c BLOB , \c BYTEA , \c BINARY ), dates, UUID). SQLite binds and reads
  * them with its storage classes ( \c INTEGER , \c REAL , \c TEXT , \c BLOB ; points in time are ISO 8601 texts in
  * UTC with microseconds, \c YYYY-MM-DDTHH:MM:SS.ffffffZ , understood by SQLite date functions, other dates and
- * UUID are texts) ; the other drivers send them as text for now: integers, floating point numbers, booleans
- * ( \c 1 / \c 0 ), strings,
+ * UUID are texts). MySQL / MariaDB prepared statements use the binary protocol: integers, \c DOUBLE , booleans
+ * ( \c TINYINT ), strings, \c BLOB , \c DATE , \c TIME and \c DATETIME with microseconds (points in time in UTC,
+ * also read in UTC by queries without parameters ; \c TIMESTAMP columns are converted by the server from the
+ * session time zone, which has to be UTC for them), \c DECIMAL columns are texts. PostgreSQL sends them as text
+ * for now: integers, floating point numbers, booleans ( \c 1 / \c 0 ), strings,
  * \c anch::date::Date , \c anch::date::Time , \c anch::date::OffsetTime (PostgreSQL \c timetz ),
  * \c anch::date::DateTime and, with \c ANCH_UUID , \c anch::UUID (canonical form: PostgreSQL \c uuid , MariaDB
  * \c UUID , \c CHAR(36) , ... columns ; \c BINARY(16) columns need \c UUID_TO_BIN(:id) in the query). Result

@@ -83,7 +83,8 @@ namespace anch::sql {
 
   protected:
     /*!
-     * Retrieve the value of a field of the current row
+     * Retrieve the value of a field of the current row: text protocol values are texts, except points in time
+     * ( \c DATETIME , \c TIMESTAMP : UTC \c anch::date::DateTime ) and binary values ( \c anch::sql::Bytes )
      *
      * \param idx the field index
      *

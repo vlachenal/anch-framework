@@ -112,3 +112,21 @@ Décisions (2026-12-10)
   formateur (heure locale) : servira aussi au repli texte des autres pilotes.
 - Tests : stmt-native-types (typeof, BLOB, datetime(), grands non signés), stmt-time-points en microsecondes pour
   SQLite.
+
+Étape 3 (MySQL / MariaDB) faite (2026-12-10, même PR)
+-----------------------------------------------------
+- Paramètres : ParamBuffer par paramètre (bool en TINY, MYSQL_TIME, textes), entiers / double / chaînes / Bytes
+  pointés directement dans les Value de l'instruction (stables jusqu'à l'exécution) ; Bytes vide : tampon non NULL ;
+  DateTime en DATETIME UTC avec microsecondes ; Date d'année négative, OffsetTime et UUID en texte.
+- Résultats des requêtes préparées : MySQLPreparedStatementResultSet::Column (genre selon MYSQL_FIELD::type : entiers
+  en LONGLONG signé ou non, FLOAT / DOUBLE en DOUBLE, DATE, TIME, DATETIME / TIMESTAMP en MYSQL_TIME UTC, chaînes et
+  blobs de jeu de caractères binaire (63) en Bytes, DECIMAL / JSON / ENUM... en texte) ; dates nulles, TIME négatifs
+  ou > 23 h et DATETIME hors des années 1678-2261 restent du texte.
+- Requêtes sans paramètre (protocole texte) : DATETIME / TIMESTAMP lus en UTC (rfc3339 après 'T' et 'Z'), colonnes
+  binaires en Bytes, le reste en texte.
+- TIMESTAMP : converties par le serveur depuis le fuseau de session, justes en UTC seulement si la session est en
+  UTC (time_zone = '+00:00') ; décision (2026-12-10) : documenté seulement, fuseau de session non modifié.
+- Tests : 23-stmt-native-types (binaire, limites, octets nuls, DECIMAL, microsecondes UTC vérifiées côté serveur
+  par TIMESTAMPDIFF, mêmes valeurs en protocole binaire et texte), time-points en DATETIME(6) ; expectSqlError
+  partagé dans commonTests.hpp. Les colonnes de même nom (« ? ») se confondent dans ResultSet (_fields par nom) :
+  alias dans le test.

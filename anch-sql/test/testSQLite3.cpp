@@ -503,23 +503,6 @@ testOffsetTimes() {
   testStmtOffsetTimes(*dbCon);
 }
 
-/*!
- * Check that a function raises a non fatal SQL exception
- *
- * \param func the function
- */
-template<typename F>
-void
-expectSqlError(F func) {
-  try {
-    func();
-  } catch(const anch::sql::SqlException& e) {
-    anch::ut::assertTrue(e.isOK(), "Conversion error should not be fatal");
-    return;
-  }
-  anch::ut::assertTrue(false, "SqlException expected");
-}
-
 void
 testNativeTypes() {
   using namespace std::chrono;

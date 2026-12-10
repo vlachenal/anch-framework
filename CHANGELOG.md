@@ -26,6 +26,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   text, and columns are read with theirs; `anch::date::DateTime` (and `std::chrono::sys_time`) parameters are
   ISO 8601 texts in UTC with microseconds (`2026-11-30T12:34:56.789123Z`) instead of local time with milliseconds.
   `ResultSet::get<anch::date::DateTime>` reads both forms.
+- anch-sql MySQL / MariaDB: prepared statements bind parameters and read columns in binary protocol (integers,
+  `DOUBLE`, `TINYINT` booleans, strings, `BLOB`, `DATE`, `TIME`, `DATETIME` with microseconds) instead of text;
+  `anch::date::DateTime` values are written and read in UTC (`DATETIME` and `TIMESTAMP` columns, also by queries
+  without parameters) instead of local time; binary columns are read as `anch::sql::Bytes`.
 - anch-oas: `anch::oas::Schema::properties` is an `anch::oas::Properties` (properties in the order of the document,
   `entries`, `find`) instead of a `std::map`; generated models declare and register their fields in the order of the
   document instead of the alphabetical order (JSON fields are written in this order).

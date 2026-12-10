@@ -48,6 +48,7 @@ if(ANCH_SQL_MYSQL)
   add_test(NAME MySQL-stmt-uuids COMMAND anch-mysql-test -t 21-stmt-uuids)
   add_test(NAME MySQL-stmt-time-points COMMAND anch-mysql-test -t 22-stmt-time-points)
   add_test(NAME MySQL-stmt-result-types COMMAND anch-mysql-test -t 23-stmt-result-types)
+  add_test(NAME MySQL-stmt-native-types COMMAND anch-mysql-test -t 23-stmt-native-types)
   add_test(NAME MySQL-stmt-rows COMMAND anch-mysql-test -t 24-stmt-rows)
   add_test(NAME MySQL-stmt-offset-times COMMAND anch-mysql-test -t 25-stmt-offset-times)
   add_test(NAME SQLConnectionFactoryMySQL COMMAND anch-sql-connection-factory-test -t sql-factory-mysql)
@@ -56,7 +57,7 @@ if(ANCH_SQL_MYSQL)
   # Tests share the database: they are not run in parallel (each test resets data before running)
   set_tests_properties(MySQL-query-manual-handling MySQL-query-row-result-handling MySQL-query-result-set-handling
     MySQL-insert MySQL-update MySQL-delete MySQL-query-stmt-row-result-handling MySQL-insert-stmt MySQL-update-stmt
-    MySQL-transactions MySQL-stmt-operators MySQL-stmt-null MySQL-sql-error MySQL-fatal-error MySQL-statement-cache MySQL-stmt-named MySQL-builder-query MySQL-stmt-fields MySQL-stmt-lists MySQL-stmt-dates MySQL-stmt-uuids MySQL-stmt-time-points MySQL-stmt-result-types MySQL-stmt-rows MySQL-stmt-offset-times SQLConnectionFactoryMySQL
+    MySQL-transactions MySQL-stmt-operators MySQL-stmt-null MySQL-sql-error MySQL-fatal-error MySQL-statement-cache MySQL-stmt-named MySQL-builder-query MySQL-stmt-fields MySQL-stmt-lists MySQL-stmt-dates MySQL-stmt-uuids MySQL-stmt-time-points MySQL-stmt-result-types MySQL-stmt-native-types MySQL-stmt-rows MySQL-stmt-offset-times SQLConnectionFactoryMySQL
     SQLConnectionPoolMySQL
     PROPERTIES RESOURCE_LOCK anch_mysql)
 endif()

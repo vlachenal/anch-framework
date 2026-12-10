@@ -20,6 +20,7 @@
 #include "sql/mysqlConnection.hpp"
 
 #include <iostream>
+#include <limits>
 #include <functional>
 #include <list>
 
@@ -492,12 +493,62 @@ testUuids() {
 
 void
 testTimePoints() {
-  testStmtTimePoints(*dbCon, "CAST(:t AS DATETIME(3))");
+  testStmtTimePoints(*dbCon, "CAST(:t AS DATETIME(6))", true);
 }
 
 void
 testResultTypes() {
   testStmtResultTypes(*dbCon, "DOUBLE", "CAST(:b AS SIGNED) <> 0");
+}
+
+void
+testNativeTypes() {
+  using namespace std::chrono;
+  const anch::sql::Bytes bytes{std::byte{0}, std::byte{255}, std::byte{0}};
+  const anch::date::DateTime instant(sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56) + microseconds(789123));
+  const anch::date::Time time(13, 45, 30, 123456000);
+  // Parameters and columns of prepared statements in binary protocol
+  dbCon->queryMapRow("SELECT :i AS c0, :big AS c1, :d AS c2, :s AS c3, :x AS c4, :e AS c5, :n AS c6, :b AS c7, CAST(:t AS DATETIME(6)) AS c8, "
+		     "CAST(:day AS DATE) AS c9, CAST(:time AS TIME(6)) AS c10, CAST(:i AS DECIMAL(10, 2)) AS c11, "
+		     "TIMESTAMPDIFF(MICROSECOND, '2026-11-30 12:34:56', :t) AS c12", [&](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.get<int64_t>(0) == -3 && res.get<std::string>(0) == "-3", "Unexpected integer");
+    anch::ut::assertThat(res.get<uint64_t>(1) == std::numeric_limits<uint64_t>::max(), "Unexpected unsigned integer {}", res.get<std::string>(1).value_or("NULL"));
+    anch::ut::assertTrue(res.get<double>(2) == 1.5 && res.get<std::string>(3) == "x", "Unexpected double or text");
+    anch::ut::assertTrue(res.get<anch::sql::Bytes>(4) == bytes, "Unexpected binary value");
+    std::optional<anch::sql::Bytes> empty = res.get<anch::sql::Bytes>(5);
+    anch::ut::assertTrue(empty.has_value() && empty->empty() && !res.get<anch::sql::Bytes>(6).has_value(), "Empty binary value and NULL expected");
+    anch::ut::assertTrue(res.get<bool>(7) == true, "Unexpected boolean");
+    anch::ut::assertThat(res.get<anch::date::DateTime>(8) == instant, "Unexpected point in time {}", res.get<std::string>(8).value_or("NULL"));
+    anch::ut::assertTrue(res.get<anch::date::Date>(9) == anch::date::Date(2026, 11, 30), "Unexpected date");
+    anch::ut::assertThat(res.get<anch::date::Time>(10) == time, "Unexpected time {}", res.get<std::string>(10).value_or("NULL"));
+    anch::ut::assertThat(res.get<std::string>(11) == "-3.00" && res.get<double>(11) == -3., "Unexpected decimal {}", res.get<std::string>(11).value_or("NULL"));
+    anch::ut::assertThat(res.get<int64_t>(12) == 789123, "Points in time should be sent in UTC: {} µs", res.get<std::string>(12).value_or("NULL"));
+    expectSqlError([&res]() { res.get<int32_t>(3); });
+    expectSqlError([&res]() { res.get<int64_t>(2); });
+  }, anch::sql::Parameters().add("i", int16_t(-3)).add("big", std::numeric_limits<uint64_t>::max()).add("d", 1.5).add("s", "x")
+		     .add("x", bytes).add("e", anch::sql::Bytes()).addNull("n").add("b", true).add("t", instant)
+		     .add("day", anch::date::Date(2026, 11, 30)).add("time", time));
+  // Binary columns and points in time: same values with prepared statements and text protocol
+  dbCon->update("CREATE TEMPORARY TABLE T_Native (id INTEGER PRIMARY KEY, data BLOB, moment DATETIME(6), born DATE)");
+  dbCon->update("INSERT INTO T_Native (id, data, moment, born) VALUES (:id, :data, :moment, :born)",
+		{{"id", 1}, {"data", bytes}, {"moment", instant}, {"born", anch::date::Date(1993, 1, 1)}});
+  for(const std::string& query : {std::string("SELECT data, moment, born FROM T_Native WHERE id = :id"), std::string("SELECT data, moment, born FROM T_Native WHERE id = 1")}) {
+    std::optional<anch::sql::Bytes> data;
+    std::optional<anch::date::DateTime> moment;
+    std::optional<anch::date::Date> born;
+    auto read = [&data, &moment, &born](anch::sql::ResultSet& res) {
+      data = res.get<anch::sql::Bytes>(0);
+      moment = res.get<anch::date::DateTime>(1);
+      born = res.get<anch::date::Date>(2);
+    };
+    if(query.ends_with(":id")) {
+      dbCon->queryMapRow(query, read, {{"id", 1}});
+    } else {
+      dbCon->queryMapRow(query, read);
+    }
+    anch::ut::assertThat(data == bytes && moment == instant && born == anch::date::Date(1993, 1, 1), "Unexpected values of '{}'", query);
+  }
+  dbCon->update("DROP TEMPORARY TABLE T_Native");
 }
 
 void
@@ -569,6 +620,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("21-stmt-uuids", testUuids)
     .add("22-stmt-time-points", testTimePoints)
     .add("23-stmt-result-types", testResultTypes)
+    .add("23-stmt-native-types", testNativeTypes)
     .add("24-stmt-rows", testRows)
     .add("25-stmt-offset-times", testOffsetTimes)
     ;

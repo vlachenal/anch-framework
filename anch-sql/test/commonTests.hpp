@@ -230,6 +230,23 @@ testStmtLists(anch::sql::Connection& conn) {
 }
 
 /*!
+ * Check that a function raises a non fatal SQL exception
+ *
+ * \param func the function
+ */
+template<typename F>
+inline void
+expectSqlError(F func) {
+  try {
+    func();
+  } catch(const anch::sql::SqlException& e) {
+    anch::ut::assertTrue(e.isOK(), "Conversion error should not be fatal");
+    return;
+  }
+  anch::ut::assertTrue(false, "SqlException expected");
+}
+
+/*!
  * Dates: DATE columns read as anch::date::Date (calendar days, years 0 and 1 included), bound as parameters and lists
  *
  * \param conn the connection
