@@ -193,12 +193,12 @@ testFormsClient() {
   upload.tags = {"dog"};
   upload.photo = Part("ignored", "médor.png", MediaType("image", "png"), std::string("\0PNG\r\n--", 8));
   upload.thumbnails = {Part("t", "t.png", MediaType("image", "png"), "T")};
-  upload.owner = Owner{.email = std::nullopt, .name = "Vincent"};
+  upload.owner = Owner{.name = "Vincent", .email = std::nullopt};
   Photo photo = client.uploadPhoto(3, upload);
   anch::ut::assertThat(photo.id == 3 && photo.description == "Médor" && photo.filename == "médor.png" && photo.mediaType == "image/png"
 		       && photo.size == 8 && photo.thumbnails == 1 && photo.tags == std::vector<std::string>({"dog"}) && photo.owner == "Vincent",
 		       "Unexpected photo");
-  anch::ut::assertThat(client.createOwner(Owner{.email = "rex@example.com", .name = "Rex"}) == "Rex rex@example.com", "Unexpected owner");
+  anch::ut::assertThat(client.createOwner(Owner{.name = "Rex", .email = "rex@example.com"}) == "Rex rex@example.com", "Unexpected owner");
   Photo image = client.uploadImage(4, anch::rest::RawBody{std::make_unique<std::istringstream>(std::string(500, 'i')), "", 500});
   anch::ut::assertThat(image.id == 4 && image.mediaType == "image/png" && image.size == 500, "Declared content type expected by default");
   image = client.uploadImage(5, anch::rest::RawBody{std::make_unique<std::istringstream>("JPG"), "image/jpeg", std::nullopt});

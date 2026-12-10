@@ -1,0 +1,87 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Library", "version": "1.0.0"},
+  "paths": {
+    "/books": {
+      "get": {
+        "operationId": "listBooks",
+        "responses": {
+          "200": {
+            "description": "Books",
+            "content": {"application/xml": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Book"}}}}
+          }
+        }
+      },
+      "post": {
+        "operationId": "addBook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/Book"}},
+            "application/xml": {"schema": {"$ref": "#/components/schemas/Book"}},
+            "text/xml": {"schema": {"$ref": "#/components/schemas/Book"}}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added book",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Book"}},
+              "application/xml": {"schema": {"$ref": "#/components/schemas/Book"}}
+            }
+          }
+        }
+      }
+    },
+    "/books/{isbn}": {
+      "parameters": [{"name": "isbn", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "get": {
+        "operationId": "getBook",
+        "responses": {
+          "200": {"description": "Book", "content": {"application/xml": {"schema": {"$ref": "#/components/schemas/Book"}}}},
+          "404": {"description": "Unknown book"}
+        }
+      },
+      "put": {
+        "operationId": "replaceBook",
+        "requestBody": {"content": {"application/xml": {"schema": {"$ref": "#/components/schemas/Book"}}}},
+        "responses": {"204": {"description": "Replaced"}}
+      }
+    },
+    "/books/{isbn}/cover": {
+      "parameters": [{"name": "isbn", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "put": {
+        "operationId": "setCover",
+        "requestBody": {"content": {"application/xml": {"schema": {"type": "string"}}}},
+        "responses": {"204": {"description": "Cover set"}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Book": {
+        "type": "object",
+        "required": ["isbn", "title"],
+        "xml": {"name": "book", "namespace": "urn:example:library"},
+        "properties": {
+          "isbn": {"type": "string", "xml": {"attribute": true}},
+          "format": {"type": "string", "enum": ["paperback", "ebook"], "xml": {"attribute": true}},
+          "title": {"type": "string", "maxLength": 64},
+          "authors": {"type": "array", "maxItems": 3, "xml": {"wrapped": true}, "items": {"type": "string", "xml": {"name": "author"}}},
+          "tags": {"type": "array", "items": {"type": "string", "xml": {"name": "tag"}}},
+          "published": {"type": "string", "format": "date"},
+          "publisher": {"$ref": "#/components/schemas/Publisher"},
+          "note": {"type": "string", "xml": {"namespace": "urn:example:notes", "prefix": "n"}}
+        }
+      },
+      "Publisher": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "xml": {"name": "label"}},
+          "country": {"type": "string", "minLength": 2, "maxLength": 2, "xml": {"attribute": true}}
+        }
+      }
+    }
+  }
+}

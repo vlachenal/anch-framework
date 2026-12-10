@@ -245,6 +245,20 @@ anch::xml::name dans une PR à part, Q3 automatique avec --xml / --no-xml)
   anch-xsd-validator-names ; exemple mapping.cpp.
   Défaut constaté, antérieur, non corrigé : une contrainte items(...) d'une collection encapsulée échoue avec le
   chemin /objet/enveloppe[2] au lieu de /objet/enveloppe/élément[2] (vérification dans finish, après lecture).
+- 7b, première partie (2026-12-10, branche oas-xml) :
+  - décision du 2026-12-10 : ordre du document gardé par le lecteur OpenAPI (anch::oas::Properties ordonné,
+    PrimitiveMapper propre ; Properties n'est pas un intervalle, sinon anch-json le lirait comme un tableau) : champs
+    générés dans l'ordre du document, en JSON comme en XML (rupture d'API d'anch-oas, CHANGELOG) ;
+  - anch::oas::XmlObject (name, namespace -> uri, prefix, attribute, wrapped) ; ModelOptions::xml (std::optional :
+    automatique), --xml / --no-xml ; options de champ et Element<T> (nom : xml.name, composant ou modèle) ;
+  - corps XML : objets, collections et maps d'objets -> anch::codec::Xml / XmlText (avec JSON quand le schéma est le
+    même) ; autres corps XML (chaînes, ...) et --no-xml : flux bruts comme avant ;
+  - tests : gen-xml (texte généré), anch-oas-xml-test sur library.json (modèles, noms JSON, schéma XSD validant,
+    serveur et client XML).
+  - Reste --xsd : le cœur d'anch::xsd::generate est dans des templates (TypeMapper), rien d'exécutable n'est
+    réutilisable depuis anch-oas ; options : refactoriser anch-xsd (description des types à l'exécution, utilisée par
+    generate<T> et par anch-oas), réécrire la conversion dans anch-oas, ou générer une fonction appelant
+    anch::xsd::generate<racines...>() ; à trancher.
 
 Questions (tranchées le 2026-12-06)
 -----------------------------------

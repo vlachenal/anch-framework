@@ -336,7 +336,8 @@ testConstraintsWarnings() {
   contains(models.header, ".registerField(\"e\", &::model::A::e)\n");
   ModelOptions options;
   options.strict = true;
-  checkError<GeneratorError>([&]() { generate(document, options); }, "A.b: uniqueItems is not supported for boolean arrays");
+  // First error in the order of the document
+  checkError<GeneratorError>([&]() { generate(document, options); }, "A.i: minLength is ignored for int64_t value");
 }
 
 // O1 (bounds outside double range) and O2 (inconsistent constraints, required property without definition)
@@ -625,6 +626,75 @@ testEndpointsWarnings() {
 }
 
 void
+testXml() {
+  // XML generated: xml objects in schemas
+  const std::string document = spec(R"({"A":{"type":"object","xml":{"name":"a","namespace":"urn:a","prefix":"p"},"properties":{
+    "id":{"type":"integer","format":"int32","xml":{"attribute":true}},
+    "label":{"type":"string","xml":{"name":"title","namespace":"urn:b"}},
+    "list":{"type":"array","xml":{"wrapped":true,"name":"items"},"items":{"type":"string","xml":{"name":"item"}}},
+    "plain":{"type":"array","items":{"type":"string"}},
+    "codes":{"type":"array","xml":{"attribute":true},"items":{"type":"string"}},
+    "other":{"type":"string","xml":{"wrapped":true}},
+    "spaced":{"type":"array","xml":{"namespace":"urn:c"},"items":{"type":"string","xml":{"namespace":"urn:d"}}},
+    "map":{"type":"object","additionalProperties":{"type":"string"}},
+    "b":{"$ref":"#/components/schemas/B"}}},
+    "B":{"type":"object","properties":{"x":{"type":"string"}}}})");
+  GeneratedModels models = generate(document);
+  contains(models.header, "#include \"xml/fieldOptions.hpp\"\n");
+  contains(models.header, ".registerField(\"id\", &::model::A::id, anch::xml::attribute)\n");
+  contains(models.header, ".registerField(\"label\", &::model::A::label, anch::xml::name(\"title\"), anch::xml::ns(\"urn:b\"))\n");
+  contains(models.header, ".registerField(\"list\", &::model::A::list, anch::xml::wrapped(\"items\"), anch::xml::name(\"item\"))\n");
+  contains(models.header, ".registerField(\"plain\", &::model::A::plain)\n");
+  contains(models.header, ".registerField(\"codes\", &::model::A::codes)\n");
+  contains(models.header, ".registerField(\"other\", &::model::A::other)\n");
+  contains(models.header, ".registerField(\"spaced\", &::model::A::spaced, anch::xml::ns(\"urn:c\"))\n");
+  contains(models.header, "struct anch::xml::Element<::model::A> {\n  static constexpr std::string_view name = \"a\";\n"
+	   "  static constexpr std::string_view ns = \"urn:a\";\n};");
+  contains(models.header, "struct anch::xml::Element<::model::B> {\n  static constexpr std::string_view name = \"B\";\n};");
+  for(const char* warning : {"A: xml prefix is ignored (anch-xml chooses the prefixes)",
+			     "A.codes: xml attribute is ignored for arrays, maps and objects (XML attributes are scalars)",
+			     "A.other: xml wrapped is ignored for values which are not arrays",
+			     "A.spaced: xml namespace of the items is ignored (the array has another one)",
+			     "A.map: map is written in XML as entry elements with key and value elements"}) {
+    anch::ut::assertThat(std::find(models.warnings.begin(), models.warnings.end(), warning) != models.warnings.end(),
+			 "Warning '{}' not found", warning);
+  }
+  anch::ut::assertThat(models.warnings.size() == 5, "5 warnings expected ; found {}", models.warnings.size());
+  ModelOptions options;
+  options.strict = true;
+  checkError<GeneratorError>([&]() { generate(document, options); }, "A.codes: xml attribute is ignored");
+  // --no-xml: nothing in XML
+  options.strict = false;
+  options.xml = false;
+  models = generate(document, options);
+  anch::ut::assertThat(models.header.find("xml") == std::string::npos && models.warnings.empty(), "No XML expected");
+  // Without xml object nor XML body: no XML, unless forced (--xml)
+  const std::string plain = spec(R"({"C":{"type":"object","properties":{"x":{"type":"string"}}}})");
+  anch::ut::assertThat(generate(plain).header.find("xml") == std::string::npos, "No XML expected");
+  options.xml = true;
+  contains(generate(plain, options).header, "struct anch::xml::Element<::model::C> {\n  static constexpr std::string_view name = \"C\";\n};");
+  // XML bodies: detected, objects with the XML codecs, other ones as raw streams
+  options = ModelOptions();
+  options.server = true;
+  options.api = "Test";
+  models = generate(pathsSpec(R"({"/c":{
+    "post":{"operationId":"add","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/C"}},
+      "text/xml":{"schema":{"$ref":"#/components/schemas/C"}}}},
+      "responses":{"200":{"description":"ok","content":{"application/xml":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/C"}}}}}}},
+    "put":{"operationId":"raw","requestBody":{"content":{"application/xml":{"schema":{"type":"string"}}}},"responses":{}},
+    "patch":{"operationId":"other","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/C"}},
+      "application/xml":{"schema":{"$ref":"#/components/schemas/D"}}}},"responses":{}}}})",
+    R"({"C":{"type":"object","properties":{"x":{"type":"string"}}},"D":{"type":"object","properties":{"y":{"type":"string"}}}})"), options);
+  contains(models.header, "struct anch::xml::Element<::model::C> {");
+  contains(models.serverSource, "#include \"codec/xml.hpp\"\n");
+  contains(models.serverSource, ".consumes<anch::codec::Json>().consumes<anch::codec::XmlText>().produces<anch::codec::Xml>()");
+  contains(models.serverHeader, "virtual void raw(std::istream& body, std::string_view contentType) = 0;");
+  anch::ut::assertThat(models.warnings.size() == 1 && models.warnings.front()
+		       == "paths./c.patch: application/xml request body is ignored (its schema is not the one of the other media types)",
+		       "Unexpected warnings: {}", models.warnings.size());
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH OAS generator unit tests")
@@ -653,5 +723,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("gen-endpoints-warnings", testEndpointsWarnings)
     .add("gen-forms", testForms)
     .add("gen-raw-body", testRawBody)
+    .add("gen-xml", testXml)
     ;
 }

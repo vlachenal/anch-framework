@@ -347,7 +347,8 @@ testRequiredSerialize() {
   Adoption adoption;
   adoption.petId = 1;
   std::string json = anch::json::serialize(adoption);
-  anch::ut::assertThat(json == R"({"comment":null,"petId":1,"visitors":[]})", "Unexpected JSON {}", json);
+  // Fields in the order of the document
+  anch::ut::assertThat(json == R"({"petId":1,"comment":null,"visitors":[]})", "Unexpected JSON {}", json);
   std::istringstream input(json);
   [[maybe_unused]] Adoption copy = anch::json::deserialize<Adoption>(input);
 }
@@ -388,7 +389,8 @@ testValidate() {
   for(const anch::val::Violation& violation : violations) {
     paths.push_back(violation.path.pointer());
   }
-  std::vector<std::string> expected = {"/codes", "/codes/2", "/codes/2", "/count", "/name", "/weights/a"};
+  // Fields in the order of the document
+  std::vector<std::string> expected = {"/name", "/count", "/codes", "/codes/2", "/codes/2", "/weights/a"};
   anch::ut::assertThat(paths == expected, "Unexpected violations paths");
 }
 

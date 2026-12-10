@@ -21,6 +21,7 @@
 
 #include "anch-oas-export.hpp"
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -74,6 +75,14 @@ namespace anch::oas {
      * \since 0.2
      */
     bool client = false;
+
+    /*! Generate the XML representation of the models: field options ( \c anch::xml::attribute , \c anch::xml::name ,
+     * \c anch::xml::wrapped , \c anch::xml::ns ) from the \c xml objects, and root elements ( \c anch::xml::Element ).
+     * By default ( \c std::nullopt ), it is generated when the document has \c xml objects or \c application/xml /
+     * \c text/xml bodies.
+     * \since 0.4
+     */
+    std::optional<bool> xml;
 
     /*! API name: service is \<api\>Service and client is \<api\>Client (default: document title in PascalCase)
      *
@@ -177,7 +186,9 @@ namespace anch::oas {
    *    \c format (which is not mapped to a type) → \c anch::val::format ;
    *  - models have a default \c operator== ;
    *  - recursive references → \c std::shared_ptr ;
-   *  - other schemas (primitives, arrays, maps) → aliases ( \c using ).
+   *  - other schemas (primitives, arrays, maps) → aliases ( \c using ) ;
+   *  - fields in the order of the document ; with XML ( \c xml option), \c xml objects → anch-xml field options and
+   *    root elements ( \c anch::xml::Element ).
    *
    * Not supported (warning, or error in strict mode): \c oneOf / \c anyOf , free-form objects, nested containers
    * (array of arrays, ...), references outside \c #/components/schemas .
