@@ -800,6 +800,7 @@ ngx_http_anch_rest_sync_handle(ngx_http_request_t *r, ngx_http_anch_rest_loc_con
 #if (NGX_THREADS)
 /* Thread pool handler + */
 static void ngx_http_anch_rest_pump(ngx_http_anch_rest_ctx_t *ctx);
+static void ngx_http_anch_rest_check_handler(ngx_http_request_t *r);
 
 /* Wake the event loop up for context (handler thread) */
 static void
@@ -1162,7 +1163,8 @@ ngx_http_anch_rest_pump(ngx_http_anch_rest_ctx_t *ctx)
   (void) ngx_thread_mutex_unlock(&ctx->mutex, ctx->log);
   /* Take shared state - */
 
-  if (cancelled) {
+  if (cancelled || r->connection->error) {
+    /* HTTP/2 stream reset or connection closed by the client: response can not be sent anymore */
     ctx->failed = 1;
   }
 
@@ -1193,7 +1195,7 @@ ngx_http_anch_rest_pump(ngx_http_anch_rest_ctx_t *ctx)
     if (error || !r->reading_body) {
       eof = !error;
       ctx->reading = 0;
-      r->read_event_handler = ngx_http_block_reading;
+      r->read_event_handler = ngx_http_anch_rest_check_handler;
     }
   }
   /* Request body - */
@@ -1292,6 +1294,22 @@ static void
 ngx_http_anch_rest_read_handler(ngx_http_request_t *r)
 {
   ngx_http_anch_rest_pump(ngx_http_get_module_ctx(r, ngx_http_anch_rest_module));
+}
+
+/*
+ * Read event while handler is running without request body to read: nginx reports a HTTP/2 stream reset or a HTTP/2
+ * connection closed by the client with a read event of the request (connection error) when the stream has no
+ * pending output. ngx_http_block_reading ignores it: the handler would wait for response buffers which are never
+ * sent, and the request and its connection would never be closed.
+ */
+static void
+ngx_http_anch_rest_check_handler(ngx_http_request_t *r)
+{
+  if (r->connection->error) {
+    ngx_http_anch_rest_pump(ngx_http_get_module_ctx(r, ngx_http_anch_rest_module));
+    return;
+  }
+  ngx_http_block_reading(r);
 }
 
 static void
@@ -1418,7 +1436,7 @@ ngx_http_anch_rest_thread_handle(ngx_http_request_t *r, ngx_http_anch_rest_loc_c
   ctx->writer.write = ngx_http_anch_rest_thread_write;
 
   ngx_http_set_ctx(r, ctx, ngx_http_anch_rest_module);
-  r->read_event_handler = ctx->reading ? ngx_http_anch_rest_read_handler : ngx_http_block_reading;
+  r->read_event_handler = ctx->reading ? ngx_http_anch_rest_read_handler : ngx_http_anch_rest_check_handler;
   r->write_event_handler = ngx_http_anch_rest_write_handler;
 
   task->handler = ngx_http_anch_rest_thread_handler;

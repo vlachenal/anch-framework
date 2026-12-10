@@ -100,6 +100,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-oas: enumerations are generated with their `anch::ScalarMapping` in the models header, instead of anch-json
   mappers in the source file (the source only includes the header). Their texts are used by every format.
 
+### Fixed
+
+- anch-rest nginx module: a HTTP/2 stream reset by the client (or a HTTP/2 connection closed by the client) while a
+  thread pool handler was writing its response did not cancel the handler: it waited forever for response buffers,
+  its request and connection were never closed and nginx workers never stopped (graceful shutdown) or stayed busy
+  after `SIGTERM`.
+
 ## [0.3.0] - 2026-12-06
 
 ### Breaking changes
