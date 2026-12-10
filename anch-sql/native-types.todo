@@ -130,3 +130,19 @@ Décisions (2026-12-10)
   par TIMESTAMPDIFF, mêmes valeurs en protocole binaire et texte), time-points en DATETIME(6) ; expectSqlError
   partagé dans commonTests.hpp. Les colonnes de même nom (« ? ») se confondent dans ResultSet (_fields par nom) :
   alias dans le test.
+
+Étape 4 (PostgreSQL) faite (2026-12-10, même PR)
+------------------------------------------------
+- Privé src/sql/postgresqlTypes.hpp : OID, encode(Value, OID attendu) -> binaire ou nullopt (texte : chaînes,
+  types non pris en charge, entiers hors limites -> erreur du serveur), decode(OID, données) en binaire,
+  decodeText (texte : timestamp / timestamptz en DateTime UTC, bytea \x... en Bytes, le reste en texte).
+- doPrepare : PQdescribePrepared après PQprepare -> types des paramètres et _binaryResult (toutes les colonnes
+  décodables) ; PQsendQueryPrepared avec paramFormats par paramètre et resultFormat.
+- Un nom utilisé plusieurs fois est un seul paramètre ($n répété) : son type vient de sa première utilisation
+  (CAST(:t AS timestamptz), CAST(:t AS timestamp) convertit selon le fuseau de session).
+- Cœur : texte de DateTime (toText) en ISO 8601 UTC avec microsecondes, pour les tableaux PostgreSQL (cohérent avec
+  le binaire) ; SQLite réutilise toText.
+- Tests : 26-stmt-native-types (binaire, int8 minimal, float4, bytea vide, timetz, UTC vérifié côté serveur par
+  EXTRACT(EPOCH), int2 hors limites refusé par le serveur, format texte avec numeric, requête sans paramètre, UUID
+  binaire), time-points en timestamp(6). Vérifié aussi sous ASan / UBSan (build temporaire avec ANCH_BUILD_SQL).
+- Reste éventuel (N5) : mesure avant / après sur un lot d'insertions et de lectures.

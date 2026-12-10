@@ -41,26 +41,34 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * Every parameter has to be bound before execution (missing parameters are reported with their names, unknown names
  * are refused) ; \c NULL is bound with \c setNull , \c std::nullopt , a \c NULL pointer or an empty
  * \c std::optional .\n
- * Values are \ref anch::sql::Value "anch::sql::Value" (integers, floating point numbers, booleans, strings, binary
- * values ( \ref anch::sql::Bytes "Bytes": \c BLOB , \c BYTEA , \c BINARY ), dates, UUID). SQLite binds and reads
- * them with its storage classes ( \c INTEGER , \c REAL , \c TEXT , \c BLOB ; points in time are ISO 8601 texts in
- * UTC with microseconds, \c YYYY-MM-DDTHH:MM:SS.ffffffZ , understood by SQLite date functions, other dates and
- * UUID are texts). MySQL / MariaDB prepared statements use the binary protocol: integers, \c DOUBLE , booleans
- * ( \c TINYINT ), strings, \c BLOB , \c DATE , \c TIME and \c DATETIME with microseconds (points in time in UTC,
- * also read in UTC by queries without parameters ; \c TIMESTAMP columns are converted by the server from the
- * session time zone, which has to be UTC for them), \c DECIMAL columns are texts. PostgreSQL sends them as text
- * for now: integers, floating point numbers, booleans ( \c 1 / \c 0 ), strings,
- * \c anch::date::Date , \c anch::date::Time , \c anch::date::OffsetTime (PostgreSQL \c timetz ),
- * \c anch::date::DateTime and, with \c ANCH_UUID , \c anch::UUID (canonical form: PostgreSQL \c uuid , MariaDB
- * \c UUID , \c CHAR(36) , ... columns ; \c BINARY(16) columns need \c UUID_TO_BIN(:id) in the query). Result
- * fields are read with \c ResultSet::get<T> as the same types (booleans: \c 1 / \c 0 , PostgreSQL \c t / \c f ,
- * \c true / \c false ; \c ResultSet::columns and \c columnIndex give the columns names). Conversions are strict:
- * a value outside the range of the requested type (a negative value read as an unsigned integer, ...), a number
- * with a fraction read as an integer or a text which is not entirely a value of the type raise a non fatal
+ * Values are \ref anch::sql::Value "anch::sql::Value" : integers, floating point numbers, booleans, strings, binary
+ * values ( \ref anch::sql::Bytes "Bytes": \c BLOB , \c BYTEA , \c BINARY ), \c anch::date::Date ,
+ * \c anch::date::Time , \c anch::date::OffsetTime (PostgreSQL \c timetz ), \c anch::date::DateTime (points in
+ * time, written and read in UTC with microseconds) and, with \c ANCH_UUID , \c anch::UUID . Drivers use the types
+ * of their library:
+ * - SQLite binds and reads its storage classes ( \c INTEGER , \c REAL , \c TEXT , \c BLOB ) ; points in time are
+ *   ISO 8601 texts ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ , understood by SQLite date functions), other dates and UUID
+ *   are texts ;
+ * - MySQL / MariaDB prepared statements use the binary protocol: integers, \c DOUBLE , booleans ( \c TINYINT ),
+ *   strings, \c BLOB , \c DATE , \c TIME and \c DATETIME (also read in UTC by queries without parameters ;
+ *   \c TIMESTAMP columns are converted by the server from the session time zone, which has to be UTC for them),
+ *   \c DECIMAL columns are texts, UUID are texts (MariaDB \c UUID , \c CHAR(36) ; \c BINARY(16) columns need
+ *   \c UUID_TO_BIN(:id) in the query) ;
+ * - PostgreSQL uses the binary format: parameters are encoded for the types inferred by the server (a name used
+ *   several times is one parameter, typed by its first use ; other types, integers out of range and strings are
+ *   sent as text), columns are decoded according to their types ( \c bool , integers, \c float4 / \c float8 ,
+ *   texts, \c json , \c bytea , \c uuid , \c date , \c time , \c timetz , \c timestamp (UTC),
+ *   \c timestamptz ) ; a result with another column type ( \c numeric , arrays, ...) and queries without
+ *   parameters are read as text (points in time and \c bytea are decoded in the same way).
+ *
+ * Result fields are read with \c ResultSet::get<T> as these types (booleans: also \c 1 / \c 0 , \c t / \c f ,
+ * \c true / \c false texts ; \c ResultSet::columns and \c columnIndex give the columns names). Conversions are
+ * strict: a value outside the range of the requested type (a negative value read as an unsigned integer, ...), a
+ * number with a fraction read as an integer or a text which is not entirely a value of the type raise a non fatal
  * \c SqlException :
  * \snippet{trimleft} anch-sql/examples/connection.cpp uuid
  * Points in time of \c std::chrono::system_clock ( \c std::chrono::sys_time<Duration> : \c sys_seconds ,
- * \c sys_days , ...) are bound and read as \c anch::date::DateTime (milliseconds, local time), rounded down to
+ * \c sys_days , ...) are bound and read as \c anch::date::DateTime (microseconds, UTC), rounded down to
  * their precision when they are read ; \c sys_days is a point in time at midnight UTC (a calendar day is an
  * \c anch::date::Date ) and points in time of other clocks are refused at compile time ( \c std::chrono::clock_cast
  * them):

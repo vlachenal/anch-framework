@@ -454,7 +454,7 @@ testUuids() {
 void
 testTimePoints() {
   using namespace std::chrono;
-  // system_clock points in time are bound as anch::date::DateTime (text in milliseconds), other clocks are refused
+  // system_clock points in time are bound as anch::date::DateTime (text: ISO 8601 UTC with microseconds), other clocks are refused
   static_assert(anch::sql::BindableScalar<sys_seconds> && anch::sql::BindableScalar<sys_days> && anch::sql::BindableScalar<system_clock::time_point>
 		&& anch::sql::BindableScalar<std::optional<sys_time<milliseconds>>> && anch::sql::BindableList<std::vector<sys_seconds>>
 		&& !anch::sql::BindableScalar<steady_clock::time_point> && !anch::sql::BindableScalar<utc_seconds>);
@@ -465,7 +465,7 @@ testTimePoints() {
   anch::ut::assertThat(anch::sql::toParameter(instant) == anch::sql::toParameter(anch::date::DateTime(instant)), "Unexpected parameter '{}'",
 		       text(anch::sql::toParameter(instant)).value_or("NULL"));
   anch::ut::assertThat(anch::sql::toParameter(micro) == anch::sql::toParameter(anch::date::DateTime(time_point_cast<system_clock::duration>(micro)))
-		       && text(anch::sql::toParameter(micro))->ends_with(".789"), "Unexpected parameter '{}'", text(anch::sql::toParameter(micro)).value_or("NULL"));
+		       && text(anch::sql::toParameter(micro)) == "2026-11-30T12:34:56.789123Z", "Unexpected parameter '{}'", text(anch::sql::toParameter(micro)).value_or("NULL"));
   anch::ut::assertFalse(text(anch::sql::toParameter(std::optional<sys_seconds>())).has_value(), "Empty point in time should be NULL");
   // Fields of described objects
   MockConnection conn;

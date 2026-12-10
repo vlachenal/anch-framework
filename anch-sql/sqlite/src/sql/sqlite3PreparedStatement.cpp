@@ -23,7 +23,6 @@
 #include "sql/sqlite3ResultSet.hpp"
 #include "sql/sqlite3Connection.hpp"
 
-#include <cstdio>
 #include <limits>
 #include <sstream>
 #include <variant>
@@ -73,25 +72,6 @@ SQLite3PreparedStatement::~SQLite3PreparedStatement() noexcept {
 
 // Functions +
 /*!
- * SQLite text of a point in time: ISO 8601 in UTC with microseconds ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ ), fixed size
- * to be ordered as text and understood by SQLite date functions
- *
- * \param date the point in time
- *
- * \return the text
- */
-static std::string
-toSqliteText(const anch::date::DateTime& date) {
-  const anch::date::DateFields fields = date.fields(anch::date::Zone::UTC);
-  char buffer[32];
-  const int size = std::snprintf(buffer, sizeof(buffer), "%04d-%02u-%02uT%02u:%02u:%02u.%03u%03uZ", static_cast<int>(fields.year),
-				 static_cast<unsigned>(fields.month), static_cast<unsigned>(fields.day), static_cast<unsigned>(fields.hour),
-				 static_cast<unsigned>(fields.minute), static_cast<unsigned>(fields.second),
-				 static_cast<unsigned>(fields.millisecond), static_cast<unsigned>(fields.microsecond));
-  return std::string(buffer, static_cast<std::size_t>(size));
-}
-
-/*!
  * Bind a text parameter
  *
  * \param stmt the prepared statement
@@ -139,10 +119,8 @@ bindValue(sqlite3_stmt* stmt, int idx, const anch::sql::Value& value) {
 	return sqlite3_bind_zeroblob64(stmt, idx, 0); // a NULL pointer would bind NULL
       }
       return sqlite3_bind_blob64(stmt, idx, val.data(), val.size(), SQLITE_TRANSIENT);
-    } else if constexpr(std::is_same_v<T, anch::date::DateTime>) {
-      return bindText(stmt, idx, toSqliteText(val));
     } else {
-      return bindText(stmt, idx, *anch::sql::toText(value)); // dates, times and UUID
+      return bindText(stmt, idx, *anch::sql::toText(value)); // dates, times, points in time (ISO 8601 UTC) and UUID
     }
   }, value);
 }

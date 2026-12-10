@@ -21,10 +21,10 @@
 
 #include <algorithm>
 #include <charconv>
+#include <format>
 #include <type_traits>
 #include <variant>
 
-#include "date/dateFormatter.hpp"
 
 using anch::sql::Parameter;
 using anch::sql::Value;
@@ -130,10 +130,10 @@ anch::sql::toText(const Value& value) {
     } else if constexpr (std::same_as<T, anch::sql::Bytes>) {
       return std::string(reinterpret_cast<const char*>(alternative.data()), alternative.size());
     } else if constexpr (std::same_as<T, anch::date::DateTime>) {
-      static const anch::date::DateFormatter formatter("%Y-%m-%d %H:%M:%S.%s");
-      std::string str;
-      formatter.format(alternative, str);
-      return str;
+      // ISO 8601 in UTC with microseconds: fixed size (ordered as text), understood by databases and SQLite functions
+      const anch::date::DateFields fields = alternative.fields(anch::date::Zone::UTC);
+      return std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}{:03}Z", fields.year, fields.month, fields.day, fields.hour, fields.minute,
+			 fields.second, fields.millisecond, fields.microsecond);
 #ifdef ANCH_UUID
     } else if constexpr (std::same_as<T, anch::UUID>) {
       return alternative.toString();

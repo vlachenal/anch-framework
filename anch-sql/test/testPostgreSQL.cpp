@@ -20,6 +20,7 @@
 #include "sql/postgresqlConnection.hpp"
 
 #include <iostream>
+#include <limits>
 #include <functional>
 #include <list>
 
@@ -497,12 +498,72 @@ testUuids() {
 
 void
 testTimePoints() {
-  testStmtTimePoints(*dbCon, "CAST(:t AS timestamp(3))");
+  testStmtTimePoints(*dbCon, "CAST(:t AS timestamp(6))", true);
 }
 
 void
 testResultTypes() {
   testStmtResultTypes(*dbCon, "DOUBLE PRECISION", "CAST(:b AS boolean)");
+}
+
+void
+testNativeTypes() {
+  using namespace std::chrono;
+  const anch::sql::Bytes bytes{std::byte{0}, std::byte{255}, std::byte{0}};
+  const sys_time<microseconds> point = sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56) + microseconds(789123);
+  const anch::date::DateTime instant(point);
+  const anch::date::Time time(13, 45, 30, 123456000);
+  const anch::date::OffsetTime offsetTime(time, minutes(330));
+  // Binary format: parameters encoded for the inferred types (a name used several times is one parameter: its type is
+  // inferred from its first use), every column decoded ; timestamp columns are UTC
+  dbCon->queryMapRow("SELECT CAST(:i AS int2) AS c0, CAST(:big AS int8) AS c1, CAST(:d AS float8) AS c2, CAST(:f AS float4) AS c3, CAST(:s AS text) AS c4, "
+		     "CAST(:x AS bytea) AS c5, CAST(:e AS bytea) AS c6, CAST(:n AS int4) AS c7, CAST(:b AS boolean) AS c8, CAST(:t AS timestamptz) AS c9, "
+		     "CAST(:wall AS timestamp) AS c10, CAST(:day AS date) AS c11, CAST(:time AS time) AS c12, CAST(:tz AS timetz) AS c13, "
+		     "CAST(EXTRACT(EPOCH FROM CAST(:t AS timestamptz)) * 1000000 AS int8) AS c14", [&](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.get<int16_t>(0) == -3 && res.get<int64_t>(1) == std::numeric_limits<int64_t>::min(), "Unexpected integers");
+    anch::ut::assertTrue(res.get<double>(2) == 1.5 && res.get<float>(3) == 0.25f && res.get<std::string>(4) == "x", "Unexpected numbers or text");
+    anch::ut::assertTrue(res.get<anch::sql::Bytes>(5) == bytes, "Unexpected bytea");
+    std::optional<anch::sql::Bytes> empty = res.get<anch::sql::Bytes>(6);
+    anch::ut::assertTrue(empty.has_value() && empty->empty() && !res.get<int32_t>(7).has_value(), "Empty bytea and NULL expected");
+    anch::ut::assertTrue(res.get<bool>(8) == true, "Unexpected boolean");
+    anch::ut::assertThat(res.get<anch::date::DateTime>(9) == instant && res.get<anch::date::DateTime>(10) == instant, "Unexpected points in time {} {}",
+			 res.get<std::string>(9).value_or("NULL"), res.get<std::string>(10).value_or("NULL"));
+    anch::ut::assertTrue(res.get<anch::date::Date>(11) == anch::date::Date(2026, 11, 30), "Unexpected date");
+    anch::ut::assertTrue(res.get<anch::date::Time>(12) == time && res.get<anch::date::OffsetTime>(13) == offsetTime, "Unexpected times");
+    anch::ut::assertThat(res.get<int64_t>(14) == point.time_since_epoch().count(), "Points in time should be sent in UTC: {}",
+			 res.get<int64_t>(14).value_or(0));
+    expectSqlError([&res]() { res.get<int32_t>(4); });
+    expectSqlError([&res]() { res.get<int64_t>(2); });
+  }, anch::sql::Parameters().add("i", int16_t(-3)).add("big", std::numeric_limits<int64_t>::min()).add("d", 1.5).add("f", 0.25).add("s", "x")
+		     .add("x", bytes).add("e", anch::sql::Bytes()).addNull("n").add("b", true).add("t", instant)
+		     .add("wall", instant).add("day", anch::date::Date(2026, 11, 30)).add("time", time).add("tz", offsetTime));
+  // Integers out of the range of the inferred type are sent as text: the server refuses them
+  try {
+    dbCon->queryMapRow("SELECT CAST(:i AS int2)", [](anch::sql::ResultSet&) {}, {{"i", 70000}});
+    anch::ut::assertTrue(false, "int2 out of range should be refused");
+  } catch(const anch::sql::SqlException& e) {
+    anch::ut::assertTrue(e.isOK(), "Out of range value should not invalidate connection");
+  }
+  // Text format (numeric column, query without parameter): same values
+  dbCon->queryMapRow("SELECT CAST(:t AS timestamptz) AS c0, CAST(:wall AS timestamp) AS c1, CAST(:x AS bytea) AS c2, CAST(1.5 AS numeric) AS c3",
+		     [&](anch::sql::ResultSet& res) {
+		       anch::ut::assertTrue(res.get<anch::date::DateTime>(0) == instant && res.get<anch::date::DateTime>(1) == instant,
+					    "Unexpected points in time in text format");
+		       anch::ut::assertTrue(res.get<anch::sql::Bytes>(2) == bytes && res.get<std::string>(3) == "1.5" && res.get<double>(3) == 1.5,
+					    "Unexpected bytea or numeric in text format");
+		     }, {{"t", instant}, {"wall", instant}, {"x", bytes}});
+  dbCon->queryMapRow("SELECT TIMESTAMPTZ '2026-11-30 12:34:56.789123Z' AS c0, TIMESTAMP '2026-11-30 12:34:56.789123' AS c1, '\\x00ff00'::bytea AS c2",
+		     [&](anch::sql::ResultSet& res) {
+		       anch::ut::assertTrue(res.get<anch::date::DateTime>(0) == instant && res.get<anch::date::DateTime>(1) == instant,
+					    "Unexpected points in time of query without parameter");
+		       anch::ut::assertTrue(res.get<anch::sql::Bytes>(2) == bytes, "Unexpected bytea of query without parameter");
+		     });
+#ifdef ANCH_UUID
+  const anch::UUID uuid("1b4e28ba-2fa1-11d2-883f-0016d3cca427");
+  std::optional<anch::UUID> read;
+  dbCon->queryMapRow("SELECT CAST(:u AS uuid)", [&read](anch::sql::ResultSet& res) { read = res.get<anch::UUID>(0); }, {{"u", uuid}});
+  anch::ut::assertTrue(read == uuid, "Unexpected binary UUID");
+#endif
 }
 
 void
@@ -715,6 +776,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("24-stmt-uuids", testUuids)
     .add("25-stmt-time-points", testTimePoints)
     .add("26-stmt-result-types", testResultTypes)
+    .add("26-stmt-native-types", testNativeTypes)
     .add("27-stmt-rows", testRows)
     .add("28-stmt-offset-times", testOffsetTimes)
     ;

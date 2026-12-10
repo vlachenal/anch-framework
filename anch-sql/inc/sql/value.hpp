@@ -87,8 +87,8 @@ namespace anch::sql {
 
   /*!
    * Text of a value: booleans are \c 1 / \c 0 , dates \c YYYY-MM-DD , times \c HH:MM:SS[.fraction] (with their
-   * offset), date times \c YYYY-MM-DD \c HH:MM:SS.mmm in local time, UUID in canonical form and binary values their
-   * bytes
+   * offset), date times ISO 8601 in UTC with microseconds ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ ), UUID in canonical
+   * form and binary values their bytes
    *
    * \param value the value
    *
