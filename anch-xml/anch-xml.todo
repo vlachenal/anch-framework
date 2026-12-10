@@ -130,7 +130,7 @@ Proposition
 4. Faite le 2026-12-08. Plugin anch-codec-xml (anch-rest, anch-msg), exemples, documentation.
 5. XSD natif, sans xmllint (révision du 2026-12-08, voir « Étape 5 » plus bas) : modèle de schéma et génération
    (X1), lecture des XSD (X2), validateur (X3) ; une PR, un push par étape.
-6. anch-xml-gen : lecture des XSD, modèles générés, exécutable.
+6. Faite le 2026-12-10. anch-xsd-gen : modèles générés à partir des XSD (anch::xsd::generateModels), exécutable.
 7. anch-oas-gen appelle anch-xml-gen (objets xml d'OpenAPI, corps application/xml).
 
 Étape 6 : générateur de modèles (validée le 2026-12-08 : anch-xsd, champs recopiés, decimal -> double, list -> std::string, G1 / G2)
@@ -185,6 +185,18 @@ Proposition
   - xs:time -> anch::date::Time quand le motif de anch::xsd::generate (sans décalage) est présent ;
   - fixed -> avertissement ; default -> initialiseur (attribut facultatif avec default : membre simple), sinon
     avertissement.
+- G2 fait (2026-12-10) : exécutable anch-xsd-gen (anch-xml/xsd/utils/xsdGen.cpp, installé), exemple
+  (examples/library.xsd, models.cpp), page anch-xsd.dox (section « Models generation »). Précisions :
+  - décision du 2026-12-10 : totalDigits / fractionDigits ne sont plus générés sur un double (xs:decimal ou autre
+    type flottant) mais signalés par un avertissement : xs:double n'a pas ces facettes, anch::xsd::generate les
+    écrirait en annotations et les modèles de ses schémas ne les auraient plus (aller-retour instable) ;
+  - aller-retour à la compilation (test/CMakeLists.txt, anch-xsd-round-trip-test, avec ANCH_UUID et ANCH_DATE) :
+    xsd-main.xsd -> shop.hpp (anch-xsd-gen) ; anch-xsd-schemas-writer écrit les schémas générés de shop.hpp et des
+    modèles décrits à la main de zoo.hpp ; anch-xsd-gen sur ces schémas -> shop-gen.hpp, zoo-gen.hpp ; le test
+    vérifie generate<modèles générés>() == schémas écrits, generateModels(ces schémas) == fichiers générés, et que
+    les documents (xsd-order.xml écrit à la main, xsd-zoo.xml) sont validés par les schémas, lus et réécrits par les
+    deux modèles à l'identique, et que les documents invalides sont refusés par le validateur et par le mapping ;
+  - un tableau vide encapsulé est écrit (<photos/>) alors que le schéma le déclare facultatif : valide, gardé.
 
 Questions (tranchées le 2026-12-06)
 -----------------------------------

@@ -1,0 +1,1 @@
+<order xmlns="urn:shop" xmlns:t="urn:types" version="1" status="paid" t:priority="true"><id>12</id><line><t:code>ABC-1</t:code><quantity>2.5</quantity><price currency="EUR">10.25</price></line><line><t:code>XYZ-22</t:code></line><tags>a b</tags><comment xmlns="">ok</comment></order>
