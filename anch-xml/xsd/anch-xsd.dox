@@ -12,7 +12,8 @@
  *
  * anch-xsd is built with anch-xml (option \c ANCH_BUILD_XSD , \c ON by default) ; consumers link
  * \c anch::xsd . Its headers are \c xsd/schema.hpp (model, reading and writing),
- * \c xsd/generator.hpp and \c xsd/validator.hpp .
+ * \c xsd/generator.hpp , \c xsd/validator.hpp and \c xsd/modelGenerator.hpp ; \c cmake \c --install installs
+ * \c anch-xsd-gen (it also needs \ref page_cli "anch-cli") with the libraries.
  *
  * \section xsd_generation_sec Generation
  *
@@ -64,4 +65,77 @@
  * digits) and the \c default and \c fixed values. Identity constraints ( \c xs:ID uniqueness, \c xs:IDREF targets)
  * and the prefixes of \c xs:QName values are not checked, \c xsi:type is refused. A document read by the objects
  * mapping is valid for the schemas generated from the descriptions of its objects (fuzzed by \c xsd-validator ).
+  *
+ * \section xsd_models_sec Models generation
+ *
+ * \c anch-xsd-gen generates C++ models from XML schemas, as \c anch-oas-gen does from OpenAPI documents: structures
+ * and enumerations, their descriptions ( \c anch::Mapping with the XML field options and the anch-val constraints of
+ * the facets, \c anch::ScalarMapping ) and their root elements ( \c anch::xml::Element ), so that documents are read
+ * and written by \c anch::xml::deserialize and \c anch::xml::serialize (and by the other formats):
+ * \code{.sh}
+anch-xsd-gen -i library.xsd -o gen -n library::model -f library   # generates gen/library.hpp and gen/library.cpp
+cat library.xsd | anch-xsd-gen -o gen                            # schema on standard input: gen/models.hpp and gen/models.cpp
+ * \endcode
+ *
+ * Options:
+ * - \c -i / \c --input : schema file, read with the local files it includes and imports (default to standard input:
+ *   locations relative to the current directory) ;
+ * - \c -o / \c --output : output directory, created when needed (default to current directory) ;
+ * - \c -n / \c --namespace : models namespace (default to \c model ) ;
+ * - \c -f / \c --file : generated files base name (default to \c models ) ;
+ * - \c --no-uuid : strings with the UUID pattern are \c std::string instead of \c anch::UUID ;
+ * - \c --no-date : \c xs:dateTime , \c xs:date and \c xs:time are \c std::string instead of
+ *   \c anch::date::DateTime , \c anch::date::Date and \c anch::date::OffsetTime ( \c anch::date::Time without
+ *   offset) ;
+ * - \c --no-constraints : constraints of the facets are not generated (required elements and attributes are still
+ *   checked) ;
+ * - \c --strict : what is not generated exactly ( \c xs:decimal , lists, elements without type, ...) raises an error
+ *   instead of a warning.
+ *
+ * Unchanged files are not rewritten. With CMake, a stamp file tracks the generation:
+ * \code{.cmake}
+set(models_dir ${CMAKE_CURRENT_BINARY_DIR}/gen)
+add_custom_command(
+  OUTPUT ${models_dir}/library.stamp
+  BYPRODUCTS ${models_dir}/library.hpp ${models_dir}/library.cpp
+  COMMAND anch-xsd-gen -i ${CMAKE_CURRENT_SOURCE_DIR}/library.xsd -o ${models_dir} -n library::model -f library
+  COMMAND ${CMAKE_COMMAND} -E touch ${models_dir}/library.stamp
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/library.xsd)
+add_custom_target(library-models DEPENDS ${models_dir}/library.stamp)
+add_executable(library main.cpp ${models_dir}/library.cpp)
+add_dependencies(library library-models)
+target_include_directories(library PRIVATE ${models_dir})
+target_link_libraries(library PRIVATE anch::xml)
+ * \endcode
+ *
+ * The models of this schema:
+ * \include anch-xml/xsd/examples/library.xsd
+ * are used with anch-xml:
+ * \snippet{trimleft} anch-xml/xsd/examples/models.cpp models
+ *
+ * Schemas are mapped as follows ( \ref anch::xsd::generateModels "anch::xsd::generateModels" is the library
+ * function):
+ * - global elements and named complex types are structures with an \c anch::xml::Element (a named type used by
+ *   several global elements keeps the first one), anonymous types are structures named after their parent and their
+ *   element ; global elements of a simple type are not generated (warning) ;
+ * - elements of a sequence are fields in the same order, attributes are \c anch::xml::attribute fields, simple
+ *   contents are an \c anch::xml::text field ( \c value ) and attributes ; the fields of a \c xs:complexContent
+ *   extension are copied ;
+ * - \c minOccurs="0" and \c nillable elements are \c std::optional , repeated elements are \c std::vector
+ *   ( \c minItems , \c maxItems ), recursive elements are \c std::shared_ptr ; the forms written by
+ *   \c anch::xsd::generate are recognized: wrapped collections ( \c anch::xml::wrapped ) and maps ( \c entry ,
+ *   \c key and \c value elements: \c std::map ) ;
+ * - fields which are not in the namespace of their parent element get \c anch::xml::ns ;
+ * - string enumerations are \c enum \c class with an \c anch::ScalarMapping ; other restrictions keep the type of
+ *   their base with the constraints of their facets ( \c length , \c xsdPattern , \c minimum , \c totalDigits on
+ *   integers, ...) ; \c xs:token and its derived types are \c anch::xml::collapse ; \c default values are member
+ *   initializers ;
+ * - built-in types: strings, \c bool , \c int8_t to \c uint64_t ( \c xs:integer is \c int64_t , with the bounds of
+ *   \c xs:positiveInteger , ...), \c float and \c double , dates, UUID ; \c xs:decimal is a \c double (its digits
+ *   facets are not generated), \c xs:list is a \c std::string , \c fixed values are not checked (warnings) ;
+ *   other built-in types ( \c xs:duration , \c xs:base64Binary , \c xs:anyURI , ...) are \c std::string .
+ *
+ * The models of a schema generated by \c anch::xsd::generate give back this schema. A hand-written schema is stable
+ * after one generation: the schemas of its models give the same models and the same schemas (tested at build time,
+ * with documents validated by the schemas and read by the models).
  */

@@ -869,13 +869,16 @@ namespace {
       bound(facets.minExclusive, "minExclusive", "exclusiveMinimum");
       bound(facets.maxInclusive, "maxInclusive", "maximum");
       bound(facets.maxExclusive, "maxExclusive", "exclusiveMaximum");
-      // Digits
+      // Digits: not on floating point numbers (xs:double has no digits facets, anch::xsd::generate would write them
+      // as annotations and the models of its schemas would not have them)
       const auto digits = [&res](const std::optional<std::size_t>& value, std::string_view name) {
 	if(!value) {
 	  return;
 	}
-	if(res.category == Category::INTEGER || res.category == Category::FLOAT) {
+	if(res.category == Category::INTEGER) {
 	  res.constraints.push_back("anch::val::" + std::string(name) + "(" + std::to_string(*value) + ")");
+	} else if(res.category == Category::FLOAT) {
+	  res.lost.push_back(std::string(name) + " " + std::to_string(*value) + " is not generated (floating point number)");
 	} else {
 	  res.lost.push_back(std::string(name) + " " + std::to_string(*value) + " is not generated");
 	}

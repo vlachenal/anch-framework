@@ -34,7 +34,7 @@
  * | \ref page_sql "anch-sql" | SQL abstraction layer and connection pools for MySQL/MariaDB, PostgreSQL and SQLite |
  * | \ref page_csv "anch-csv" | CSV records reading and writing (RFC 4180), as streams |
  * | \ref page_xml "anch-xml" | XML 1.0 objects mapping, DOM, SAX reader, reader and writer contexts with namespaces, safe for untrusted documents |
- * | \ref page_xsd "anch-xsd" | XML schemas (XSD): generation from the descriptions of objects, reading, writing, native validation of documents |
+ * | \ref page_xsd "anch-xsd" | XML schemas (XSD): generation from the descriptions of objects, reading, writing, native validation of documents, models generator (\c anch-xsd-gen ) |
  * | \ref page_codec "anch-codec" | Codecs (media types, negotiation) and format plugins: JSON, CSV, XML, Protocol Buffers, Thrift |
  * | \ref page_cache "anch-cache" | Cache API, local cache (segmented LRU, weights, expirations, single load of a key) and distributed caches: memcached, Redis |
  * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ, STOMP (RabbitMQ, ActiveMQ, Artemis), Kafka, Redis streams |

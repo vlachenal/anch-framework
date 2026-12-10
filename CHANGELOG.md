@@ -33,7 +33,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
     imports; constraints as facets, other ones as annotations and warnings), `anch::xsd::write` writes them,
     `anch::xsd::parse` / `load` read them (supported subset, other constructs refused with their path,
     `xs:include` and `xs:import` found by a `Resolver`), `anch::xsd::Validator` validates documents against
-    them (native, streamed, errors with their path);
+    them (native, streamed, errors with their path), `anch::xsd::generateModels` and the `anch-xsd-gen` tool
+    (installed) generate C++ models (structures, enumerations, descriptions with the XML options and the constraints
+    of the facets, root elements) from schemas, stable after one generation;
   - DOM (`anch::xml::dom`: `parse`, `Document`, `Element`, `Node`, `serialize` with the missing namespace
     declarations added);
   - SAX reader (`anch::xml::Reader`: `XMLItem`, read bytes and `MappingError` notified to `anch::events` observers);
