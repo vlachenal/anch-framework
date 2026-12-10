@@ -24,7 +24,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   without external dependency:
   - objects mapping: `anch::xml::serialize` / `deserialize` of objects described by `anch::Mapping`, of collections,
     maps and `anch::Flux` of them, on streams; `XMLMapper`, `XmlFormat`; field options `attribute`, `text`,
-    `wrapped`, `ns`, `collapse`; root elements declared by `anch::xml::Element<T>`; strict reading in the
+    `wrapped`, `name` (XML name of a field, the other formats keep the name of the field), `ns`, `collapse`; root elements declared by `anch::xml::Element<T>`; strict reading in the
     registration order, `xsi:nil` only on nullable values and `xsi:type` refused (as XML Schema), anch-val
     constraints, errors with the XPath of the value;
   - XML schemas, in a library of their own (target `anch::xsd`, option `ANCH_BUILD_XSD`, `anch-xml/xsd/`):

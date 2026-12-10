@@ -135,6 +135,26 @@ namespace anch::xml::detail {
   }
 
   /*!
+   * XML name of a field
+   *
+   * \param field the field name
+   * \param constraints the constraints and options
+   *
+   * \return the name of the \ref anch::xml::name option, the field name without it
+   */
+  template<typename... C>
+  std::string
+  nameOf(const std::string& field, const C&... constraints) {
+    std::string name = field;
+    ([&name](const auto& constraint) {
+      if constexpr (std::same_as<std::remove_cvref_t<decltype(constraint)>, anch::xml::NameOption>) {
+	name = constraint.name;
+      }
+    }(constraints), ...);
+    return name;
+  }
+
+  /*!
    * Namespace of a field
    *
    * \param constraints the constraints and options
@@ -580,7 +600,7 @@ namespace anch::xml {
   template<typename T>
   template<typename P, typename G, typename S, typename... C>
   void
-  ObjectMapper<T>::add(const std::string& name, G get, S set, C&&... constraints) {
+  ObjectMapper<T>::add(const std::string& field, G get, S set, C&&... constraints) {
     static_assert(!std::is_reference_v<P>, "XML fields can not be references");
     using V = anch::xml::detail::ValueType<P>;
     constexpr bool required = anch::val::isRequired<std::remove_cvref_t<C>...>();
@@ -593,6 +613,9 @@ namespace anch::xml {
     static_assert(!anch::xml::detail::hasOption<anch::xml::WrappedOption, C...>() || anch::xml::detail::Repeated<P>,
 		  "anch::xml::wrapped is an option of collections");
     static_assert(!collapse || std::same_as<V, std::string>, "anch::xml::collapse is an option of strings");
+    static_assert(!(text && anch::xml::detail::hasOption<anch::xml::NameOption, C...>()),
+		  "anch::xml::name is not an option of the text");
+    const std::string name = anch::xml::detail::nameOf(field, constraints...);
     const std::string wrapper = anch::xml::detail::wrapperOf(constraints...);
     std::optional<std::string> uri = anch::xml::detail::namespaceOf(constraints...);
 

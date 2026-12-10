@@ -28,11 +28,13 @@
  * - \ref anch::xml::attribute "anch::xml::attribute": the field is an attribute (scalars) ;
  * - \ref anch::xml::text "anch::xml::text": the field is the text of the element (with attributes only) ;
  * - \ref anch::xml::wrapped "anch::xml::wrapped(name)": the items of a collection are in a wrapper element ;
+ * - \ref anch::xml::name "anch::xml::name(name)": name of the element or of the attribute in XML documents
+ *   instead of the name of the field (with \c wrapped , name of the items) ;
  * - \ref anch::xml::ns "anch::xml::ns(uri)": namespace of the field ;
  * - \ref anch::xml::collapse "anch::xml::collapse": white spaces of a string are collapsed when it is read.
  * \snippet{trimleft} anch-xml/examples/mapping.cpp model
  *
- * Other fields are child elements named as the field, in the registration order (\c xs:sequence ), in the
+ * Other fields are child elements named as the field (or by \c anch::xml::name ), in the registration order (\c xs:sequence ), in the
  * namespace of the element of their object. Collections are repeated elements, maps are \c entry elements with a
  * \c key and a \c value , absent \c std::optional and pointers are not written (\c xsi:nil="true" is read).
  * Scalars are strings, booleans, numbers (\c INF , \c -INF and \c NaN of XSD), UUID, dates and the types of an

@@ -547,7 +547,7 @@ namespace anch::xsd::detail {
   template<typename T>
   template<typename P, typename... C>
   void
-  TypeMapper<T>::add(const std::string& name, bool both, const C&... constraints) {
+  TypeMapper<T>::add(const std::string& field, bool both, const C&... constraints) {
     using V = anch::xml::detail::ValueType<P>;
     constexpr bool required = anch::val::isRequired<std::remove_cvref_t<C>...>();
     constexpr bool attribute = anch::xml::detail::hasOption<anch::xml::AttributeOption, C...>();
@@ -557,6 +557,9 @@ namespace anch::xsd::detail {
     static_assert(!anch::xml::detail::hasOption<anch::xml::WrappedOption, C...>() || anch::xml::detail::Repeated<P>,
 		  "anch::xml::wrapped is an option of collections");
     static_assert(!collapse || std::same_as<V, std::string>, "anch::xml::collapse is an option of strings");
+    static_assert(!(text && anch::xml::detail::hasOption<anch::xml::NameOption, C...>()),
+		  "anch::xml::name is not an option of the text");
+    const std::string name = anch::xml::detail::nameOf(field, constraints...);
     const std::optional<std::string> ns = anch::xml::detail::namespaceOf(constraints...);
     std::vector<std::string> notes;
 

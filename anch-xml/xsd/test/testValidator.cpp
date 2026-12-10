@@ -107,6 +107,31 @@ struct anch::xml::Element<Animal> {
   static constexpr std::string_view name = "animal";
   static constexpr std::string_view ns = "urn:animals";
 };
+// XML names different from the names of the fields
+struct Book {
+  int id = 0;
+  std::string title;
+  std::vector<std::string> photoUrls;
+  std::vector<std::string> tags;
+};
+
+template<>
+struct anch::Mapping<Book> {
+  static void
+  registerObject(anch::ObjectMapper<Book> auto& mapper) {
+    mapper
+      .registerField("identifier", &Book::id, anch::xml::attribute, anch::xml::name("id"), anch::val::required)
+      .registerField("title", &Book::title, anch::xml::name("label"), anch::val::required)
+      .registerField("photoUrls", &Book::photoUrls, anch::xml::wrapped("photoUrls"), anch::xml::name("photoUrl"))
+      .registerField("tags", &Book::tags, anch::xml::name("tag"))
+      ;
+  }
+};
+
+template<>
+struct anch::xml::Element<Book> {
+  static constexpr std::string_view name = "book";
+};
 // Model -
 
 namespace {
@@ -395,11 +420,32 @@ testSchemaErrors() {
 }
 
 void
+testNames() {
+  // Elements and attributes named by anch::xml::name in the schema
+  const anch::xsd::SchemaSet schemas = anch::xsd::generate<Book>().schemas;
+  const std::string schema = anch::xsd::write(*schemas.find(""));
+  for(std::string_view part : {R"(<xs:element name="label" type="xs:string"/>)", R"(<xs:element name="photoUrls" minOccurs="0">)",
+			       R"(<xs:element name="photoUrl" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>)",
+			       R"(<xs:element name="tag" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>)",
+			       R"(<xs:attribute name="id" type="xs:int" use="required"/>)"}) {
+    anch::ut::assertThat(schema.find(part) != std::string::npos, "'{}' not found in: {}", part, schema);
+  }
+  // Documents written by the mapping are valid, documents with the names of the fields are not
+  const Validator validator(schemas);
+  validator.validate(anch::xml::serialize(Book{7, "Dune", {"a.png"}, {"sf"}}));
+  anch::ut::assertThat(refused(validator, R"(<book id="7"><title>Dune</title></book>)", ErrorCode::MISSING_FIELD,
+			       "/book/label"), "Name of the field");
+  anch::ut::assertThat(refused(validator, R"(<book identifier="7"><label>Dune</label></book>)",
+			       ErrorCode::UNEXPECTED_FIELD, "/book/@identifier"), "Name of the attribute field");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH XML schemas validation unit tests")
     .description("Test AnCH XML schemas validator")
     .add("generated", testGenerated)
+    .add("names", testNames)
     .add("generated-errors", testGeneratedErrors)
     .add("hand-written", testHandWritten)
     .add("builtins", testBuiltins)
