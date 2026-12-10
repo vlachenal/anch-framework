@@ -42,8 +42,9 @@ struct anch::Mapping<Pet> {
     mapper
       .registerField("id", &Pet::id, anch::xml::attribute, anch::val::required)
       .registerField("name", &Pet::name, anch::val::required, anch::val::maxLength(32))
-      .registerField("tag", &Pet::tags, anch::xml::wrapped("tags")) // <tags><tag>...</tag></tags>
-      .registerField("owner", &Pet::owner)                           // absent when empty
+      // JSON "tags" array, XML <tags><tag>...</tag></tags>
+      .registerField("tags", &Pet::tags, anch::xml::wrapped("tags"), anch::xml::name("tag"))
+      .registerField("owner", &Pet::owner) // absent when empty
       ;
   }
 };

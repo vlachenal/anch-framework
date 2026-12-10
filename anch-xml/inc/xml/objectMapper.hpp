@@ -330,13 +330,13 @@ namespace anch::xml {
     /*!
      * Register a field
      *
-     * \param name the field name
+     * \param field the field name (its XML name is given by \ref anch::xml::name when present)
      * \param get the getter ( \c nullptr when the field is not written)
      * \param set the setter ( \c nullptr when the field is not read)
      * \param constraints the constraints and field options
      */
     template<typename P, typename G, typename S, typename... C>
-    void add(const std::string& name, G get, S set, C&&... constraints);
+    void add(const std::string& field, G get, S set, C&&... constraints);
 
     /*!
      * Raise the error of a missing required field

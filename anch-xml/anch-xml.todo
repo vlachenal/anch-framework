@@ -131,7 +131,7 @@ Proposition
 5. XSD natif, sans xmllint (révision du 2026-12-08, voir « Étape 5 » plus bas) : modèle de schéma et génération
    (X1), lecture des XSD (X2), validateur (X3) ; une PR, un push par étape.
 6. Faite le 2026-12-10. anch-xsd-gen : modèles générés à partir des XSD (anch::xsd::generateModels), exécutable.
-7. anch-oas-gen appelle anch-xml-gen (objets xml d'OpenAPI, corps application/xml).
+7. XML dans anch-oas-gen (objets xml d'OpenAPI, corps application/xml) : voir « Étape 7 ».
 
 Étape 6 : générateur de modèles (validée le 2026-12-08 : anch-xsd, champs recopiés, decimal -> double, list -> std::string, G1 / G2)
 - Nom : les XSD sont dans anch-xsd (anch::xsd) ; le générateur suit : anch::xsd::generateModels(SchemaSet,
@@ -197,6 +197,54 @@ Proposition
     les documents (xsd-order.xml écrit à la main, xsd-zoo.xml) sont validés par les schémas, lus et réécrits par les
     deux modèles à l'identique, et que les documents invalides sont refusés par le validateur et par le mapping ;
   - un tableau vide encapsulé est écrit (<photos/>) alors que le schéma le déclare facultatif : valide, gardé.
+
+Étape 7 : XML dans anch-oas-gen (proposition du 2026-12-10, validée le 2026-12-10 : Q1 --xsd en plus, Q2 option
+anch::xml::name dans une PR à part, Q3 automatique avec --xml / --no-xml)
+- Constat : anch-oas ne lit pas l'objet xml d'OpenAPI (name, namespace, prefix, attribute, wrapped) et ses points
+  d'accès ne connaissent pas application/xml ni text/xml (corps ignorés ou flux bruts). Les modèles générés ont déjà
+  anch::Mapping (commun aux formats) : il leur manque les options XML et anch::xml::Element<T>.
+- Le générateur XSD (anch::xsd::generateModels) ne s'applique pas tel quel : il part d'un schéma XSD, alors que les
+  modèles anch-oas viennent de JSON Schema (nullable, additionalProperties, allOf, ...). La proposition n'utilise
+  donc pas generateModels mais génère les mêmes formes (options XML, Element<T>) dans anch-oas, sans dépendance à
+  anch-xsd : le schéma XSD d'une API s'obtient des modèles générés par anch::xsd::generate<T...>() (documenté).
+- Lecture (spec.hpp) : Schema::xml (XmlObject : name, namespace, prefix, attribute, wrapped).
+- Modèles, quand l'API a des corps XML ou des objets xml (option --no-xml pour ne rien générer, --xml pour forcer) :
+  - composant objet -> anch::xml::Element<T> : name = xml.name ou nom du composant, ns = xml.namespace ;
+  - propriété : xml.attribute -> anch::xml::attribute ; xml.namespace -> anch::xml::ns ; xml.prefix ignoré (anch-xml
+    choisit les préfixes, avertissement) ;
+  - tableau : sans wrapped, éléments répétés nommés comme la propriété (défaut d'OpenAPI et d'anch-xml) ; avec
+    wrapped, anch::xml::wrapped(enveloppe) et éléments nommés items.xml.name ;
+  - xml.name d'une propriété (ou des items) différent du nom JSON : anch::Mapping n'a qu'un nom par champ ; voir
+    question Q2 ;
+  - additionalProperties -> entry / key / value (forme anch-xml, non standard OpenAPI : avertissement) ;
+- Points d'accès : application/xml -> anch::codec::Xml, text/xml -> anch::codec::XmlText (anch-codec-xml),
+  ajoutés à consumes / produces comme JSON (même schéma que les autres types de média, sinon avertissement comme
+  les formulaires) ; en-tête codec/xml.hpp et lien anch::codec-xml quand ils sont utilisés.
+- Tests : petstore.json enrichi d'objets xml et de corps application/xml ; textes générés (testGenerator) ; modèles
+  compilés : document XML lu et écrit, schéma généré par anch::xsd::generate validant les documents ; points
+  d'accès serveur et client en XML (testEndpoints).
+- Documentation : anch-oas.dox (tableau de correspondance xml), CHANGELOG, CLAUDE.md.
+- Décisions (2026-12-10) :
+  Q1. Options XML et Element<T> générés par anch-oas (pas de conversion OAS -> XSD -> modèles) ; en plus, option
+      --xsd d'anch-oas-gen : schémas OpenAPI convertis en anch::xsd::SchemaSet et écrits par anch::xsd::write
+      (NAME.xsd, un fichier par espace de noms), dépendance d'anch-oas à anch-xsd quand ANCH_BUILD_XSD est ON
+      (sinon l'option est absente) ; test : le XSD écrit est égal à celui de anch::xsd::generate<T...>() sur les
+      modèles générés, aux annotations près.
+  Q2. Option de champ anch::xml::name("...") dans anch-xml, PR à part avant l'étape 7 (7a, branche xml-name) :
+      nom de l'élément ou de l'attribut en XML à la place du nom du champ (avec wrapped : nom des éléments répétés,
+      l'enveloppe gardant le nom de wrapped) ; pris en compte par le mapping (lecture, écriture, chemins XPath) et
+      par anch::xsd::generate ; generateModels n'en a pas besoin (le champ y porte déjà le nom XML) ; les autres
+      formats l'ignorent.
+  Q3. Génération automatique quand l'API a des corps XML ou des objets xml, --xml pour forcer, --no-xml pour ne rien
+      générer.
+- Découpage : 7a option anch::xml::name (PR à part) ; 7b anch-oas-gen (lecture xml, modèles, points d'accès,
+  --xsd).
+- 7a fait (2026-12-10, branche xml-name) : NameOption / anch::xml::name dans xml/fieldOptions.hpp, appliqué au début
+  de ObjectMapper::add et de xsd TypeMapper::add (nom XML partout : éléments, attributs, éléments d'une collection
+  encapsulée, chemins des erreurs) ; refusé avec anch::xml::text (static_assert) ; tests anch-xml-mapping-names et
+  anch-xsd-validator-names ; exemple mapping.cpp.
+  Défaut constaté, antérieur, non corrigé : une contrainte items(...) d'une collection encapsulée échoue avec le
+  chemin /objet/enveloppe[2] au lieu de /objet/enveloppe/élément[2] (vérification dans finish, après lecture).
 
 Questions (tranchées le 2026-12-06)
 -----------------------------------

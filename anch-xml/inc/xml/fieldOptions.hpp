@@ -124,7 +124,7 @@ namespace anch::xml {
   };
 
   /*!
-   * Wrap the items of a collection field (named as the field) in an element
+   * Wrap the items of a collection field (named as the field, or by \ref anch::xml::name ) in an element
    *
    * \param name the name of the wrapper element
    *
@@ -158,6 +158,31 @@ namespace anch::xml {
   inline anch::xml::NamespaceOption
   ns(std::string_view uri) {
     return anch::xml::NamespaceOption{std::string(uri)};
+  }
+
+  /*!
+   * \brief Field option: name of the element or of the attribute of the field in XML documents (the name of the field
+   * by default, which is kept by the other formats); with \ref anch::xml::wrapped , name of the items
+   *
+   * \since 0.4
+   */
+  struct NameOption {
+    /*! Field option of a format ( \c anch::FieldOption ) */
+    using FieldOption = void;
+    /*! Element or attribute name */
+    std::string name;
+  };
+
+  /*!
+   * Name of a field in XML documents
+   *
+   * \param name the element or attribute name
+   *
+   * \return the option
+   */
+  inline anch::xml::NameOption
+  name(std::string_view name) {
+    return anch::xml::NameOption{std::string(name)};
   }
 
 }  // anch::xml

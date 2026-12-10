@@ -163,6 +163,33 @@ template<>
 struct anch::xml::Element<Counter> {
   static constexpr std::string_view name = "counter";
 };
+// XML names different from the names of the fields (kept by the other formats)
+struct Book {
+  int id = 0;
+  std::string title;
+  std::vector<std::string> photoUrls;
+  std::vector<std::string> tags;
+  bool operator==(const Book&) const = default;
+};
+
+template<>
+struct anch::Mapping<Book> {
+  static void
+  registerObject(anch::ObjectMapper<Book> auto& mapper) {
+    mapper
+      .registerField("identifier", &Book::id, anch::xml::attribute, anch::xml::name("id"), anch::val::required)
+      .registerField("title", &Book::title, anch::xml::name("label"), anch::val::required)
+      .registerField("photoUrls", &Book::photoUrls, anch::xml::wrapped("photoUrls"), anch::xml::name("photoUrl"),
+		     anch::val::items(anch::val::maxLength(8)))
+      .registerField("tags", &Book::tags, anch::xml::name("tag"))
+      ;
+  }
+};
+
+template<>
+struct anch::xml::Element<Book> {
+  static constexpr std::string_view name = "book";
+};
 // Model -
 
 static_assert(anch::ObjectMapper<anch::xml::ObjectMapper<Pet>, Pet>);
@@ -405,6 +432,36 @@ testFormat() {
 }
 
 void
+testNames() {
+  const Book book{7, "Dune", {"a.png", "b.png"}, {"sf"}};
+  const std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><book id=\"7\"><label>Dune</label>"
+    "<photoUrls><photoUrl>a.png</photoUrl><photoUrl>b.png</photoUrl></photoUrls><tag>sf</tag></book>";
+  const std::string written = anch::xml::serialize(book);
+  anch::ut::assertThat(written == xml, "Written: {}", written);
+  std::istringstream input(xml);
+  anch::ut::assertThat(anch::xml::deserialize<Book>(input) == book, "Book is not read");
+  // Paths and unknown fields with the XML names
+  const auto refused = [](const std::string& doc, ErrorCode code, const std::string& path) {
+    try {
+      std::istringstream in(doc);
+      anch::xml::deserialize<Book>(in);
+    } catch(const MappingError& err) {
+      anch::ut::assertThat(err.getErrorCode() == code && err.getPath() == path, "'{}': code {}, path '{}' ({})", doc,
+			   static_cast<int>(err.getErrorCode()), err.getPath(), err.what());
+      return;
+    }
+    anch::ut::assertThat(false, "'{}' should be refused", doc);
+  };
+  refused("<book id=\"7\"></book>", ErrorCode::MISSING_FIELD, "/book/label");
+  refused("<book><label>Dune</label></book>", ErrorCode::MISSING_FIELD, "/book/@id");
+  refused("<book id=\"7\"><title>Dune</title></book>", ErrorCode::UNEXPECTED_FIELD, "/book");
+  refused("<book id=\"7\"><label>Dune</label><photoUrls><photoUrl>a.png</photoUrl><photoUrl><x/></photoUrl>"
+	  "</photoUrls></book>", ErrorCode::UNEXPECTED_FIELD, "/book/photoUrls/photoUrl[2]");
+  refused("<book id=\"7\"><label>Dune</label><photoUrls><photo>a.png</photo></photoUrls></book>",
+	  ErrorCode::UNEXPECTED_FIELD, "/book/photoUrls");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH XML objects mapping unit tests")
@@ -415,5 +472,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("errors", testErrors)
     .add("collections", testCollections)
     .add("format", testFormat)
+    .add("names", testNames)
     ;
 }

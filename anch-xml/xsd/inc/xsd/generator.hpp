@@ -397,12 +397,12 @@ namespace anch::xsd::detail {
     /*!
      * Add a field to the type
      *
-     * \param name the field name
+     * \param field the field name (its XML name is given by \ref anch::xml::name when present)
      * \param both the field is read and written
      * \param constraints the constraints and options
      */
     template<typename P, typename... C>
-    void add(const std::string& name, bool both, const C&... constraints);
+    void add(const std::string& field, bool both, const C&... constraints);
 
     /*!
      * Add an element to the sequence: local element in the schema namespace or without namespace, reference to a
