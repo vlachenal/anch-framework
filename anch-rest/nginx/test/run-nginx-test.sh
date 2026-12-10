@@ -219,14 +219,19 @@ check "thread pool off: serialized slow requests >= 1.9 s (${blocking} ms)" 'yes
 
 # Graceful shutdown: workers exit when their requests are closed (a request which is never closed, as a cancelled
 # HTTP/2 stream whose handler waits forever, keeps them running)
+# The master is not a child of this script: in a container whose init process does not reap orphans (CI jobs), it
+# stays a zombie once exited, still found by kill -0 (ps reports its state)
+running() {
+  ps -o stat= -p "$1" 2> /dev/null | grep -qv '^Z'
+}
 master=$(cat "${work}/nginx.pid")
 kill -QUIT "${master}"
 trap - EXIT
 for _ in $(seq 100); do
-  kill -0 "${master}" 2> /dev/null || break
+  running "${master}" || break
   sleep 0.1
 done
-stopped=$(kill -0 "${master}" 2> /dev/null && echo running || echo stopped)
+stopped=$(running "${master}" && echo running || echo stopped)
 check "graceful shutdown in 10 s" 'stopped' "${stopped}"
 if [ "${stopped}" = running ]; then
   # Workers first: they are not children of the master anymore once it is killed
