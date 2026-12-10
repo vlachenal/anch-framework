@@ -300,6 +300,13 @@ branche xsd-runtime, validée le 2026-12-10)
   décrits : typeid(T).name() ; erreurs nouvelles (descriptions incohérentes) : objet inconnu, racine sans élément,
   attribut ou texte non scalaire, map sans valeur. Tests existants inchangés et verts ; test descriptions
   (descriptions écrites à la main == generate<Book>()) ; exemple describe.
+- S fait (2026-12-10) : anch-oas-gen --xsd (ModelOptions::xsd, implique xml, refusé avec xml=false ;
+  GeneratedModels::schemas : ns, location, content), src/oas/xsdGenerator.cpp construit les Descriptions depuis
+  les modèles (contraintes structurées Check à côté du code C++, options XML structurées des champs ; nombres au
+  type de leur littéral C++, valeurs autorisées au type du champ), toutes les classes sont racines dans l'ordre de
+  déclaration ; emplacement NAME.xsd sans espace de noms ; anch-oas lié en privé à anch-xsd s'il est construit
+  (ANCH_OAS_XSD), sinon erreur à la génération. Tests : gen-xsd, xml-generated-schemas (library.json, composant
+  Stock pour les contraintes : fichiers écrits == anch::xsd::generate<Publisher, Book, Stock>()).
 
 Questions (tranchées le 2026-12-06)
 -----------------------------------

@@ -69,6 +69,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   bodies (`--xml` / `--no-xml`, `ModelOptions::xml`): `xml` objects read (`anch::oas::XmlObject`), field options
   (`attribute`, `name`, `wrapped`, `ns`) and root elements (`anch::xml::Element`); `application/xml` and `text/xml`
   bodies of objects use `anch::codec::Xml` and `anch::codec::XmlText` in the generated endpoints.
+- anch-oas: XML schemas of the generated models (`--xsd`, `ModelOptions::xsd`, `GeneratedModels::schemas`): one
+  schema by namespace, every model is a root element, the schemas anch-xsd generates from the compiled models
+  (anch-oas is linked with anch-xsd when it is built).
 - anch-oas: enumerations are generated with their `anch::ScalarMapping` in the models header, instead of anch-json
   mappers in the source file (the source only includes the header). Their texts are used by every format.
 

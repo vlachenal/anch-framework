@@ -1,6 +1,12 @@
 # AnCH OAS: OpenAPI 3.0 document parsing and code generation (models for now)
 anch_add_library(anch-oas
   PUBLIC_DEPS anch::json)
+# XML schemas of the models (--xsd) with anch-xsd +
+if(TARGET anch::xsd)
+  target_link_libraries(anch-oas PRIVATE anch::xsd)
+  target_compile_definitions(anch-oas PRIVATE ANCH_OAS_XSD)
+endif()
+# XML schemas of the models (--xsd) with anch-xsd -
 
 # Models generator +
 anch_add_executable(anch-oas-gen SOURCES utils/oasGen.cpp

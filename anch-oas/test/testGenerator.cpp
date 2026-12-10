@@ -695,6 +695,41 @@ testXml() {
 }
 
 void
+testXsd() {
+  const std::string document = spec(R"({"A":{"type":"object","required":["x"],"properties":{
+    "x":{"type":"string","maxLength":3,"pattern":"^a"},"b":{"$ref":"#/components/schemas/B"}}},
+    "B":{"type":"object","xml":{"namespace":"urn:b"},"properties":{"y":{"type":"integer","format":"int32","minimum":1}}}})");
+  ModelOptions options;
+  // Without xsd option: no schema
+  anch::ut::assertThat(generate(document, options).schemas.empty(), "No schema expected");
+  // Schemas imply XML: one schema by namespace
+  options.xsd = true;
+  GeneratedModels models = generate(document, options);
+  contains(models.header, "struct anch::xml::Element<::model::A> {");
+  anch::ut::assertThat(models.schemas.size() == 2, "2 schemas expected: {}", models.schemas.size());
+  anch::ut::assertThat(models.schemas[0].ns.empty() && models.schemas[0].location == "models.xsd"
+		       && models.schemas[1].ns == "urn:b" && models.schemas[1].location == "urn_b.xsd", "Locations");
+  // Fields are in the namespace of the element of their object: B is anonymous in A
+  contains(models.schemas[0].content, "<xs:element name=\"b\" minOccurs=\"0\" nillable=\"true\">\n        <xs:complexType>");
+  contains(models.schemas[0].content, "<xs:element name=\"A\" type=\"A\"/>");
+  contains(models.schemas[0].content, "<xs:maxLength value=\"3\"/>");
+  contains(models.schemas[1].content, "<xs:element name=\"B\" type=\"tns:B\"/>");
+  contains(models.schemas[1].content, "<xs:minInclusive value=\"1\"/>");
+  anch::ut::assertThat(std::find(models.warnings.begin(), models.warnings.end(),
+				 "/A/x: pattern (ECMAScript) '^a' is not expressed by the schema") != models.warnings.end(),
+		       "Pattern warning expected");
+  // Schemas need XML
+  options.xml = false;
+  checkError<GeneratorError>([&]() { generate(document, options); }, "XML schemas need the XML representation");
+  // Recursion in another namespace than the one of the model element
+  options.xml = std::nullopt;
+  checkError<GeneratorError>([&]() {
+    generate(spec(R"({"C":{"type":"object","properties":{"c":{"$ref":"#/components/schemas/C","xml":{"namespace":"urn:c"}}}}})"),
+	     options);
+  }, "XML schemas: /C/c/c: recursive XML type");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH OAS generator unit tests")
@@ -724,5 +759,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("gen-forms", testForms)
     .add("gen-raw-body", testRawBody)
     .add("gen-xml", testXml)
+    .add("gen-xsd", testXsd)
     ;
 }
