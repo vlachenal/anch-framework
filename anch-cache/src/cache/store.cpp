@@ -94,6 +94,31 @@ StoreConfiguration::parameter(std::string_view key) const {
   }
   return std::string_view(iter->second);
 }
+int64_t
+StoreConfiguration::integer(std::string_view key, int64_t defaultValue, int64_t min, int64_t max) const {
+  std::optional<std::string_view> value = parameter(key);
+  if(!value) {
+    return defaultValue;
+  }
+  int64_t res = 0;
+  const auto [ptr, error] = std::from_chars(value->data(), value->data() + value->size(), res);
+  if(error != std::errc() || ptr != value->data() + value->size() || res < min || res > max) {
+    throw CacheException("Cache configuration " + name + ": invalid " + std::string(key) + " '" + std::string(*value) + "'");
+  }
+  return res;
+}
+
+bool
+StoreConfiguration::boolean(std::string_view key, bool defaultValue) const {
+  std::optional<std::string_view> value = parameter(key);
+  if(!value) {
+    return defaultValue;
+  }
+  if(*value != "true" && *value != "false") {
+    throw CacheException("Cache configuration " + name + ": invalid " + std::string(key) + " '" + std::string(*value) + "'");
+  }
+  return *value == "true";
+}
 // StoreConfiguration -
 
 // Store +

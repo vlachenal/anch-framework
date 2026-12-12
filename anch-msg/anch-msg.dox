@@ -75,6 +75,11 @@ prefetch=20
  * \c libanch-msg-\<driver\>.so library (\c dlopen ):
  * \snippet{trimleft} anch-msg/examples/msg.cpp factory
  *
+ * Drivers read their parameters with \ref anch::msg::ConnectionConfiguration::integer "integer" and
+ * \ref anch::msg::ConnectionConfiguration::boolean "boolean" (errors name the configuration and the parameter), the
+ * TLS parameters with \ref anch::network::tlsOptions "anch::network::tlsOptions", and write the message attributes
+ * which have no native property in the headers named by \c msg/driver.hpp ( \ref anch::msg::driver ).
+ *
  * \section msg_rabbitmq_sec RabbitMQ
  *
  * The RabbitMQ driver (target \c anch::msg-rabbitmq , library \c libanch-msg-rabbitmq.so , option

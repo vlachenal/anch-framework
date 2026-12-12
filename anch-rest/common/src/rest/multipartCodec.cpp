@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/multipartCodec.hpp"
+#include "stringUtils.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -193,7 +194,7 @@ namespace {
     if(language == std::string_view::npos) {
       return std::nullopt;
     }
-    return anch::rest::percentDecode(value.substr(language + 1));
+    return anch::percentDecode(value.substr(language + 1));
   }
 
   /*! Part headers: name, file name, media type and other headers */

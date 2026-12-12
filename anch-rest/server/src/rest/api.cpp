@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/api.hpp"
+#include "stringUtils.hpp"
 
 #include "codec/text.hpp"
 
@@ -420,7 +421,7 @@ Api::match(const Request& request) const {
   // Decode path segments
   std::vector<std::string> segments;
   for(std::string_view segment : splitPath(request.getPath())) {
-    std::optional<std::string> decoded = anch::rest::percentDecode(segment);
+    std::optional<std::string> decoded = anch::percentDecode(segment);
     if(!decoded) {
       throw HttpException(Status::BAD_REQUEST, "Invalid path encoding");
     }

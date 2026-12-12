@@ -21,7 +21,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <string>
+#include <string_view>
 
 namespace anch {
 
@@ -42,6 +44,31 @@ namespace anch {
    * \param value the string to transform
    */
   void toUpper(std::string& value);
+
+  /*!
+   * Decode a percent-encoded string (URL components, RFC 3986)
+   *
+   * \param value the value to decode
+   * \param plusAsSpace decode \c + as space (query strings, \c application/x-www-form-urlencoded )
+   *
+   * \return the decoded value, \c std::nullopt when an escape sequence is invalid ( \c % not followed by two
+   *         hexadecimal digits)
+   *
+   * \since 0.4
+   */
+  std::optional<std::string> percentDecode(std::string_view value, bool plusAsSpace = false);
+
+  /*!
+   * Percent-encode a string: RFC 3986 unreserved characters ( \c [A-Za-z0-9-._~] ) are kept, other bytes are
+   * encoded ( \c %XX in upper case)
+   *
+   * \param value the value to encode
+   *
+   * \return the encoded value
+   *
+   * \since 0.4
+   */
+  std::string percentEncode(std::string_view value);
 
 }  // anch
 

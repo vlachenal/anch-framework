@@ -83,30 +83,6 @@ namespace {
   /*! Connections pool */
   using Pool = anch::ResourcePool<Link, Target, open>;
 
-  /*!
-   * Integer parameter
-   *
-   * \param configuration the store configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   * \param min the minimum value
-   *
-   * \return the value
-   */
-  int64_t
-  integer(const StoreConfiguration& configuration, std::string_view key, int64_t defaultValue, int64_t min) {
-    std::optional<std::string_view> text = configuration.parameter(key);
-    if(!text) {
-      return defaultValue;
-    }
-    int64_t value = 0;
-    auto [end, status] = std::from_chars(text->data(), text->data() + text->size(), value);
-    if(status != std::errc() || end != text->data() + text->size() || value < min) {
-      throw CacheException("Cache configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			   + std::string(*text) + "'");
-    }
-    return value;
-  }
 
   /*!
    * Redis store
@@ -130,11 +106,11 @@ namespace {
      */
     explicit RedisStore(const StoreConfiguration& configuration):
       Store(configuration, Failures::THROW), _prefix(configuration.parameter("key-prefix").value_or("")),
-      _timeout(integer(configuration, "timeout", 1000, 1)),
+      _timeout(configuration.integer("timeout", 1000, 1)),
       _endpoint(std::make_shared<const anch::redis::Endpoint>(
 	anch::redis::endpointOf("Cache configuration " + configuration.name, configuration.parameters, logger(), raise))),
       _pool() {
-      const std::size_t size = static_cast<std::size_t>(integer(configuration, "pool", 8, 1));
+      const std::size_t size = static_cast<std::size_t>(configuration.integer("pool", 8, 1));
       _pool = std::make_unique<Pool>(Target{_endpoint, _timeout}, size, 0, _timeout);
     }
 

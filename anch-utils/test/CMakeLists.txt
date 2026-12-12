@@ -71,6 +71,8 @@ add_test(NAME anch-convert-string-types COMMAND anch-convert-test -t conv-string
 add_test(NAME anch-convert-try-convert COMMAND anch-convert-test -t conv-try-convert)
 add_test(NAME anch-string-utils-upper COMMAND anch-string-utils-test -t to-upper)
 add_test(NAME anch-string-utils-lower COMMAND anch-string-utils-test -t to-lower)
+add_test(NAME anch-string-utils-percent-decode COMMAND anch-string-utils-test -t percent-decode)
+add_test(NAME anch-string-utils-percent-encode COMMAND anch-string-utils-test -t percent-encode)
 add_test(NAME anch-singleton-seq-no-wait COMMAND anch-singleton-test -t seq-no-wait)
 add_test(NAME anch-singleton-parallel-wait COMMAND anch-singleton-test -t parallel-wait)
 add_test(NAME anch-singleton-retry-on-error COMMAND anch-singleton-test -t retry-on-error)

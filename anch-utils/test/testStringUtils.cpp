@@ -21,8 +21,8 @@
 
 #include "stringUtils.hpp"
 
-#include "ut/unit.hpp"
 #include "ut/assert.hpp"
+#include "ut/unit.hpp"
 
 std::string orig;
 
@@ -57,6 +57,24 @@ testToLower() {
 }
 
 void
+testPercentDecode() {
+  anch::ut::assertThat(anch::percentDecode("a%20b%2Fc%c3%a9") == "a b/c\xC3\xA9", "Unexpected decoded value '{}'",
+		       anch::percentDecode("a%20b%2Fc%c3%a9").value_or("<invalid>"));
+  anch::ut::assertThat(anch::percentDecode("a+b") == "a+b", "+ is kept by default");
+  anch::ut::assertThat(anch::percentDecode("a+b", true) == "a b", "+ is a space in query strings");
+  anch::ut::assertThat(!anch::percentDecode("%4").has_value(), "Truncated escape is invalid");
+  anch::ut::assertThat(!anch::percentDecode("%zz").has_value(), "Non hexadecimal escape is invalid");
+  anch::ut::assertThat(anch::percentDecode("") == "", "Empty value is valid");
+}
+
+void
+testPercentEncode() {
+  anch::ut::assertThat(anch::percentEncode("a b/\xC3\xA9~-._") == "a%20b%2F%C3%A9~-._", "Unexpected encoded value '{}'",
+		       anch::percentEncode("a b/\xC3\xA9~-._"));
+  anch::ut::assertThat(anch::percentDecode(anch::percentEncode("x+y=%z")) == "x+y=%z", "Round trip");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH string utils unit tests")
@@ -64,5 +82,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .beforeTest(beforeEach)
     .add("to-upper", testToUpper)
     .add("to-lower", testToLower)
+    .add("percent-decode", testPercentDecode)
+    .add("percent-encode", testPercentEncode)
     ;
 }

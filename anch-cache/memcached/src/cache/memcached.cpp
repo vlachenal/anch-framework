@@ -27,6 +27,7 @@
 #include "log/loggerFactory.hpp"
 #include "network/ioException.hpp"
 #include "network/socket.hpp"
+#include "network/tlsParameters.hpp"
 #include "network/tlsSocket.hpp"
 #include "resourcePool.hpp"
 
@@ -94,18 +95,6 @@ namespace {
       const auto error = [&configuration](const std::string& message) {
 	return CacheException("Cache configuration " + configuration.name + ": " + message);
       };
-      const auto number = [&configuration, &error](std::string_view key, int64_t defaultValue, int64_t min) {
-	std::optional<std::string_view> text = configuration.parameter(key);
-	if(!text) {
-	  return defaultValue;
-	}
-	int64_t value = 0;
-	auto [end, status] = std::from_chars(text->data(), text->data() + text->size(), value);
-	if(status != std::errc() || end != text->data() + text->size() || value < min) {
-	  throw error("invalid " + std::string(key) + " '" + std::string(*text) + "'");
-	}
-	return value;
-      };
       Settings settings;
       settings.name = configuration.name;
       std::string_view servers = configuration.parameter("servers").value_or("localhost:11211");
@@ -150,11 +139,7 @@ namespace {
       if(settings.servers.empty()) {
 	throw error("no server");
       }
-      std::string_view tls = configuration.parameter("tls").value_or("false");
-      if(tls != "true" && tls != "false") {
-	throw error("invalid tls '" + std::string(tls) + "'");
-      }
-      settings.tls = tlsContext(configuration, tls == "true");
+      settings.tls = tlsContext(configuration, configuration.boolean("tls", false));
       std::optional<std::string_view> user = configuration.parameter("user");
       std::optional<std::string_view> password = configuration.parameter("password");
       if(user.has_value() != password.has_value()) {
@@ -164,9 +149,9 @@ namespace {
 	settings.user = std::string(*user);
 	settings.password = std::string(*password);
       }
-      settings.pool = static_cast<std::size_t>(number("pool", 8, 1));
-      settings.timeout = std::chrono::milliseconds(number("timeout", 1000, 1));
-      settings.retryDelay = std::chrono::milliseconds(number("retry-delay", 5000, 0));
+      settings.pool = static_cast<std::size_t>(configuration.integer("pool", 8, 1));
+      settings.timeout = std::chrono::milliseconds(configuration.integer("timeout", 1000, 1));
+      settings.retryDelay = std::chrono::milliseconds(configuration.integer("retry-delay", 5000, 0));
       return settings;
     }
 
@@ -184,30 +169,16 @@ namespace {
 	return CacheException("Cache configuration " + configuration.name + ": " + message);
       };
       if(!secure) {
-	for(const auto& [key, value] : configuration.parameters) {
-	  if(key.starts_with("tls-")) {
-	    throw error(key + " needs tls=true");
-	  }
+	if(std::optional<std::string> key = anch::network::tlsParameter(configuration.parameters)) {
+	  throw error(*key + " needs tls=true");
 	}
 	return nullptr;
       }
       anch::crypto::TlsOptions options;
-      options.ca = configuration.parameter("tls-ca").value_or("");
-      options.certificate = configuration.parameter("tls-cert").value_or("");
-      options.key = configuration.parameter("tls-key").value_or("");
-      if(std::optional<std::string_view> password = configuration.parameter("tls-key-password")) {
-	options.keyPassword = std::string(*password);
-      }
-      std::string_view verify = configuration.parameter("tls-verify").value_or("true");
-      if(verify != "true" && verify != "false") {
-	throw error("invalid tls-verify '" + std::string(verify) + "'");
-      }
-      options.verify = (verify == "true");
-      if(options.certificate.empty() != options.key.empty()) {
-	throw error("tls-cert and tls-key go together");
-      }
-      if(options.keyPassword && options.key.empty()) {
-	throw error("tls-key-password needs tls-key");
+      try {
+	options = anch::network::tlsOptions(configuration.parameters);
+      } catch(const std::invalid_argument& invalid) {
+	throw error(invalid.what());
       }
       if(!options.verify) {
 	logger().warn("Cache configuration ", configuration.name,

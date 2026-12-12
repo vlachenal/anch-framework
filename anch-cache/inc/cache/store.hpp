@@ -22,6 +22,8 @@
 #include "anch-cache-export.hpp"
 
 #include <chrono>
+#include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <span>
@@ -68,6 +70,37 @@ namespace anch::cache {
      * \return the parameter value, if any
      */
     std::optional<std::string_view> parameter(std::string_view key) const;
+
+    /*!
+     * Integer parameter
+     *
+     * \param key the parameter key
+     * \param defaultValue the value when the parameter is not set (not checked)
+     * \param min the minimum value
+     * \param max the maximum value
+     *
+     * \return the parameter value
+     *
+     * \throw anch::cache::CacheException the value is not an integer in [ \c min , \c max ]
+     *
+     * \since 0.4
+     */
+    int64_t integer(std::string_view key, int64_t defaultValue, int64_t min,
+		    int64_t max = std::numeric_limits<int64_t>::max()) const;
+
+    /*!
+     * Boolean parameter: \c true or \c false
+     *
+     * \param key the parameter key
+     * \param defaultValue the value when the parameter is not set
+     *
+     * \return the parameter value
+     *
+     * \throw anch::cache::CacheException the value is neither \c true nor \c false
+     *
+     * \since 0.4
+     */
+    bool boolean(std::string_view key, bool defaultValue) const;
   };
 
   /*!

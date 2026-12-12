@@ -17,80 +17,41 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "msg/redis.hpp"
 
-#include "msg/msgException.hpp"
-#include "msg/receiver.hpp"
-#include "msg/session.hpp"
-
-#include "log/loggerFactory.hpp"
-#include "redis/client.hpp"
-
-#include <unistd.h>
-
-#include <algorithm>
-#include <charconv>
-#include <chrono>
-#include <deque>
-#include <map>
-#include <memory>
-#include <set>
-#include <string>
-#include <vector>
-
-using anch::msg::Capability;
-using anch::msg::ConnectionConfiguration;
-using anch::msg::MsgException;
+#include "redis/detail.hpp"
 
 namespace anch::msg::redis::detail {
+
+  using anch::msg::driver::RESERVED_PREFIX;
+  using anch::msg::driver::millis;
 
   /*! Field: message body */
   constexpr std::string_view BODY_FIELD = "body";
 
   /*! Field: content type */
-  constexpr std::string_view CONTENT_TYPE_FIELD = "content-type";
+  constexpr std::string_view CONTENT_TYPE_FIELD = anch::msg::driver::CONTENT_TYPE_HEADER;
 
   /*! Field: message identifier */
-  constexpr std::string_view ID_FIELD = "x-anch-id";
+  constexpr std::string_view ID_FIELD = anch::msg::driver::ID_HEADER;
 
   /*! Field: sending instant in nanoseconds */
-  constexpr std::string_view TIMESTAMP_FIELD = "x-anch-timestamp";
+  constexpr std::string_view TIMESTAMP_FIELD = anch::msg::driver::TIMESTAMP_HEADER;
 
   /*! Field: correlation identifier */
-  constexpr std::string_view CORRELATION_FIELD = "x-anch-correlation-id";
+  constexpr std::string_view CORRELATION_FIELD = anch::msg::driver::CORRELATION_HEADER;
 
   /*! Field: reply destination description (\c queue:name or \c topic:name ) */
-  constexpr std::string_view REPLY_TO_FIELD = "x-anch-reply-to";
+  constexpr std::string_view REPLY_TO_FIELD = anch::msg::driver::REPLY_TO_HEADER;
 
   /*! Field: ordering key */
-  constexpr std::string_view GROUP_KEY_FIELD = "x-anch-group-key";
+  constexpr std::string_view GROUP_KEY_FIELD = anch::msg::driver::GROUP_KEY_HEADER;
 
   /*! Field: expiration instant in milliseconds since epoch */
-  constexpr std::string_view EXPIRATION_FIELD = "x-anch-expiration";
-
-  /*! Field: stream of a dead letter message */
-  constexpr std::string_view DEAD_LETTER_STREAM_FIELD = "x-anch-dead-letter-stream";
-
-  /*! Field: entry identifier of a dead letter message */
-  constexpr std::string_view DEAD_LETTER_ID_FIELD = "x-anch-dead-letter-id";
-
-  /*! Prefix of the AnCH fields, which are not message properties */
-  constexpr std::string_view RESERVED_PREFIX = "x-anch-";
+  constexpr std::string_view EXPIRATION_FIELD = anch::msg::driver::EXPIRATION_HEADER;
 
   /*! Consumer group of queues */
   constexpr std::string_view QUEUE_GROUP = "anch.queue";
 
-  /*! Waiting time of commands answers (blocking reads: their delay more this one) */
-  constexpr std::chrono::milliseconds COMMAND_TIMEOUT{30000};
-
-  /*! Longest delay between two reclaims of messages of stopped consumers (compatible commands) */
-  constexpr std::chrono::milliseconds CLAIM_PERIOD{1000};
-
-  /*!
-   * Driver logger
-   *
-   * \return the logger
-   */
   const anch::log::Logger&
   logger() {
     return anch::log::LoggerFactory::getLogger("anch::msg::redis");
@@ -108,13 +69,6 @@ namespace anch::msg::redis::detail {
     return name == BODY_FIELD || name == CONTENT_TYPE_FIELD || name.starts_with(RESERVED_PREFIX);
   }
 
-  /*!
-   * Integer value
-   *
-   * \param value the text
-   *
-   * \return the value, if it is an integer
-   */
   std::optional<int64_t>
   integer(std::string_view value) {
     int64_t res = 0;
@@ -123,32 +77,6 @@ namespace anch::msg::redis::detail {
       return std::nullopt;
     }
     return res;
-  }
-
-  /*!
-   * Integer parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   * \param min the minimum value
-   * \param max the maximum value
-   *
-   * \return the value
-   */
-  int64_t
-  integer(const ConnectionConfiguration& configuration, std::string_view key, int64_t defaultValue, int64_t min,
-	  int64_t max) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    std::optional<int64_t> res = integer(*value);
-    if(!res || *res < min || *res > max) {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-    return *res;
   }
 
   /*!
@@ -162,112 +90,43 @@ namespace anch::msg::redis::detail {
     throw MsgException(message, fatal);
   }
 
-  /*!
-   * Redis connection settings
-   */
-  struct Settings {
-    /*! Configuration name */
-    std::string name;
-    /*! Server (URL and TLS parameters) */
-    std::shared_ptr<const anch::redis::Endpoint> endpoint;
-    /*! Streams keys prefix */
-    std::string keyPrefix;
-    /*! Dead letter stream */
-    std::string deadLetterStream;
-    /*! Delay after which a message which is not acknowledged is delivered to another consumer */
-    std::chrono::milliseconds claimIdle{30000};
-    /*! Approximate maximum length of streams */
-    std::optional<int64_t> maxLength;
-    /*! Messages read at once */
-    int64_t prefetch = 10;
-    /*! Consumers names prefix */
-    std::string consumer;
-    /*! Commands of Redis 6.2 and Valkey only */
-    bool compatible = false;
-
-    /*!
-     * Read settings
-     *
-     * \param configuration the connection configuration
-     *
-     * \return the settings
-     */
-    static Settings of(const ConnectionConfiguration& configuration) {
-      Settings settings;
-      settings.name = configuration.name;
-      settings.endpoint = std::make_shared<const anch::redis::Endpoint>(
-	anch::redis::endpointOf("Messaging configuration " + configuration.name, configuration.parameters, logger(),
-				raise));
-      settings.keyPrefix = configuration.parameter("key-prefix").value_or("");
-      settings.deadLetterStream = configuration.parameter("dead-letter-stream").value_or("anch.msg.dead-letter");
-      settings.claimIdle = std::chrono::milliseconds(integer(configuration, "claim-idle", 30000, 1, INT32_MAX));
-      if(configuration.parameter("max-length")) {
-	settings.maxLength = integer(configuration, "max-length", 0, 1, INT64_MAX);
-      }
-      settings.prefetch = integer(configuration, "prefetch", 10, 1, 65535);
-      if(std::optional<std::string_view> consumer = configuration.parameter("consumer")) {
-	settings.consumer = std::string(*consumer);
-      } else {
-	char host[256] = {};
-	if(::gethostname(host, sizeof(host) - 1) != 0) {
-	  host[0] = '\0';
-	}
-	settings.consumer = std::string(host) + '.' + std::to_string(::getpid());
-      }
-      std::string_view commands = configuration.parameter("commands").value_or("auto");
-      if(commands != "auto" && commands != "compatible") {
-	throw MsgException("Messaging configuration " + configuration.name + ": invalid commands '"
-			   + std::string(commands) + "' (auto or compatible)");
-      }
-      settings.compatible = (commands == "compatible");
-      return settings;
+  Settings
+  Settings::of(const ConnectionConfiguration& configuration) {
+    Settings settings;
+    settings.name = configuration.name;
+    settings.endpoint = std::make_shared<const anch::redis::Endpoint>(
+      anch::redis::endpointOf("Messaging configuration " + configuration.name, configuration.parameters, logger(),
+			      raise));
+    settings.keyPrefix = configuration.parameter("key-prefix").value_or("");
+    settings.deadLetterStream = configuration.parameter("dead-letter-stream").value_or("anch.msg.dead-letter");
+    settings.claimIdle = std::chrono::milliseconds(configuration.integer("claim-idle", 30000, 1, INT32_MAX));
+    if(configuration.parameter("max-length")) {
+      settings.maxLength = configuration.integer("max-length", 0, 1, INT64_MAX);
     }
-
-    /*!
-     * Stream key
-     *
-     * \param name the queue or topic name
-     *
-     * \return the key
-     */
-    std::string key(std::string_view name) const {
-      return keyPrefix + std::string(name);
+    settings.prefetch = configuration.integer("prefetch", 10, 1, 65535);
+    if(std::optional<std::string_view> consumer = configuration.parameter("consumer")) {
+      settings.consumer = std::string(*consumer);
+    } else {
+      char host[256] = {};
+      if(::gethostname(host, sizeof(host) - 1) != 0) {
+	host[0] = '\0';
+      }
+      settings.consumer = std::string(host) + '.' + std::to_string(::getpid());
     }
-  };
+    std::string_view commands = configuration.parameter("commands").value_or("auto");
+    if(commands != "auto" && commands != "compatible") {
+      throw MsgException("Messaging configuration " + configuration.name + ": invalid commands '"
+			 + std::string(commands) + "' (auto or compatible)");
+    }
+    settings.compatible = (commands == "compatible");
+    return settings;
+  }
 
-  using anch::redis::Command;
-  using anch::redis::Reply;
-  using anch::redis::text;
+  std::string
+  Settings::key(std::string_view name) const {
+    return keyPrefix + std::string(name);
+  }
 
-  /*!
-   * Commands of the server which are used when they are available
-   */
-  struct Features {
-    /*! \c XACKDEL (Redis 8.2, Valkey 9.0) */
-    bool ackDelete = false;
-    /*! \c XNACK (Redis 8.8) and \c XREADGROUP \c CLAIM (Redis 8.4) */
-    bool nack = false;
-  };
-
-  /*!
-   * Stream entry
-   */
-  struct Entry {
-    /*! Entry identifier */
-    std::string id;
-    /*! Fields (the first one of each name) */
-    std::map<std::string, std::string, std::less<>> fields;
-    /*! Delivery count */
-    uint32_t deliveries = 1;
-  };
-
-  /*!
-   * Delivery count from a counter
-   *
-   * \param value the counter
-   *
-   * \return the count, bounded
-   */
   uint32_t
   count(long long value) {
     if(value < 1) {
@@ -276,13 +135,6 @@ namespace anch::msg::redis::detail {
     return value >= UINT32_MAX ? UINT32_MAX - 1 : static_cast<uint32_t>(value);
   }
 
-  /*!
-   * Parse an entry of a stream reply
-   *
-   * \param reply the entry reply (identifier, fields [, idle time, previous deliveries])
-   *
-   * \return the entry, nothing when it has been deleted
-   */
   std::optional<Entry>
   parse(const redisReply* reply) {
     if(reply->type != REDIS_REPLY_ARRAY || reply->elements < 2 || reply->element[1]->type != REDIS_REPLY_ARRAY) {
@@ -302,18 +154,6 @@ namespace anch::msg::redis::detail {
   }
 
   /*!
-   * Milliseconds since epoch
-   *
-   * \param time the instant
-   *
-   * \return the milliseconds
-   */
-  int64_t
-  millis(std::chrono::system_clock::time_point time) {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
-  }
-
-  /*!
    * Fields of a message
    *
    * \param message the message
@@ -330,9 +170,7 @@ namespace anch::msg::redis::detail {
     fields.emplace_back(CONTENT_TYPE_FIELD, message.getContentType().toString());
     fields.emplace_back(ID_FIELD, std::string(message.getId()));
     const auto time = static_cast<std::chrono::system_clock::time_point>(message.getTimestamp());
-    fields.emplace_back(TIMESTAMP_FIELD,
-			std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch())
-				       .count()));
+    fields.emplace_back(TIMESTAMP_FIELD, std::to_string(anch::msg::driver::nanos(time)));
     if(message.getCorrelationId()) {
       fields.emplace_back(CORRELATION_FIELD, *message.getCorrelationId());
     }
@@ -355,47 +193,6 @@ namespace anch::msg::redis::detail {
     return fields;
   }
 
-  /*!
-   * \c XADD command
-   *
-   * \param settings the settings
-   * \param key the stream key
-   * \param fields the fields
-   *
-   * \return the command
-   */
-  template<typename F>
-  Command
-  add(const Settings& settings, const std::string& key, const F& fields) {
-    Command command{"XADD", key};
-    if(settings.maxLength) {
-      command.insert(command.end(), {"MAXLEN", "~", std::to_string(*settings.maxLength)});
-    }
-    command.emplace_back("*");
-    for(const auto& [name, value] : fields) {
-      command.emplace_back(name);
-      command.emplace_back(value);
-    }
-    return command;
-  }
-
-  /*!
-   * Received entry
-   */
-  struct Record {
-    /*! Message */
-    anch::msg::Message message;
-    /*! \c true when the message has expired */
-    bool expired = false;
-  };
-
-  /*!
-   * Decode an entry
-   *
-   * \param entry the entry
-   *
-   * \return the message
-   */
   Record
   decode(const Entry& entry) {
     const auto field = [&entry](std::string_view name) -> std::optional<std::string_view> {
@@ -451,334 +248,36 @@ namespace anch::msg::redis::detail {
     return res;
   }
 
-  class RedisReceiver;
+  SessionState::SessionState(std::shared_ptr<const Settings> config, Features serverFeatures, bool isTransacted):
+    settings(config), features(serverFeatures), link(config->endpoint, COMMAND_TIMEOUT, raise),
+    transacted(isTransacted), pending(), acknowledged(), receivers() {
+    // Nothing to do
+  }
 
-  /*!
-   * State of a session, shared with its receivers: connection and transaction
-   */
-  struct SessionState {
-    /*! Settings */
-    std::shared_ptr<const Settings> settings;
-    /*! Commands of the server */
-    Features features;
-    /*! Connection */
-    anch::redis::Link link;
-    /*! \c true for a transacted session */
-    bool transacted;
-    /*! Commands of the current transaction */
-    std::vector<Command> pending;
-    /*! Messages acknowledged in the current transaction (delivered again on rollback) */
-    std::vector<std::pair<RedisReceiver*, Entry>> acknowledged;
-    /*! Open receivers */
-    std::set<RedisReceiver*> receivers;
-
-    /*!
-     * \ref SessionState constructor
-     *
-     * \param config the settings
-     * \param serverFeatures the commands of the server
-     * \param isTransacted \c true for a transacted session
-     */
-    SessionState(std::shared_ptr<const Settings> config, Features serverFeatures, bool isTransacted):
-      settings(config), features(serverFeatures), link(config->endpoint, COMMAND_TIMEOUT, raise),
-      transacted(isTransacted), pending(), acknowledged(), receivers() {
-      // Nothing to do
-    }
-
-    /*!
-     * Execute commands atomically (\c MULTI / \c EXEC )
-     *
-     * \param commands the commands
-     */
-    void execute(const std::vector<Command>& commands) {
-      std::vector<Command> transaction{{"MULTI"}};
-      transaction.insert(transaction.end(), commands.begin(), commands.end());
-      transaction.push_back({"EXEC"});
-      std::vector<Reply> replies = link.pipeline(transaction);
-      for(std::size_t i = 0 ; i + 1 < replies.size() ; ++i) {
-	if(replies[i]->type == REDIS_REPLY_ERROR) {
-	  const std::string error(text(replies[i].get()));
-	  // Refused command: EXEC aborts the transaction
-	  throw MsgException("Redis transaction: " + transaction[i].front() + ": " + error);
-	}
-      }
-      const redisReply* exec = replies.back().get();
-      if(exec->type != REDIS_REPLY_ARRAY) {
-	throw MsgException("Redis transaction: " + std::string(text(exec)));
-      }
-      for(std::size_t i = 0 ; i < exec->elements ; ++i) {
-	if(exec->element[i]->type == REDIS_REPLY_ERROR) {
-	  // Redis does not roll back executed commands
-	  throw MsgException("Redis transaction: " + commands[i].front() + ": " + std::string(text(exec->element[i])));
-	}
+  void
+  SessionState::execute(const std::vector<Command>& commands) {
+    std::vector<Command> transaction{{"MULTI"}};
+    transaction.insert(transaction.end(), commands.begin(), commands.end());
+    transaction.push_back({"EXEC"});
+    std::vector<Reply> replies = link.pipeline(transaction);
+    for(std::size_t i = 0 ; i + 1 < replies.size() ; ++i) {
+      if(replies[i]->type == REDIS_REPLY_ERROR) {
+	const std::string error(text(replies[i].get()));
+	// Refused command: EXEC aborts the transaction
+	throw MsgException("Redis transaction: " + transaction[i].front() + ": " + error);
       }
     }
-  };
-
-  /*!
-   * Redis receiver: consumer of a group
-   */
-  class RedisReceiver: public anch::msg::Receiver {
-  private:
-    /*! Session state */
-    std::shared_ptr<SessionState> _state;
-    /*! Stream key */
-    std::string _key;
-    /*! Consumer group */
-    std::string _group;
-    /*! Consumer name */
-    std::string _consumer;
-    /*! \c true for a temporary subscription (group deleted when the receiver is closed) */
-    bool _temporary;
-    /*! Read entries which are not delivered yet */
-    std::deque<Entry> _buffer;
-    /*! Delivered entries which are not acknowledged */
-    std::map<std::string, Entry, std::less<>> _outstanding;
-    /*! Next reclaim of messages of stopped consumers (compatible commands) */
-    std::chrono::steady_clock::time_point _nextClaim;
-    /*! Reclaim cursor */
-    std::string _claimCursor;
-
-  public:
-    /*!
-     * \ref RedisReceiver constructor: creates the consumer group when it does not exist
-     *
-     * \param state the session state
-     * \param source the source
-     * \param acknowledge the acknowledgement mode
-     * \param key the stream key
-     * \param group the consumer group
-     * \param start where a new group starts (\c 0 or \c $ )
-     * \param temporary \c true for a temporary subscription
-     */
-    RedisReceiver(std::shared_ptr<SessionState> state, const anch::msg::Source& source,
-		  anch::msg::Acknowledge acknowledge, std::string key, std::string group, std::string_view start,
-		  bool temporary):
-      anch::msg::Receiver(source, acknowledge, anch::msg::redis::capabilities()), _state(std::move(state)),
-      _key(std::move(key)), _group(std::move(group)),
-      _consumer(_state->settings->consumer + '.' + std::string(anch::UUID::random()).substr(0, 8)),
-      _temporary(temporary), _buffer(), _outstanding(), _nextClaim(), _claimCursor("0-0") {
-      Reply reply = _state->link.send({"XGROUP", "CREATE", _key, _group, std::string(start), "MKSTREAM"});
-      if(reply->type == REDIS_REPLY_ERROR && !text(reply.get()).starts_with("BUSYGROUP")) {
-	throw MsgException("Unable to create Redis consumer group " + _group + " of stream " + _key + ": "
-			   + std::string(text(reply.get())));
-      }
-      _state->receivers.insert(this);
+    const redisReply* exec = replies.back().get();
+    if(exec->type != REDIS_REPLY_ARRAY) {
+      throw MsgException("Redis transaction: " + std::string(text(exec)));
     }
-
-    /*!
-     * \ref RedisReceiver destructor
-     */
-    ~RedisReceiver() noexcept override {
-      close();
-    }
-
-    /*!
-     * Deliver again a message (rejected, or acknowledged in a rolled back transaction)
-     *
-     * \param entry the entry
-     */
-    void redeliver(Entry entry) {
-      if(_state->features.nack) {
-	// Given back to the group: delivered again at once, to any receiver
-	_state->link.call({"XNACK", _key, _group, "FAIL", "IDS", "1", entry.id});
-      } else {
-	// Claimed again: delivery count of the server, delivered again by this receiver
-	_state->link.call({"XCLAIM", _key, _group, _consumer, "0", entry.id});
-	entry.deliveries = (entry.deliveries >= UINT32_MAX - 1) ? entry.deliveries : entry.deliveries + 1;
-	_buffer.push_back(std::move(entry));
+    for(std::size_t i = 0 ; i < exec->elements ; ++i) {
+      if(exec->element[i]->type == REDIS_REPLY_ERROR) {
+	// Redis does not roll back executed commands
+	throw MsgException("Redis transaction: " + commands[i].front() + ": " + std::string(text(exec->element[i])));
       }
     }
-
-  protected:
-    std::optional<anch::msg::Delivery> doReceive(std::chrono::milliseconds timeout) override {
-      const auto deadline = std::chrono::steady_clock::now() + timeout;
-      while(true) {
-	while(!_buffer.empty()) {
-	  Entry entry = std::move(_buffer.front());
-	  _buffer.pop_front();
-	  Record record = decode(entry);
-	  if(record.expired) {
-	    _state->link.call(acknowledgement(entry.id));
-	    continue;
-	  }
-	  const uint32_t deliveries = entry.deliveries;
-	  const std::string id = entry.id;
-	  _outstanding.insert_or_assign(id, std::move(entry));
-	  return makeDelivery(std::move(record.message), deliveries, id);
-	}
-	const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-	  deadline - std::chrono::steady_clock::now());
-	fetch(std::max(remaining, std::chrono::milliseconds::zero()));
-	if(_buffer.empty() && remaining.count() <= 0) {
-	  return std::nullopt;
-	}
-      }
-    }
-
-    void doAcknowledge(const anch::msg::Delivery& delivery) override {
-      auto iter = _outstanding.find(std::any_cast<const std::string&>(tokenOf(delivery)));
-      if(iter == _outstanding.end()) {
-	return;
-      }
-      Entry entry = std::move(iter->second);
-      _outstanding.erase(iter);
-      if(_state->transacted) {
-	_state->pending.push_back(acknowledgement(entry.id));
-	_state->acknowledged.emplace_back(this, std::move(entry));
-      } else {
-	_state->link.call(acknowledgement(entry.id));
-      }
-    }
-
-    void doReject(const anch::msg::Delivery& delivery, bool requeue) override {
-      auto iter = _outstanding.find(std::any_cast<const std::string&>(tokenOf(delivery)));
-      if(iter == _outstanding.end()) {
-	return;
-      }
-      Entry entry = std::move(iter->second);
-      _outstanding.erase(iter);
-      if(requeue) {
-	redeliver(std::move(entry));
-	return;
-      }
-      std::vector<std::pair<std::string, std::string>> fields(entry.fields.begin(), entry.fields.end());
-      fields.emplace_back(DEAD_LETTER_STREAM_FIELD, _key);
-      fields.emplace_back(DEAD_LETTER_ID_FIELD, entry.id);
-      std::vector<Command> commands{add(*_state->settings, _state->settings->key(_state->settings->deadLetterStream),
-					fields),
-				    acknowledgement(entry.id)};
-      if(_state->transacted) {
-	_state->pending.insert(_state->pending.end(), commands.begin(), commands.end());
-	_state->acknowledged.emplace_back(this, std::move(entry));
-      } else {
-	_state->execute(commands);
-      }
-    }
-
-    void doClose() override {
-      _state->receivers.erase(this);
-      std::erase_if(_state->acknowledged, [this](const auto& acknowledged) { return acknowledged.first == this; });
-      try {
-	if(_state->features.nack && (!_outstanding.empty() || !_buffer.empty())) {
-	  // Messages which are not processed are given back to the group, without counting a delivery
-	  Command command{"XNACK", _key, _group, "SILENT", "IDS",
-			  std::to_string(_outstanding.size() + _buffer.size())};
-	  for(const auto& [id, entry] : _outstanding) {
-	    command.push_back(id);
-	  }
-	  for(const Entry& entry : _buffer) {
-	    command.push_back(entry.id);
-	  }
-	  _state->link.call(command);
-	}
-	_outstanding.clear();
-	_buffer.clear();
-	if(_temporary) {
-	  _state->link.call({"XGROUP", "DESTROY", _key, _group});
-	} else {
-	  // Consumer deleted only without pending messages: DELCONSUMER drops them (compatible commands: claimed by other
-	  // receivers after claim-idle)
-	  Reply pending = _state->link.call({"XPENDING", _key, _group, "-", "+", "1", _consumer});
-	  if(pending->type == REDIS_REPLY_ARRAY && pending->elements == 0) {
-	    _state->link.call({"XGROUP", "DELCONSUMER", _key, _group, _consumer});
-	  }
-	}
-      } catch(const MsgException& error) {
-	logger().warn("Redis receiver of ", _key, " (group ", _group, ") not closed cleanly: ", error.what());
-      }
-    }
-
-  private:
-    /*!
-     * Acknowledgement command
-     *
-     * \param id the entry identifier
-     *
-     * \return the command
-     */
-    Command acknowledgement(const std::string& id) const {
-      if(_state->features.ackDelete) {
-	// Entry deleted when every group has acknowledged it
-	return {"XACKDEL", _key, _group, "ACKED", "IDS", "1", id};
-      }
-      return {"XACK", _key, _group, id};
-    }
-
-    /*!
-     * Read entries
-     *
-     * \param timeout the waiting time
-     */
-    void fetch(std::chrono::milliseconds timeout) {
-      if(!_state->features.nack && std::chrono::steady_clock::now() >= _nextClaim) {
-	reclaim();
-	_nextClaim = std::chrono::steady_clock::now() + std::min(_state->settings->claimIdle, CLAIM_PERIOD);
-	if(!_buffer.empty()) {
-	  return;
-	}
-      }
-      Command command{"XREADGROUP", "GROUP", _group, _consumer, "COUNT", std::to_string(_state->settings->prefetch)};
-      if(timeout.count() > 0) {
-	command.insert(command.end(), {"BLOCK", std::to_string(timeout.count())});
-      }
-      if(_state->features.nack) {
-	// Messages given back to the group or not acknowledged by a stopped consumer, then new messages
-	command.insert(command.end(), {"CLAIM", std::to_string(_state->settings->claimIdle.count())});
-      }
-      command.insert(command.end(), {"STREAMS", _key, ">"});
-      _state->link.timeout(COMMAND_TIMEOUT + timeout);
-      Reply reply = _state->link.send(command);
-      _state->link.timeout(COMMAND_TIMEOUT);
-      if(reply->type == REDIS_REPLY_ERROR) {
-	const std::string error(text(reply.get()));
-	throw MsgException("Redis XREADGROUP of " + _key + " (group " + _group + "): " + error,
-			   error.starts_with("NOGROUP"));
-      }
-      if(reply->type != REDIS_REPLY_ARRAY && reply->type != REDIS_REPLY_MAP) {
-	return;
-      }
-      for(std::size_t i = 0 ; i < reply->elements ; ++i) {
-	// RESP2: [key, entries] arrays
-	const redisReply* stream = reply->element[i];
-	if(stream->type != REDIS_REPLY_ARRAY || stream->elements < 2) {
-	  continue;
-	}
-	const redisReply* entries = stream->element[1];
-	for(std::size_t j = 0 ; j < entries->elements ; ++j) {
-	  if(std::optional<Entry> entry = parse(entries->element[j])) {
-	    _buffer.push_back(std::move(*entry));
-	  }
-	}
-      }
-    }
-
-    /*!
-     * Claim the messages which are not acknowledged by stopped consumers (compatible commands)
-     */
-    void reclaim() {
-      Reply reply = _state->link.call({"XAUTOCLAIM", _key, _group, _consumer,
-				       std::to_string(_state->settings->claimIdle.count()), _claimCursor, "COUNT",
-				       std::to_string(_state->settings->prefetch)});
-      if(reply->type != REDIS_REPLY_ARRAY || reply->elements < 2) {
-	return;
-      }
-      _claimCursor = std::string(text(reply->element[0]));
-      const redisReply* entries = reply->element[1];
-      for(std::size_t i = 0 ; i < entries->elements ; ++i) {
-	std::optional<Entry> entry = parse(entries->element[i]);
-	if(!entry) {
-	  continue;
-	}
-	// Delivery count of the server (incremented by the claim)
-	Reply pending = _state->link.call({"XPENDING", _key, _group, entry->id, entry->id, "1"});
-	if(pending->type == REDIS_REPLY_ARRAY && pending->elements == 1 && pending->element[0]->elements >= 4) {
-	  entry->deliveries = count(pending->element[0]->element[3]->integer);
-	}
-	_buffer.push_back(std::move(*entry));
-      }
-    }
-  };
+  }
 
   /*!
    * Redis session: one connection, shared by its receivers

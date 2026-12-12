@@ -45,6 +45,8 @@ target_link_libraries(my-app PRIVATE anch::network)
  *   \snippet{trimleft} anch-network/examples/tls.cpp stream
  *   A server makes the handshake of its connections in their threads:
  *   \snippet{trimleft} anch-network/examples/tls.cpp server
+ * - \ref anch::network::tlsOptions "tlsOptions" reads the TLS options of a client from configuration parameters
+ *   ( \c tls-ca , \c tls-cert , \c tls-key , \c tls-key-password , \c tls-verify : messaging and cache drivers).
  * - TLS errors are \ref anch::network::TlsException "TlsException" (an \ref anch::network::IOException "IOException"
  *   whose code belongs to \ref anch::crypto::tlsCategory "anch::crypto::tlsCategory": configuration, handshake,
  *   verification, protocol, closure without TLS closure), with the provider errors and the verification failure

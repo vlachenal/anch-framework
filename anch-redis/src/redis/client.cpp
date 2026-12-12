@@ -20,6 +20,8 @@
 #include "redis/client.hpp"
 
 #include "network/ioException.hpp"
+#include "network/tlsParameters.hpp"
+#include "stringUtils.hpp"
 
 #include <charconv>
 #include <exception>
@@ -41,22 +43,12 @@ namespace {
    * \throw std::invalid_argument on invalid encoding
    */
   std::string
-  percentDecode(std::string_view value) {
-    std::string res;
-    for(std::size_t i = 0 ; i < value.size() ; ++i) {
-      if(value[i] != '%') {
-	res += value[i];
-	continue;
-      }
-      unsigned int code = 0;
-      if(i + 2 >= value.size()
-	 || std::from_chars(value.data() + i + 1, value.data() + i + 3, code, 16).ptr != value.data() + i + 3) {
-	throw std::invalid_argument("invalid percent encoding");
-      }
-      res += static_cast<char>(code);
-      i += 2;
+  urlDecode(std::string_view value) {
+    std::optional<std::string> res = anch::percentDecode(value);
+    if(!res) {
+      throw std::invalid_argument("invalid percent encoding");
     }
-    return res;
+    return *res;
   }
 
   /*!
@@ -139,12 +131,12 @@ anch::redis::endpointOf(const std::string& context, const std::map<std::string, 
       std::string_view credentials = authority.substr(0, at);
       const std::size_t colon = credentials.find(':');
       if(colon == std::string_view::npos) {
-	endpoint.password = percentDecode(credentials);
+	endpoint.password = urlDecode(credentials);
       } else {
 	if(colon > 0) {
-	  endpoint.user = percentDecode(credentials.substr(0, colon));
+	  endpoint.user = urlDecode(credentials.substr(0, colon));
 	}
-	endpoint.password = percentDecode(credentials.substr(colon + 1));
+	endpoint.password = urlDecode(credentials.substr(colon + 1));
       }
       authority = authority.substr(at + 1);
     }
@@ -172,30 +164,16 @@ anch::redis::endpointOf(const std::string& context, const std::map<std::string, 
   }
   // TLS +
   if(!secure) {
-    for(const auto& [key, value] : parameters) {
-      if(key.starts_with("tls-")) {
-	error(key + " needs a rediss URL");
-      }
+    if(std::optional<std::string> key = anch::network::tlsParameter(parameters)) {
+      error(*key + " needs a rediss URL");
     }
     return endpoint;
   }
   anch::crypto::TlsOptions options;
-  options.ca = parameter(parameters, "tls-ca").value_or("");
-  options.certificate = parameter(parameters, "tls-cert").value_or("");
-  options.key = parameter(parameters, "tls-key").value_or("");
-  if(std::optional<std::string_view> password = parameter(parameters, "tls-key-password")) {
-    options.keyPassword = std::string(*password);
-  }
-  const std::string_view verify = parameter(parameters, "tls-verify").value_or("true");
-  if(verify != "true" && verify != "false") {
-    error("invalid tls-verify '" + std::string(verify) + "'");
-  }
-  options.verify = (verify == "true");
-  if(options.certificate.empty() != options.key.empty()) {
-    error("tls-cert and tls-key go together");
-  }
-  if(options.keyPassword && options.key.empty()) {
-    error("tls-key-password needs tls-key");
+  try {
+    options = anch::network::tlsOptions(parameters);
+  } catch(const std::invalid_argument& invalid) {
+    error(invalid.what());
   }
   if(!options.verify) {
     logger.warn(context, ": server certificate is not checked (tls-verify=false)");

@@ -16,9 +16,9 @@ if(ANCH_MSG_RABBITMQ)
     set(ANCH_MSG_RABBITMQ_ENABLED ON)
     anch_add_library(anch-msg-rabbitmq
       INCLUDE_DIRS rabbitmq/inc
-      SOURCES rabbitmq/src/msg/rabbitmq.cpp
+      SOURCES rabbitmq/src/msg/rabbitmq.cpp rabbitmq/src/msg/rabbitmq/channel.cpp
       PUBLIC_DEPS anch::msg
-      PRIVATE_DEPS anch::log PkgConfig::RabbitMQ)
+      PRIVATE_DEPS anch::log anch::network PkgConfig::RabbitMQ)
   else()
     message(STATUS "librabbitmq-c not found: anch-msg-rabbitmq is not built")
   endif()
@@ -31,7 +31,7 @@ set(ANCH_MSG_RABBITMQ_ENABLED ${ANCH_MSG_RABBITMQ_ENABLED} PARENT_SCOPE)
 if(ANCH_MSG_STOMP)
   anch_add_library(anch-msg-stomp
     INCLUDE_DIRS stomp/inc
-    SOURCES stomp/src/msg/stomp.cpp stomp/src/msg/stompFrame.cpp
+    SOURCES stomp/src/msg/stomp.cpp stomp/src/msg/stomp/settings.cpp stomp/src/msg/stomp/link.cpp stomp/src/msg/stomp/receiver.cpp stomp/src/msg/stompFrame.cpp
     PUBLIC_DEPS anch::msg
     PRIVATE_DEPS anch::network anch::log)
 endif()
@@ -50,7 +50,7 @@ if(ANCH_MSG_KAFKA)
     set(ANCH_MSG_KAFKA_ENABLED ON)
     anch_add_library(anch-msg-kafka
       INCLUDE_DIRS kafka/inc
-      SOURCES kafka/src/msg/kafka.cpp
+      SOURCES kafka/src/msg/kafka.cpp kafka/src/msg/kafka/settings.cpp kafka/src/msg/kafka/core.cpp kafka/src/msg/kafka/groupReceiver.cpp kafka/src/msg/kafka/shareReceiver.cpp
       PUBLIC_DEPS anch::msg
       PRIVATE_DEPS anch::log PkgConfig::RdKafka)
     include(CheckSymbolExists)
@@ -80,7 +80,7 @@ if(ANCH_MSG_REDIS AND ANCH_REDIS_CLIENT_ENABLED)
   set(ANCH_MSG_REDIS_ENABLED ON)
   anch_add_library(anch-msg-redis
     INCLUDE_DIRS redis/inc
-    SOURCES redis/src/msg/redis.cpp $<TARGET_OBJECTS:anch-redis-client>
+    SOURCES redis/src/msg/redis.cpp redis/src/msg/redis/receiver.cpp $<TARGET_OBJECTS:anch-redis-client>
     PUBLIC_DEPS anch::msg
     PRIVATE_DEPS anch::log anch::network anch::crypto PkgConfig::Hiredis)
   target_include_directories(anch-msg-redis PRIVATE ${PROJECT_SOURCE_DIR}/anch-redis/inc)

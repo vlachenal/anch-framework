@@ -20,10 +20,13 @@
 #include "network/socket.hpp"
 #include "network/tcpServer.hpp"
 #include "network/tcpStream.hpp"
+#include "network/tlsParameters.hpp"
 #include "network/udpSocket.hpp"
 
 #include <cerrno>
 #include <chrono>
+#include <map>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
@@ -237,10 +240,38 @@ testUdpTruncated() {
 }
 
 void
+testTlsParameters() {
+  using Parameters = std::map<std::string, std::string, std::less<>>;
+  anch::ut::assertThat(!anch::network::tlsParameter(Parameters{{"url", "x"}}).has_value(), "No TLS parameter");
+  anch::ut::assertThat(anch::network::tlsParameter(Parameters{{"url", "x"}, {"tls-verify", "false"}}) == "tls-verify",
+		       "tls-verify is a TLS parameter");
+  const anch::crypto::TlsOptions defaults = anch::network::tlsOptions(Parameters{});
+  anch::ut::assertThat(defaults.ca.empty() && defaults.certificate.empty() && defaults.key.empty()
+		       && !defaults.keyPassword && defaults.verify, "Unexpected default options");
+  const anch::crypto::TlsOptions options = anch::network::tlsOptions(Parameters{
+      {"tls-ca", "ca.pem"}, {"tls-cert", "client.pem"}, {"tls-key", "client.key"}, {"tls-key-password", "secret"},
+      {"tls-verify", "false"}});
+  anch::ut::assertThat(options.ca == "ca.pem" && options.certificate == "client.pem" && options.key == "client.key"
+		       && options.keyPassword == "secret" && !options.verify, "Unexpected options");
+  const auto refused = [](const Parameters& parameters, const std::string& reason) {
+    try {
+      anch::network::tlsOptions(parameters);
+    } catch(const std::invalid_argument& error) {
+      anch::ut::assertThat(error.what() == reason, "Unexpected error '{}'", error.what());
+      return;
+    }
+    anch::ut::fail("Invalid TLS parameters have to be refused: " + reason);
+  };
+  refused(Parameters{{"tls-verify", "yes"}}, "invalid tls-verify 'yes'");
+  refused(Parameters{{"tls-cert", "client.pem"}}, "tls-cert and tls-key go together");
+  refused(Parameters{{"tls-key-password", "secret"}}, "tls-key-password needs tls-key");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH network unit tests")
-    .description("Test AnCH sockets, TCP streams and UDP datagrams")
+    .description("Test AnCH sockets, TCP streams, UDP datagrams and TLS parameters")
     .add("tcp-echo", testTcpEcho)
     .add("tcp-large", testTcpLarge)
     .add("tcp-eof", testTcpEof)
@@ -250,5 +281,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("socket-ownership", testSocketOwnership)
     .add("udp", testUdp)
     .add("udp-truncated", testUdpTruncated)
+    .add("tls-parameters", testTlsParameters)
     ;
 }
