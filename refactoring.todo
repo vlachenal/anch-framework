@@ -36,21 +36,26 @@ Namespace anch::codegen ; les générateurs l'utilisent par déclarations using 
 
 Étape R2 : anch-oas
 -------------------
-generator.hpp (2194 lignes : 16 structures + Generator, ~1370 lignes définies dans l'en-tête) ;
-endpointGenerator.cpp (1011) ; modelGenerator.cpp ne contient que generateModels (40).
-  src/oas/detail/model.hpp          Unsupported, Skipped, Type, BodyContent, Property, Composite, Check,
-                                    Field, Model, Enumeration, Alias, Constraints, OpParameter, FormMapping, Op
-  src/oas/detail/numbers.hpp/.cpp   isIntegerText, numberValue, representable, numberLiteral, inRange,
-                                    decodePointer, baseMediaType, isXmlMediaType, generatedType
-  src/oas/generator.hpp             déclaration de Generator seule (membres documentés)
-  src/oas/modelGenerator.cpp        generate, checkOptions, warn, résolution (resolve, resolveComponent,
-                                    merge, resolveProperty), buildModel, sortModels, addEnum
-  src/oas/constraintsGenerator.cpp  constrained, valueConstraints, propertyConstraints, xmlOptions
-  src/oas/modelWriter.cpp           cppType, qualified, initializer, writeBanner, writeHeader, writeSource
-  src/oas/endpointGenerator.cpp     opérations : collectOperations, buildOperation, signatures, formulaires
-  src/oas/endpointWriter.cpp        writeFormsHeader/Source, writeServerHeader/Source, writeClientHeader/Source
+Fait (2026-12-12, même PR que R1) : generator.hpp (2194 lignes : 16 structures + Generator, ~1370 lignes définies
+dans l'en-tête) et endpointGenerator.cpp (1011) découpés ; sorties identiques à master (108 fichiers et
+avertissements) :
+  src/oas/detail/model.hpp          SCHEMAS_REF, MULTIPART_CODEC, FORM_CODEC (partagés), Unsupported, Skipped,
+                                    Container, Type, BodyContent, Property, Composite, Check, Field, Model,
+                                    Enumeration, Alias, Constraints, OpParameter, FormMapping, ResultKind, Op (328)
+  src/oas/detail/helpers.hpp        déclarations (135) ; src/oas/helpers.cpp (140) : types de média,
+                                    generatedType, describe, document, nombres JSON, pointeurs JSON
+  src/oas/generator.hpp             déclaration de Generator seule, membres documentés, sections par fichier
+  src/oas/modelGenerator.cpp        constructeurs, generateModels, generate, options, avertissements, usesXml,
+                                    noms, classification des schémas, buildModel, sortModels (472)
+  src/oas/schemaResolver.cpp        componentName, resolveComponent, resolve, merge, resolveProperty (229)
+  src/oas/constraintsGenerator.cpp  inconsistent, constrained, valueConstraints, propertyConstraints,
+                                    xmlOptions (320)
+  src/oas/modelWriter.cpp           qualified, initializer, cppType, writeBanner, writeHeader, writeSource (254)
+  src/oas/endpointGenerator.cpp     parameter, collectOperations, buildOperation, buildFormMappings,
+                                    addXmlCodecs, xmlBody (582)
+  src/oas/endpointWriter.cpp        apiName, argumentType, signature, resultType, hasRawBody, writeOperationDoc,
+                                    formCodecInclude, écriture des formulaires, du serveur et du client (470)
   src/oas/xsdGenerator.cpp          inchangé
-Nommage et texte : anch-codegen (R1).
 
 Étape R3 : anch-xsd
 -------------------
