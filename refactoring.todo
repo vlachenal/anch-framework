@@ -59,21 +59,27 @@ avertissements) :
 
 Étape R3 : anch-xsd
 -------------------
-modelGenerator.cpp (1611) :
-  src/xsd/detail/models.hpp         Scalar, Field, Model, Enumeration, Unsupported, déclaration de Generator
-  src/xsd/builtins.cpp              table Builtin, builtin, integerLiteral, floatLiteral
-  src/xsd/modelGenerator.cpp        generate, résolution des types simples (chainOf, resolveSimple, facets,
-                                    enumeration), construction (global, named, modelOf, build, attribute,
-                                    element, value...), sort
-  src/xsd/modelWriter.cpp           writeBanner, memberType, qualified, writeHeader, writeDescription
+Fait (2026-12-12, même PR) ; sorties de anch-xsd-gen identiques à master (64 fichiers et avertissements, options
+--no-constraints / --no-date / --no-uuid / --strict), fuzz xsd-validator 30 s.
+modelGenerator.cpp (1415 après R1) -> espace de noms anch::xsd::detail::models (anch::xsd::detail est celui du
+validateur : deux Builtin différents dans le même espace de noms violeraient l'ODR) :
+  src/xsd/detail/models.hpp         Category, Scalar, Shape, Kind, Field, Model, Enumeration, Unsupported,
+                                    Builtin, déclaration de Generator (Chain inclus), membres documentés (314)
+  src/xsd/modelGenerator.cpp        constructeurs, generate, avertissements, noms, structures (global, named,
+                                    modelOf, build, attributs, éléments...), sort, generateModels (554)
+  src/xsd/simpleTypes.cpp           table des types intégrés, littéraux entiers et flottants, chainOf,
+                                    resolveSimple, hasPattern, enumeration, facets, initializer (512)
+  src/xsd/modelWriter.cpp           writeBanner, memberType, qualified, writeHeader, writeDescription (256)
 validator.cpp (1532) :
-  src/xsd/detail/compiled.hpp       Step, Simple, AttributeDecl, Particle, Complex, ElementDecl, Compiled
-  src/xsd/lexical.cpp               Builtin, Decimal, analyse lexicale des types intégrés (dates, durées,
-                                    binaires, nombres, ncName...) : ~550 lignes
-  src/xsd/compiler.cpp              Value, parseAtomic, equals, compareBound, checkStep, checkValue, Compiler
-  src/xsd/validator.cpp             Validation et Validator
-reader.cpp (794) : DocumentReader en une classe cohérente -> laissé tel quel (sous le seuil après R1 ?
-  ses utilitaires trim / isSpace vont dans anch-codegen ou restent).
+  src/xsd/detail/compiled.hpp       Primitive, Lexical, Builtin, Decimal, Value, Step, Simple, AttributeDecl,
+                                    Particle, Complex, ElementDecl, Compiled ; fonctions partagées (279)
+  src/xsd/lexical.cpp               table des types intégrés, formes lexicales (dates, durées, binaires, noms),
+                                    builtin, normalize, parseDecimal, compare, parseFloat, parseAtomic (627) ;
+                                    timezone renommé timeZone (ambigu avec la variable timezone de time.h hors de
+                                    l'espace de noms anonyme)
+  src/xsd/compiler.cpp              compareBound, checkStep, Compiler, text, equals, checkValue, compile (525)
+  src/xsd/validator.cpp             Validation et Validator (328)
+reader.cpp (794) : laissé tel quel (DocumentReader, une classe cohérente).
 
 Étape R4 : pilotes anch-msg (et doublons avec anch-cache)
 ---------------------------------------------------------
