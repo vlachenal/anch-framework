@@ -21,6 +21,14 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 - anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
+- anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
+  instead of a virtual call to the transport for each value.
+
+### Changed
+
+- anch-codec, anch-rest: Thrift codec and RPC endpoints (`installThrift`) write and read through protocols on
+  `TMemoryBuffer` (list of 1001 structures written about twice faster with the compact protocol) and no longer copy
+  request bodies twice.
 
 ### Fixed
 

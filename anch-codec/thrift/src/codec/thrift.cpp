@@ -71,6 +71,20 @@ anch::codec::thriftProtocol(ThriftProtocol protocol, std::shared_ptr<TTransport>
   return std::make_shared<apache::thrift::protocol::TBinaryProtocol>(std::move(transport));
 }
 
+std::shared_ptr<TProtocol>
+anch::codec::thriftProtocol(ThriftProtocol protocol, std::shared_ptr<TMemoryBuffer> buffer) {
+  // Protocols on the concrete buffer type use its inlined fast path (TBufferBase)
+  switch(protocol) {
+  case ThriftProtocol::COMPACT:
+    return std::make_shared<apache::thrift::protocol::TCompactProtocolT<TMemoryBuffer>>(std::move(buffer));
+  case ThriftProtocol::JSON:
+    return std::make_shared<apache::thrift::protocol::TJSONProtocol>(std::move(buffer));
+  case ThriftProtocol::BINARY:
+    break;
+  }
+  return std::make_shared<apache::thrift::protocol::TBinaryProtocolT<TMemoryBuffer>>(std::move(buffer));
+}
+
 std::string
 anch::codec::thriftWrite(ThriftProtocol protocol, const std::function<void(TProtocol*)>& write) {
   auto buffer = std::make_shared<TMemoryBuffer>();
@@ -87,7 +101,8 @@ anch::codec::thriftWrite(ThriftProtocol protocol, const std::function<void(TProt
 void
 anch::codec::thriftRead(ThriftProtocol protocol, std::string_view content, const std::function<void(TProtocol*)>& read) {
   std::vector<uint8_t> data(content.begin(), content.end());
-  auto buffer = std::make_shared<TMemoryBuffer>(data.data(), static_cast<uint32_t>(data.size()), TMemoryBuffer::COPY);
+  // Buffer reads the copy, which outlives it
+  auto buffer = std::make_shared<TMemoryBuffer>(data.data(), static_cast<uint32_t>(data.size()), TMemoryBuffer::OBSERVE);
   std::shared_ptr<TProtocol> decoder = anch::codec::thriftProtocol(protocol, buffer);
   try {
     read(decoder.get());
