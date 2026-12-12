@@ -79,7 +79,7 @@ namespace anch::sql {
     /*!
      * \ref SQLite3Connection constructor
      *
-     * \param database the database path
+     * \param database the database path, with URI parameters ( \c ?mode=rw refuses to create the database file)
      *
      * \throw SqlException fail to create connection
      */
@@ -88,7 +88,7 @@ namespace anch::sql {
     /*!
      * \ref SQLite3Connection constructor
      *
-     * \param config the SQLite3 configuration
+     * \param config the SQLite3 configuration ( \c database and \c busyTimeout )
      *
      * \throw SqlException fail to create connection
      */

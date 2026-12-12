@@ -31,6 +31,9 @@ if(ANCH_REST_SERVER_LIB)
       DESTINATION ${CMAKE_INSTALL_DATADIR}/anch/nginx-module)
     install(FILES nginx/inc/rest/anch_rest_nginx.h
       DESTINATION ${CMAKE_INSTALL_DATADIR}/anch/nginx-module/inc/rest)
+    # C ABI header included by rest/nginxApplication.hpp (anch_add_library installs *.hpp headers only)
+    install(FILES nginx/inc/rest/anch_rest_nginx.h
+      DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/anch/rest)
   endif()
 endif()
 # REST API declaration and routing -

@@ -12,6 +12,21 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+### Breaking changes
+
+- anch-sql: the SQLite3 driver creates the database file when it does not exist (SQLite default behavior ; the
+  `?mode=rw` URI parameter refuses to create it).
+
+### Added
+
+- anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):
+  SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
+
+### Fixed
+
+- anch-rest: `rest/anch_rest_nginx.h` (nginx module C ABI, included by `rest/nginxApplication.hpp`) is installed
+  with the public headers: nginx applications could not be built with an installed framework.
+
 ## [0.4.0] - 2026-12-12
 
 ### Breaking changes

@@ -23,6 +23,9 @@
 #include "sql/sqlite3ResultSet.hpp"
 #include "sql/sqlite3PreparedStatement.hpp"
 
+#include <algorithm>
+#include <chrono>
+#include <limits>
 #include <sstream>
 
 using anch::sql::Connection;
@@ -35,29 +38,47 @@ using anch::sql::PreparedStatement;
 using anch::sql::SqlConnectionConfiguration;
 
 
+namespace {
+
+  /*!
+   * Open SQLite3 database: the database file is created when it does not exist (URI parameter \c mode=rw refuses
+   * it, \c mode=ro opens it read only)
+   *
+   * \param database the database path (with URI parameters)
+   * \param busyTimeout the maximum time waited for locks held by other connections (\c 0 : no wait)
+   *
+   * \return the connection
+   *
+   * \throw SqlException fail to open database
+   */
+  sqlite3*
+  openDatabase(const std::string& database, std::chrono::milliseconds busyTimeout) {
+    std::string connStr = "file:";
+    connStr += database;
+    sqlite3* conn = NULL;
+    int res = sqlite3_open_v2(connStr.data(), &conn, SQLITE_OPEN_URI | SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+    if(res == SQLITE_OK && busyTimeout.count() > 0) {
+      res = sqlite3_busy_timeout(conn, static_cast<int>(std::min<std::chrono::milliseconds::rep>(busyTimeout.count(),
+												  std::numeric_limits<int>::max())));
+    }
+    if(res != SQLITE_OK) {
+      std::ostringstream msg;
+      msg << "Fail to connect SQLite3 database " << database << ": " << (conn == NULL ? sqlite3_errstr(res) : sqlite3_errmsg(conn));
+      sqlite3_close(conn);
+      throw SqlException(msg.str());
+    }
+    return conn;
+  }
+
+}
+
 // Constructors +
 SQLite3Connection::SQLite3Connection(const std::string& database): Connection(), _conn() {
-  std::string connStr = "file:";
-  connStr += database;
-  int res = sqlite3_open_v2(connStr.data(), &_conn, SQLITE_OPEN_URI | SQLITE_OPEN_READWRITE, NULL);
-  if(res != SQLITE_OK) {
-    std::ostringstream msg;
-    msg << "Fail to connect SQLite3 database " << database << ": " << sqlite3_errmsg(_conn);
-    sqlite3_close(_conn);
-    throw SqlException(msg.str());
-  }
+  _conn = openDatabase(database, std::chrono::milliseconds::zero());
 }
 
 SQLite3Connection::SQLite3Connection(const SqlConnectionConfiguration& config): Connection(config.statementCacheSize), _conn() {
-  std::string connStr = "file:";
-  connStr += config.database;
-  int res = sqlite3_open_v2(connStr.data(), &_conn, SQLITE_OPEN_URI | SQLITE_OPEN_READWRITE, NULL);
-  if(res != SQLITE_OK) {
-    std::ostringstream msg;
-    msg << "Fail to connect SQLite3 database " << config.database << ": " << sqlite3_errmsg(_conn);
-    sqlite3_close(_conn);
-    throw SqlException(msg.str());
-  }
+  _conn = openDatabase(config.database, config.busyTimeout);
 }
 // Constructors -
 

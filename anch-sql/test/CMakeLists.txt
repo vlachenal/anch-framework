@@ -135,6 +135,8 @@ if(ANCH_SQL_SQLITE3)
   add_test(NAME SQLite3-stmt-offset-times COMMAND anch-sqlite3-test -t stmt-offset-times)
   add_test(NAME SQLite3-sql-error COMMAND anch-sqlite3-test -t sql-error)
   add_test(NAME SQLite3-statement-cache COMMAND anch-sqlite3-test -t statement-cache)
+  add_test(NAME SQLite3-create-database COMMAND anch-sqlite3-test -t create-database)
+  add_test(NAME SQLite3-busy-timeout COMMAND anch-sqlite3-test -t busy-timeout)
   add_test(NAME SQLConnectionFactorySQLite COMMAND anch-sql-connection-factory-test -t sql-factory-sqlite3)
   add_test(NAME SQLConnectionPoolSQLite COMMAND anch-sql-connection-factory-test -t sql-pool-sqlite3)
   add_test(NAME SQLConnectionFactoryStatementCacheSize COMMAND anch-sql-connection-factory-test -t sql-factory-statement-cache-size)
@@ -142,7 +144,7 @@ if(ANCH_SQL_SQLITE3)
   # Tests share anch.db: they are not run in parallel (each test resets data before running)
   set_tests_properties(SQLite3-query-manual-handling SQLite3-query-row-result-handling SQLite3-query-result-set-handling
     SQLite3-insert SQLite3-update SQLite3-delete SQLite3-query-stmt-row-result-handling SQLite3-insert-stmt
-    SQLite3-update-stmt SQLite3-transactions SQLite3-stmt-operators SQLite3-stmt-null SQLite3-stmt-named SQLite3-builder-query SQLite3-stmt-fields SQLite3-stmt-lists SQLite3-stmt-dates SQLite3-stmt-uuids SQLite3-stmt-time-points SQLite3-stmt-result-types SQLite3-stmt-native-types SQLite3-stmt-rows SQLite3-stmt-offset-times SQLite3-sql-error SQLite3-statement-cache
+    SQLite3-update-stmt SQLite3-transactions SQLite3-stmt-operators SQLite3-stmt-null SQLite3-stmt-named SQLite3-builder-query SQLite3-stmt-fields SQLite3-stmt-lists SQLite3-stmt-dates SQLite3-stmt-uuids SQLite3-stmt-time-points SQLite3-stmt-result-types SQLite3-stmt-native-types SQLite3-stmt-rows SQLite3-stmt-offset-times SQLite3-sql-error SQLite3-statement-cache SQLite3-create-database SQLite3-busy-timeout
     SQLConnectionFactorySQLite SQLConnectionPoolSQLite SQLConnectionFactoryStatementCacheSize
     PROPERTIES RESOURCE_LOCK anch_sqlite)
 endif()
