@@ -26,6 +26,16 @@ Doxygen documentation can be found on [project home page](https://vlachenal.gith
 
 [webservices-bench-cpp](https://github.com/vlachenal/webservices-bench-cpp) (server, nginx module) and [webservices-bench-client-cpp](https://github.com/vlachenal/webservices-bench-client-cpp) (client) implement the [webservices-bench](https://github.com/vlachenal/webservices-bench) API with AnCH libraries (REST, JSON, Protocol Buffers, Thrift, SQL). Their comparison with the Java implementation on PostgreSQL, with what AnCH could improve, is in [results-java-vs-cpp.md](https://github.com/vlachenal/webservices-bench/blob/master/results-java-vs-cpp.md).
 
+Against the Java implementation (Spring Boot), on the same machine and PostgreSQL database (3003 calls per test suite, medians of 3 runs):
+
+| Calls/s (C++ / Java) | 1 simultaneous call | 4 simultaneous calls | 8 simultaneous calls |
+|---|---:|---:|---:|
+| REST (JSON) | 1 302 / 1 102 (×1.18) | 4 843 / 3 192 (×1.52) | 7 206 / 3 919 (×1.84) |
+| Thrift | 1 246 / 1 320 (×0.94) | 4 304 / 3 920 (×1.10) | 6 722 / 4 811 (×1.40) |
+| Protocol Buffers | 1 279 / 1 208 (×1.06) | 4 397 / 3 317 (×1.33) | 6 609 / 4 173 (×1.58) |
+
+Java figures are those of the best server mapping (manual or MapStruct). The C++ server's peak memory is 35 to 36 MB, against 751 to 762 MB for the Java server. It uses 253 to 451 ms of CPU per 1000 calls, against 278 to 481 ms for the Java server. The C++ client uses 190 to 295 ms per 1000 calls, against 551 to 1 561 ms for the Java client.
+
 ## AI assisted development
 
 Since version 0.2, part of the work (analyses, bug fixes, rewrites, tests, CI and documentation) has been done with [Claude Code](https://claude.com/claude-code), Anthropic's AI assistant. Design decisions remain the maintainer's. Commits written with the assistant carry a `Co-Authored-By: Claude` trailer.
