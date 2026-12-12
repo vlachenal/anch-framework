@@ -119,6 +119,17 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * When a connection is returned to its pool, \c Connection::release rolls back its unfinished transaction, then invalid
  * connections are destroyed instead of being reused.
  *
+ * \subsection sql_conception_sqlite_sec SQLite3 databases
+ *
+ * The \c database key is the path of the database file, with SQLite URI parameters: the file is created when it does
+ * not exist ( \c ?mode=rw refuses to create it, \c ?mode=ro opens it read only, \c :memory: is an in-memory
+ * database).\n
+ * Connections of the same database lock each other (one writer at a time): without \c busy-timeout (milliseconds),
+ * a query fails immediately with a \c SQLITE_BUSY error when another connection holds the lock ; with it, the
+ * connection waits for the lock until this time has elapsed. A pool of connections on the same file needs it, with
+ * WAL journal mode ( \c PRAGMA \c journal_mode \c = \c WAL , stored in the database file) so that readers do not
+ * block the writer.
+ *
  * \subsection sql_conception_stmt_cache_sec Prepared statements cache
  *
  * Each connection keeps its prepared statements in a bounded cache (\c statement-cache-size key of the connection
@@ -162,7 +173,8 @@ timeout=200
 
 [anch::sql.anch_sqlite]
 driver=SQLite3
-database=anch.db\endcode
+database=anch.db
+busy-timeout=5000\endcode
  *
  * Pool example:
  * \snippet{trimleft} anch-sql/examples/pool.cpp example

@@ -20,6 +20,7 @@
 #pragma once
 
 #include "anch-sql-export.hpp"
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <list>
@@ -79,6 +80,15 @@ namespace anch::sql {
      * \c statement-cache-size in configuration)
      */
     std::size_t statementCacheSize = DEFAULT_STATEMENT_CACHE_SIZE;
+
+    /*!
+     * Maximum time waited for the locks held by other connections before a query fails with a \c SQLITE_BUSY error
+     * (key \c busy-timeout in configuration, milliseconds ; SQLite3 only, ignored by other drivers). \c 0 (default):
+     * no wait.
+     *
+     * \since 0.5
+     */
+    std::chrono::milliseconds busyTimeout = std::chrono::milliseconds::zero();
   };
 
   /*!

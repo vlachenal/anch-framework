@@ -96,6 +96,10 @@ SqlConnectionFactory::SqlConnectionFactory(): _configs(), _pools() {
       }
       conConf.statementCacheSize = cacheSize.value();
     }
+    auto busyTimeout = connection.getValue<std::size_t>("busy-timeout");
+    if(busyTimeout.has_value()) {
+      conConf.busyTimeout = std::chrono::milliseconds(busyTimeout.value());
+    }
     _configs[iter->first] = conConf;
     // Connection configuration -
 

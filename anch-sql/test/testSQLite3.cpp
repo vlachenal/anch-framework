@@ -19,10 +19,13 @@
 */
 #include "sql/sqlite3Connection.hpp"
 
+#include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <functional>
 #include <limits>
 #include <list>
+#include <thread>
 
 #include "ut/assert.hpp"
 #include "commonTests.hpp"
@@ -556,6 +559,71 @@ testCache() {
 }
 
 void
+testCreateDatabase() {
+  // Database file is created when it does not exist, unless mode=rw is set
+  std::filesystem::remove("anch-created.db");
+  bool refused = false;
+  try {
+    SQLite3Connection conn("anch-created.db?mode=rw");
+  } catch(const SqlException&) {
+    refused = true;
+  }
+  anch::ut::assertTrue(refused && !std::filesystem::exists("anch-created.db"), "Database has been created with mode=rw");
+  {
+    SQLite3Connection conn("anch-created.db");
+    conn.update("CREATE TABLE T_Created (id INTEGER PRIMARY KEY, name TEXT)");
+    conn.update("INSERT INTO T_Created (id, name) VALUES (:id, :name)", {{"id", 1}, {"name", "created"}});
+  }
+  anch::ut::assertTrue(std::filesystem::exists("anch-created.db"), "Database file has not been created");
+  SQLite3Connection conn("anch-created.db?mode=rw");
+  std::optional<std::string> name = conn.queryOne<std::string>("SELECT name FROM T_Created WHERE id = 1");
+  anch::ut::assertThat(name == "created", "Unexpected value {}", name.value_or("<none>"));
+}
+
+void
+testBusyTimeout() {
+  std::filesystem::remove("anch-busy.db");
+  anch::sql::SqlConnectionConfiguration config;
+  config.driver = "SQLite3";
+  config.database = "anch-busy.db";
+  SQLite3Connection writer(config);
+  writer.update("CREATE TABLE T_Busy (id INTEGER PRIMARY KEY)");
+
+  // Without busy timeout: the lock held by the writer transaction makes the other connection fail immediately
+  writer.begin();
+  writer.update("INSERT INTO T_Busy (id) VALUES (1)");
+  SQLite3Connection noWait(config);
+  bool busy = false;
+  try {
+    noWait.update("INSERT INTO T_Busy (id) VALUES (2)");
+  } catch(const SqlException&) {
+    busy = true;
+  }
+  anch::ut::assertTrue(busy, "Locked database has been written without busy timeout");
+
+  // With busy timeout: the other connection waits for the end of the writer transaction
+  config.busyTimeout = std::chrono::milliseconds(5000);
+  SQLite3Connection waiting(config);
+  std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+  std::thread committer([&writer]() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    writer.commit();
+  });
+  bool written = false;
+  try {
+    written = waiting.update("INSERT INTO T_Busy (id) VALUES (3)") == 1;
+  } catch(const SqlException& e) {
+    std::cerr << "Insert failed: " << e.what() << std::endl;
+  }
+  committer.join();
+  std::chrono::milliseconds elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+  anch::ut::assertThat(written, "Insert has not waited for the lock ({} ms)", elapsed.count());
+  anch::ut::assertThat(elapsed >= std::chrono::milliseconds(150), "Insert has not waited for the lock ({} ms)", elapsed.count());
+  std::optional<int64_t> count = waiting.queryOne<int64_t>("SELECT COUNT(*) FROM T_Busy");
+  anch::ut::assertThat(count == 2, "Unexpected number of rows {}", count.value_or(-1));
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH SQLite3 unit tests")
@@ -588,5 +656,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-offset-times", testOffsetTimes)
     .add("sql-error", testSqlError)
     .add("statement-cache", testCache)
+    .add("create-database", testCreateDatabase)
+    .add("busy-timeout", testBusyTimeout)
     ;
 }
