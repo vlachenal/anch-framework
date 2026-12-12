@@ -31,9 +31,10 @@ namespace anch::rest {
 	throw anch::rest::HttpException(anch::rest::Status::UNSUPPORTED_MEDIA_TYPE);
       }
       std::string content = anch::codec::readContent(body, maxMessageSize);
-      std::vector<uint8_t> data(content.begin(), content.end());
-      auto input = std::make_shared<apache::thrift::transport::TMemoryBuffer>(data.data(), static_cast<uint32_t>(data.size()),
-									      apache::thrift::transport::TMemoryBuffer::COPY);
+      // Input buffer reads the content, which outlives it
+      auto input = std::make_shared<apache::thrift::transport::TMemoryBuffer>(reinterpret_cast<uint8_t*>(content.data()),
+									      static_cast<uint32_t>(content.size()),
+									      apache::thrift::transport::TMemoryBuffer::OBSERVE);
       auto output = std::make_shared<apache::thrift::transport::TMemoryBuffer>();
       try {
 	if(!processor->process(anch::codec::thriftProtocol(*protocol, input), anch::codec::thriftProtocol(*protocol, output), nullptr)) {

@@ -33,6 +33,7 @@
 #include <type_traits>
 
 #include <thrift/protocol/TProtocol.h>
+#include <thrift/transport/TBufferTransports.h>
 #include <thrift/transport/TTransport.h>
 
 #include "codec/codec.hpp"
@@ -102,6 +103,20 @@ namespace anch::codec {
    */
   ANCH_CODEC_THRIFT_EXPORT std::shared_ptr<apache::thrift::protocol::TProtocol> thriftProtocol(anch::codec::ThriftProtocol protocol,
 								    std::shared_ptr<apache::thrift::transport::TTransport> transport);
+
+  /*!
+   * Create Thrift protocol over a memory buffer: binary and compact protocols write and read the buffer directly,
+   * without a virtual call to the transport for each value (about twice faster than over a \c TTransport ).
+   *
+   * \param protocol the protocol
+   * \param buffer the memory buffer
+   *
+   * \return the protocol
+   *
+   * \since 0.4.1
+   */
+  ANCH_CODEC_THRIFT_EXPORT std::shared_ptr<apache::thrift::protocol::TProtocol> thriftProtocol(anch::codec::ThriftProtocol protocol,
+								    std::shared_ptr<apache::thrift::transport::TMemoryBuffer> buffer);
 
   /*!
    * Write structure with protocol
