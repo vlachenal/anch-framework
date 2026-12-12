@@ -20,7 +20,10 @@
 #pragma once
 
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <charconv>
+#include <cstring>
 #include <ios>
 #include <string>
 #include <system_error>
@@ -32,17 +35,22 @@ namespace anch::json {
   [[gnu::always_inline]] inline // called for each token: has to be inlined whatever the code size of the unit is
   void
   WriterContext::write(char c) {
-    if(_sbuf == NULL || _sbuf->sputc(c) == std::char_traits<char>::eof()) [[unlikely]] {
-      output.setstate(std::ios_base::badbit);
+    if(_buffered == BUFFER_SIZE) [[unlikely]] {
+      flush();
     }
+    _buffer[_buffered++] = c;
   }
 
   inline
   void
   WriterContext::write(std::string_view str) {
-    std::streamsize size = static_cast<std::streamsize>(str.size());
-    if(_sbuf == NULL || _sbuf->sputn(str.data(), size) != size) [[unlikely]] {
-      output.setstate(std::ios_base::badbit);
+    if(str.size() > BUFFER_SIZE - _buffered) [[unlikely]] {
+      writeLarge(str);
+      return;
+    }
+    if(!str.empty()) { // memcpy does not accept a null pointer (empty view), even without characters
+      std::memcpy(_buffer.data() + _buffered, str.data(), str.size());
+      _buffered += str.size();
     }
   }
 
@@ -70,17 +78,52 @@ namespace anch::json {
     return chars;
   }();
 
+  /*!
+   * Find the first character which has to be escaped ( \ref ESCAPED_CHARS ): 8 characters are checked at once on
+   * little-endian processors
+   *
+   * \param iter the first character
+   * \param end the end of characters
+   *
+   * \return the first character to escape, \c end when there is none
+   */
+  inline
+  const char*
+  findEscaped(const char* iter, const char* end) noexcept {
+    if constexpr (std::endian::native == std::endian::little) {
+      constexpr uint64_t ONES = 0x0101010101010101ULL;
+      constexpr uint64_t HIGHS = 0x8080808080808080ULL;
+      while(end - iter >= 8) {
+	uint64_t word;
+	std::memcpy(&word, iter, sizeof(word));
+	// High bit set for the bytes lower than 0x20, and for the bytes equal to '"' or '\\' (null after XOR).
+	// Subtraction borrows come only from these bytes: they can flag following bytes, never a previous one.
+	const uint64_t quote = word ^ (ONES * static_cast<unsigned char>(anch::json::STRING_DELIMITER));
+	const uint64_t backslash = word ^ (ONES * static_cast<unsigned char>('\\'));
+	const uint64_t found = (((word - ONES * 0x20) & ~word) | ((quote - ONES) & ~quote) | ((backslash - ONES) & ~backslash)) & HIGHS;
+	if(found != 0) {
+	  return iter + (std::countr_zero(found) / 8);
+	}
+	iter += 8;
+      }
+    }
+    for(; iter != end ; ++iter) {
+      if(ESCAPED_CHARS[static_cast<unsigned char>(*iter)]) {
+	return iter;
+      }
+    }
+    return end;
+  }
+
   inline
   void
   WriterContext::writeEscaped(std::string_view str) {
     const char* begin = str.data();
     const char* end = begin + str.size();
-    for(const char* iter = begin ; iter != end ; ++iter) {
-      if(ESCAPED_CHARS[static_cast<unsigned char>(*iter)]) [[unlikely]] {
-	write(std::string_view(begin, static_cast<std::size_t>(iter - begin)));
-	writeEscapeSequence(*iter);
-	begin = iter + 1;
-      }
+    for(const char* iter = findEscaped(begin, end) ; iter != end ; iter = findEscaped(iter + 1, end)) {
+      write(std::string_view(begin, static_cast<std::size_t>(iter - begin)));
+      writeEscapeSequence(*iter);
+      begin = iter + 1;
     }
     write(std::string_view(begin, static_cast<std::size_t>(end - begin)));
   }

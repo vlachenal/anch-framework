@@ -95,6 +95,7 @@ if(ANCH_SQL_POSTGRESQL)
   add_test(NAME PostgreSQL-stmt-native-types COMMAND anch-postgresql-test -t 26-stmt-native-types)
   add_test(NAME PostgreSQL-stmt-rows COMMAND anch-postgresql-test -t 27-stmt-rows)
   add_test(NAME PostgreSQL-stmt-offset-times COMMAND anch-postgresql-test -t 28-stmt-offset-times)
+  add_test(NAME PostgreSQL-stmt-strings COMMAND anch-postgresql-test -t 29-stmt-strings)
   add_test(NAME SQLConnectionFactoryPostgreSQL COMMAND anch-sql-connection-factory-test -t sql-factory-postgresql)
   add_test(NAME SQLConnectionPoolPostgreSQL COMMAND anch-sql-connection-factory-test -t sql-pool-postgresql)
   set_tests_properties(SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL PROPERTIES ENVIRONMENT "${driver_env}")
@@ -102,7 +103,7 @@ if(ANCH_SQL_POSTGRESQL)
   set_tests_properties(PostgreSQL-query-manual-handling PostgreSQL-query-row-result-handling PostgreSQL-query-result-set-handling
     PostgreSQL-insert PostgreSQL-update PostgreSQL-delete PostgreSQL-query-stmt-row-result-handling PostgreSQL-insert-stmt
     PostgreSQL-update-stmt PostgreSQL-transactions PostgreSQL-stmt-operators PostgreSQL-stmt-null PostgreSQL-sql-error
-    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-connection-parameters PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points PostgreSQL-stmt-result-types PostgreSQL-stmt-native-types PostgreSQL-stmt-rows PostgreSQL-stmt-offset-times SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
+    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-connection-parameters PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points PostgreSQL-stmt-result-types PostgreSQL-stmt-native-types PostgreSQL-stmt-rows PostgreSQL-stmt-offset-times PostgreSQL-stmt-strings SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
     PROPERTIES RESOURCE_LOCK anch_pgsql)
 endif()
 

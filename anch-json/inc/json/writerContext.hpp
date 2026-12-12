@@ -21,6 +21,7 @@
 
 #include "anch-json-export.hpp"
 
+#include <array>
 #include <ostream>
 #include <streambuf>
 #include <string_view>
@@ -46,6 +47,9 @@ namespace anch::json {
 
     // Attributes +
   public:
+    /*! Number of buffered characters which triggers a write in output stream buffer */
+    static constexpr std::size_t BUFFER_SIZE = 8192;
+
     /*! The input stream to parse */
     std::ostream& output;
 
@@ -58,6 +62,12 @@ namespace anch::json {
 
     /*! Output stream buffer (written directly to avoid \c std::ostream sentry on each write) */
     std::streambuf* _sbuf;
+
+    /*! Characters not written yet in output stream buffer (one write for many small ones) */
+    std::array<char, BUFFER_SIZE> _buffer;
+
+    /*! Number of characters in buffer */
+    std::size_t _buffered;
     // Attributes -
 
     // Constructors +
@@ -95,7 +105,7 @@ namespace anch::json {
     /*!
      * \c WriterContext destructor\n
      *
-     * Delete buffers
+     * Write buffered characters ( \ref flush ) and flush output stream
      */
     virtual ~WriterContext() noexcept;
     // Destructor -
@@ -179,20 +189,31 @@ namespace anch::json {
     void next();
 
     /*!
-     * Write a character in output stream buffer.\n
-     * Output stream \c badbit is set when character can not be written.
+     * Write a character.\n
+     * Characters are buffered: they are written in output stream buffer by blocks of \ref BUFFER_SIZE characters,
+     * by \ref flush and by destructor. Output stream \c badbit is set when they can not be written.
      *
      * \param c the character to write
      */
     void write(char c);
 
     /*!
-     * Write characters in output stream buffer.\n
-     * Output stream \c badbit is set when characters can not be written.
+     * Write characters.\n
+     * Characters are buffered: they are written in output stream buffer by blocks of \ref BUFFER_SIZE characters,
+     * by \ref flush and by destructor. Output stream \c badbit is set when they can not be written.
      *
      * \param str the characters to write
      */
     void write(std::string_view str);
+
+    /*!
+     * Write buffered characters in output stream buffer.\n
+     * Has to be called before writing directly in \ref output while the context is used: characters written
+     * through the context are buffered. Output stream \c badbit is set when characters can not be written.
+     *
+     * \since 0.4.1
+     */
+    void flush();
 
     /*!
      * Write number in output stream buffer with \c std::to_chars .\n
@@ -235,6 +256,14 @@ namespace anch::json {
      * \param c the character to escape
      */
     void writeEscapeSequence(char c);
+
+    /*!
+     * Write characters which do not fit in the remaining buffer: buffer is written first, then the characters are
+     * buffered, or written directly when they are larger than the buffer
+     *
+     * \param str the characters to write
+     */
+    void writeLarge(std::string_view str);
     // Methods -
 
   };

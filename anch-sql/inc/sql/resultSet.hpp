@@ -302,7 +302,33 @@ namespace anch::sql {
      */
     virtual anch::sql::Value getValue(std::size_t idx) = 0;
 
+    /*!
+     * Retrieve a field of the current row as character string (driver implementation): read by \ref get for
+     * \c std::string .\n
+     * The default implementation converts the value of \ref getValue . Drivers override it to copy texts without
+     * intermediate \c anch::sql::Value .
+     *
+     * \param idx the field index (checked by \ref get )
+     * \param out the result, set only if field is not \c NULL
+     *
+     * \return \c true if field is \c NULL , \c false otherwise
+     *
+     * \throw SqlException any error
+     *
+     * \since 0.4.1
+     */
+    virtual bool readString(std::size_t idx, std::string& out);
+
   private:
+    /*!
+     * Check a field index
+     *
+     * \param idx the field index
+     *
+     * \throw SqlException index out of range (non fatal)
+     */
+    void checkIndex(std::size_t idx) const;
+
     /*!
      * Value of a field of the current row
      *

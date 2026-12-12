@@ -19,6 +19,8 @@
 */
 #include "json/writerContext.hpp"
 
+#include <cstring>
+
 #include "json/constants.hpp"
 
 using anch::json::WriterContext;
@@ -26,7 +28,7 @@ using anch::json::WriterContext;
 
 // Constructors +
 WriterContext::WriterContext(std::ostream& os, const anch::json::MappingOptions& options) noexcept:
-  output(os), _options(options), _firsts(), _sbuf(os.rdbuf()) {
+  output(os), _options(options), _firsts(), _sbuf(os.rdbuf()), _buffered(0) { // buffer content is not initialized
   // set output stream formatter for integer, float and boolean
   output << std::dec << std::defaultfloat << std::boolalpha;
 }
@@ -34,11 +36,42 @@ WriterContext::WriterContext(std::ostream& os, const anch::json::MappingOptions&
 
 // Destructor +
 WriterContext::~WriterContext() noexcept {
-  output.flush();
+  try {
+    flush();
+    output.flush();
+  } catch(...) {
+    // Output stream exceptions mask: error state is set
+  }
 }
 // Destructor -
 
 // Methods +
+void
+WriterContext::flush() {
+  if(_buffered == 0) {
+    return;
+  }
+  const std::streamsize size = static_cast<std::streamsize>(_buffered);
+  _buffered = 0;
+  if(_sbuf == NULL || _sbuf->sputn(_buffer.data(), size) != size) {
+    output.setstate(std::ios_base::badbit);
+  }
+}
+
+void
+WriterContext::writeLarge(std::string_view str) {
+  flush();
+  if(str.size() < BUFFER_SIZE) {
+    std::memcpy(_buffer.data(), str.data(), str.size());
+    _buffered = str.size();
+    return;
+  }
+  const std::streamsize size = static_cast<std::streamsize>(str.size());
+  if(_sbuf == NULL || _sbuf->sputn(str.data(), size) != size) {
+    output.setstate(std::ios_base::badbit);
+  }
+}
+
 bool
 WriterContext::writeNull(const std::string& field) {
   if(_options.serialize_null) {

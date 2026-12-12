@@ -441,15 +441,30 @@ namespace {
 }
 
 // SQL field conversion specializations +
-anch::sql::Value
-ResultSet::fieldValue(std::size_t idx) {
+void
+ResultSet::checkIndex(std::size_t idx) const {
   if(idx >= _fields.size()) {
     std::ostringstream msg;
     msg << "Index out of range: try to retrieve index " << idx
 	<< " but result set contains " << _fields.size() << " fields";
     throw SqlException(msg.str(), true);
   }
+}
+
+anch::sql::Value
+ResultSet::fieldValue(std::size_t idx) {
+  checkIndex(idx);
   return getValue(idx);
+}
+
+bool
+ResultSet::readString(std::size_t idx, std::string& out) {
+  anch::sql::Value value = getValue(idx);
+  if(anch::sql::isNull(value)) {
+    return true;
+  }
+  out = toString(std::move(value));
+  return false;
 }
 
 namespace anch::sql {
@@ -457,22 +472,19 @@ namespace anch::sql {
   template<>
   bool
   ResultSet::get<std::string>(std::size_t idx, std::string& out) {
-    anch::sql::Value value = fieldValue(idx);
-    if(anch::sql::isNull(value)) {
-      return true;
-    }
-    out = toString(std::move(value));
-    return false;
+    checkIndex(idx);
+    return readString(idx, out);
   }
 
   template<>
   std::optional<std::string>
   ResultSet::get<std::string>(std::size_t idx) {
-    anch::sql::Value value = fieldValue(idx);
-    if(anch::sql::isNull(value)) {
+    checkIndex(idx);
+    std::string out;
+    if(readString(idx, out)) {
       return std::nullopt;
     }
-    return toString(std::move(value));
+    return out;
   }
 
   template<>
