@@ -19,6 +19,18 @@ target_link_libraries(my-app PRIVATE anch::val)
 \endcode
  * See \ref install_sec "installation".
  *
+ * \c val/constraints.hpp includes every constraint ; each header can also be included alone:
+ * - \c val/strings.hpp : \c minLength , \c maxLength , \c length , \c pattern , \c xsdPattern , \c format ;
+ * - \c val/numbers.hpp : \c minimum , \c maximum , \c exclusiveMinimum , \c exclusiveMaximum , \c multipleOf ,
+ *   \c totalDigits , \c fractionDigits ;
+ * - \c val/collections.hpp : \c minItems , \c maxItems , \c minProperties , \c maxProperties , \c uniqueItems ,
+ *   \c items ;
+ * - \c val/checks.hpp : \c required , concepts of the constraints ( \c ValueConstraint , \c FieldConstraint ) and
+ *   their check by the formats ;
+ * - \c val/context.hpp : \c ValidationContext , \c Path , \c Violation , \c CheckContext ;
+ * - \c val/scalar.hpp : \c IsScalar , \c Scalar and the concepts of the value types ;
+ * - \c val/constraints.hpp : \c allowed , \c custom .
+ *
  * \section val_constraints_sec Constraints
  *
  * Constraints are checked at compile time against the value type: \c minLength on an integer does not compile.

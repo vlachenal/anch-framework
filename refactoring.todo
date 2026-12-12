@@ -86,7 +86,7 @@ reader.cpp (794) : laissé tel quel (DocumentReader, une classe cohérente).
 Décisions (2026-12-12) : PR séparée de R1-R3 (branche msg-drivers-split, sur codegen-utils tant que la PR #70
 n'est pas fusionnée) ; les 4 points de doublons sont faits ; TLS dans anch-network (pas anch-crypto : convention de
 configuration, journalisation dans les pilotes).
-R4a, doublons (fait, à relire) :
+R4a, doublons (fait, PR #71 fusionnée) :
   1. ConnectionConfiguration / StoreConfiguration : integer(key, default, min, max = INT64_MAX) et
      boolean(key, default), messages « Messaging|Cache configuration NOM: invalid CLÉ 'VALEUR' » ; pilotes Kafka,
      STOMP, RabbitMQ, Redis (msg et cache) et memcached ; RabbitMQ : from_chars au lieu de stoll (espaces et +
@@ -100,7 +100,7 @@ R4a, doublons (fait, à relire) :
   4. anch-msg/inc/msg/driver.hpp (installé, en-tête seul, anch::msg::driver) : noms des en-têtes AnCH partagés
      (content-type, x-anch-id, timestamp, correlation-id, reply-to, group-key, expiration, deliveries), préfixe
      réservé, nanos, millis. Les en-têtes de lettres mortes et reserved() restent propres à chaque pilote.
-R4b, découpage (fait, à relire) : en-tête interne par pilote src/msg/<driver>/detail.hpp (classes partagées
+R4b, découpage (fait, PR #71 fusionnée) : en-tête interne par pilote src/msg/<driver>/detail.hpp (classes partagées
   déclarées, constantes et fonctions utilisées par plusieurs fichiers) ; ce qui ne sert qu'à un fichier y reste
   défini tel quel. Code des fonctions inchangé (lignes normalisées comparées avec l'original).
   kafka.cpp           kafka/settings.cpp (Settings, makeConf, journal), kafka/core.cpp (PartitionList, Admin, Core,
@@ -114,18 +114,20 @@ R4b, découpage (fait, à relire) : en-tête interne par pilote src/msg/<driver>
 Tests : RabbitMQ (AMQP, STOMP, TLS) en local ; Kafka, Valkey / Redis et memcached par la CI (non enregistrés
 dans le build local).
 
-Étape R5 : anch-val (en-tête public)
+Étape R5 : anch-val (en-tête public) (fait, à relire, branche val-constraints-split)
 ------------------------------------
-constraints.hpp (1479, 28 classes) -> constraints.hpp reste l'en-tête d'ensemble (inclusions) :
-  val/context.hpp       Path, Violation, ValidationContext
-  val/scalar.hpp        types de valeur déclarés sans dépendance, IsScalar, StringLike
-  val/detail/traits.hpp UnwrapType, IsValueConstraint...
-  val/strings.hpp       MinLength, MaxLength, Length, Pattern, Format
+constraints.hpp (1479 lignes) et impl/constraints.hpp (637) découpés, contenu inchangé (lignes comparées) :
+  val/context.hpp       Path, Violation, ValidationContext, CheckContext (+ impl : spécialisation de validation)
+  val/scalar.hpp        concepts Number, StringLike, MapLike, Collection, IsScalar, Scalar
+  val/checks.hpp        Required, ValueConstraint, FieldConstraint, isRequired... et anch::val::detail (Unwrap,
+                        IsValueConstraint, applyConstraint, checkConstraints, codePoints...) : au lieu de
+                        val/detail/traits.hpp, applyConstraint doit voir Required et isNullable, et aucun module
+                        n'a de sous-répertoire detail dans inc/
+  val/strings.hpp       MinLength, MaxLength, Length, Pattern, Format et leurs fabriques
   val/numbers.hpp       Minimum, Maximum, MultipleOf, TotalDigits, FractionDigits
   val/collections.hpp   MinItems, MaxItems, MinProperties, MaxProperties, UniqueItems, Items
-  val/constraints.hpp   Allowed, Custom, inclusions
-impl/constraints.hpp (637) découpé de la même façon. CHANGELOG (nouveaux en-têtes, aucune rupture),
-anch-val.dox.
+  val/constraints.hpp   Allowed, Custom, inclusions de tous les en-têtes
+Chaque en-tête compile seul. CHANGELOG (nouveaux en-têtes, aucune rupture), anch-val.dox.
 
 Étape R6 : anch-xml, anch-rest, anch-crypto (fichiers sous 1000 lignes)
 -----------------------------------------------------------------------
