@@ -129,6 +129,8 @@ add_subdirectory(anch-json)
 if(ANCH_BUILD_CSV)
   add_subdirectory(anch-csv)
 endif()
+# Internal code generation helpers of anch-oas and anch-xsd
+add_subdirectory(anch-codegen)
 if(ANCH_BUILD_XML)
   add_subdirectory(anch-xml)
 endif()
