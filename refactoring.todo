@@ -114,7 +114,7 @@ R4b, découpage (fait, PR #71 fusionnée) : en-tête interne par pilote src/msg/
 Tests : RabbitMQ (AMQP, STOMP, TLS) en local ; Kafka, Valkey / Redis et memcached par la CI (non enregistrés
 dans le build local).
 
-Étape R5 : anch-val (en-tête public) (fait, à relire, branche val-constraints-split)
+Étape R5 : anch-val (en-tête public) (fait, PR #72 fusionnée)
 ------------------------------------
 constraints.hpp (1479 lignes) et impl/constraints.hpp (637) découpés, contenu inchangé (lignes comparées) :
   val/context.hpp       Path, Violation, ValidationContext, CheckContext (+ impl : spécialisation de validation)
@@ -129,18 +129,26 @@ constraints.hpp (1479 lignes) et impl/constraints.hpp (637) découpés, contenu 
   val/constraints.hpp   Allowed, Custom, inclusions de tous les en-têtes
 Chaque en-tête compile seul. CHANGELOG (nouveaux en-têtes, aucune rupture), anch-val.dox.
 
-Étape R6 : anch-xml, anch-rest, anch-crypto (fichiers sous 1000 lignes)
+Étape R6 : anch-xml, anch-rest, anch-crypto (fichiers sous 1000 lignes) (fait, à relire, branche split-r6)
 -----------------------------------------------------------------------
-  xml/impl/objectMapper.hpp (1007)  impl/objectReader.hpp (readText, readNil, readMap, readValue,
-                                    contrôles xsi) et impl/objectWriter.hpp (writeValue), ObjectMapper reste
-  xml/readerContext.cpp (868)       une classe (analyseur) : readerContext.cpp (tampon, décodage,
-                                    accesseurs) et readerMarkup.cpp (prologue, balises, contenu, épilogue)
-  rest/multipartCodec.cpp (745)     multipartParts.cpp (Disposition, PartHeaders, parse*) et
-                                    multipartStreams.cpp (Reader, TemporaryFile, BodyBuffer, BodyInput),
-                                    multipartCodec.cpp (Multipart)
-  crypto/opensslTls.cpp (673)       opensslBio.cpp (Channel, BIO), opensslTls.cpp (Session, Context,
+Code inchangé (lignes normalisées comparées avec l'original), aucun changement visible (pas de CHANGELOG).
+  xml/impl/objectMapper.hpp (1007)  impl/objectReader.hpp (CheckContext du lecteur, parseOrFail, contrôles
+                                    xsi, readText, readNil, readMap, readValue), impl/objectWriter.hpp
+                                    (CheckContext de la sortie, formatOrFail, writeValue), impl/objectMapper.hpp
+                                    (aides des options de champ, membres d'ObjectMapper) ; inclus dans cet ordre
+                                    par objectMapper.hpp
+  xml/readerContext.cpp (868)       readerContext.cpp (tampon, décodage, lexique, next, accesseurs) et
+                                    readerMarkup.cpp (prologue, balises, contenu, épilogue, avec le namespace
+                                    anonyme qui ne sert qu'à eux)
+  rest/multipartCodec.cpp (745)     namespace anonyme -> anch::rest::detail::multipart, en-tête interne
+                                    multipart/detail.hpp ; multipart/parts.cpp (Disposition, PartHeaders,
+                                    analyse et écriture des en-têtes), multipart/streams.cpp (Reader,
+                                    TemporaryFile, PartContent, BodyBuffer, BodyInput), multipartCodec.cpp
+                                    (Multipart)
+  crypto/opensslTls.cpp (673)       namespace anonyme -> anch::crypto::openssl::detail, en-tête interne
+                                    openssl/detail.hpp (Channel, transportMethods, withErrors) ;
+                                    openssl/bio.cpp (BIO de transport), opensslTls.cpp (Session, Context,
                                     Provider)
   cache/memcached.cpp (565)         laissé (déjà séparé de memcachedProtocol.cpp)
-À trancher : faire R6 ou s'arrêter à R5.
 
 Ordre proposé : R1, R2, R3 (R1 sert R2 et R3), R4, R5, R6.

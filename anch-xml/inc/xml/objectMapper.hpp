@@ -351,4 +351,6 @@ namespace anch::xml {
 
 }  // anch::xml
 
+#include "xml/impl/objectReader.hpp"
+#include "xml/impl/objectWriter.hpp"
 #include "xml/impl/objectMapper.hpp"
