@@ -24,6 +24,7 @@
 #include <thread>
 #include <limits>
 #include <array>
+#include <random>
 #include <regex>
 #include <string_view>
 #include <set>
@@ -770,6 +771,136 @@ testSerFlux() {
   }
   t.join(); // producer uses flux until finalize returns
   anch::ut::assertThat(out.str() == expected, "\nResult is:  {}\ninstead of: {}", out.str(), expected);
+}
+
+void
+testSerFluxProgressive() {
+  const Test first = {._id = "deb94ebc-be28-4899-981a-29199b7a487d", ._value = "first", ._nums = {1}};
+  const Test second = {._id = "44666aab-0b63-47a1-80bb-ae84bc844289", ._value = "second", ._nums = {2}};
+  anch::json::JSONMapper mapper(anch::json::DEFAULT_MAPPING_OPTIONS);
+  std::ostringstream out;
+  anch::Flux<Test> flux;
+  std::string afterFirst;
+  std::thread t([&flux, &first, &second, &out, &afterFirst]() {
+    flux.push(first); // consumer is called in this thread: output can be read here
+    afterFirst = out.str();
+    flux.push(second);
+    flux.finalize();
+  });
+  mapper.serialize(flux, out);
+  t.join();
+  const std::string expected = "[{\"id\":\"deb94ebc-be28-4899-981a-29199b7a487d\",\"value\":\"first\",\"nums\":[1]}";
+  anch::ut::assertThat(afterFirst == expected, "First value should be written before the next one: '{}'", afterFirst);
+  anch::ut::assertThat(out.str() == expected + ",{\"id\":\"44666aab-0b63-47a1-80bb-ae84bc844289\",\"value\":\"second\",\"nums\":[2]}]",
+		       "Unexpected flux result {}", out.str());
+}
+
+void
+testSerBufferLarge() {
+  // Output larger than the writer buffer: written in several blocks
+  std::vector<Test> tests;
+  std::string expected = "[";
+  for(int i = 0 ; i < 500 ; ++i) {
+    tests.push_back(Test{._id = "deb94ebc-be28-4899-981a-29199b7a487d", ._value = "value \"" + std::to_string(i) + "\"", ._nums = {i}});
+    if(i != 0) {
+      expected += ',';
+    }
+    expected += "{\"id\":\"deb94ebc-be28-4899-981a-29199b7a487d\",\"value\":\"value \\\"" + std::to_string(i) + "\\\"\",\"nums\":[" + std::to_string(i) + "]}";
+  }
+  expected += ']';
+  anch::ut::assertTrue(expected.size() > 4 * anch::json::WriterContext::BUFFER_SIZE, "Test output should be larger than the buffer");
+  std::ostringstream out;
+  anch::json::serialize(tests, out);
+  anch::ut::assertTrue(out.str() == expected, "Unexpected large output");
+  anch::ut::assertTrue(anch::json::serialize(tests) == expected, "Unexpected large string");
+}
+
+void
+testSerFlush() {
+  std::ostringstream out;
+  {
+    anch::json::WriterContext context(out, anch::json::DEFAULT_MAPPING_OPTIONS);
+    context.beginArray();
+    context.next();
+    context.writeString("a");
+    anch::ut::assertThat(out.str().empty(), "Characters should be buffered: '{}'", out.str());
+    context.flush();
+    anch::ut::assertThat(out.str() == "[\"a\"", "Characters should be written by flush: '{}'", out.str());
+    out << '|'; // written directly in output stream
+    context.next();
+    context.writeString("b");
+    context.endArray();
+  }
+  anch::ut::assertThat(out.str() == "[\"a\"|,\"b\"]", "Characters should be written by destructor: '{}'", out.str());
+}
+
+/*!
+ * Reference JSON escaping: one character at a time
+ */
+std::string
+escapeReference(std::string_view str) {
+  static constexpr char HEX[] = "0123456789abcdef";
+  std::string res;
+  for(char c : str) {
+    switch(c) {
+    case '"': res += "\\\""; break;
+    case '\\': res += "\\\\"; break;
+    case '\b': res += "\\b"; break;
+    case '\f': res += "\\f"; break;
+    case '\n': res += "\\n"; break;
+    case '\r': res += "\\r"; break;
+    case '\t': res += "\\t"; break;
+    default:
+      if(static_cast<unsigned char>(c) < 0x20) {
+	res += "\\u00";
+	res += HEX[static_cast<unsigned char>(c) >> 4];
+	res += HEX[static_cast<unsigned char>(c) & 0x0F];
+      } else {
+	res += c;
+      }
+    }
+  }
+  return res;
+}
+
+std::string
+escape(std::string_view str) {
+  std::ostringstream out;
+  {
+    anch::json::WriterContext context(out, anch::json::DEFAULT_MAPPING_OPTIONS);
+    context.writeEscaped(str);
+  }
+  return out.str();
+}
+
+void
+testSerEscapeWords() {
+  // Every byte at every position of a string longer than two words (8 characters are checked at once)
+  for(int b = 0 ; b < 256 ; ++b) {
+    for(std::size_t pos = 0 ; pos < 19 ; ++pos) {
+      std::string str(19, 'a');
+      str[pos] = static_cast<char>(b);
+      anch::ut::assertThat(escape(str) == escapeReference(str), "Unexpected escaping of byte {} at {}", b, pos);
+    }
+  }
+  // Several characters to escape, bytes greater than 0x7F (UTF-8) around them
+  std::mt19937 random(42);
+  const std::string alphabet = std::string("ab\"\\\n\x01\x1f\x20\x7f\x80\xc3\xa9\xff") + '\0';
+  for(int i = 0 ; i < 1000 ; ++i) {
+    std::string str;
+    for(std::size_t j = random() % 40 ; j > 0 ; --j) {
+      str += alphabet[random() % alphabet.size()];
+    }
+    anch::ut::assertThat(escape(str) == escapeReference(str), "Unexpected escaping of string {}", i);
+  }
+}
+
+void
+testSerBadStream() {
+  std::ostream out(nullptr); // no stream buffer: characters can not be written
+  const Test test = {._id = "deb94ebc-be28-4899-981a-29199b7a487d", ._value = "value", ._nums = {1}};
+  anch::json::serialize(test, out);
+  anch::ut::assertTrue(out.bad(), "badbit should be set when characters can not be written");
 }
 
 void
@@ -2263,6 +2394,11 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("json-ser-map", testSerializeMap)
     .add("json-deser-map", testDeserializeMap)
     .add("json-ser-flux", testSerFlux)
+    .add("json-ser-flux-progressive", testSerFluxProgressive)
+    .add("json-ser-buffer-large", testSerBufferLarge)
+    .add("json-ser-flush", testSerFlush)
+    .add("json-ser-bad-stream", testSerBadStream)
+    .add("json-ser-escape-words", testSerEscapeWords)
     .add("json-deser-flux", testDeserFlux)
     .add("json-deser-int16-overflow", testDeserInt16Overflow)
     .add("json-deser-int16-underflow", testDeserInt16Underflow)

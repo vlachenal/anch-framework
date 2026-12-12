@@ -572,6 +572,38 @@ testRows() {
 }
 
 void
+testStrings() {
+  // Binary format: texts copied, UUID written from its 16 bytes, other types converted
+  dbCon->queryMapRow("SELECT CAST(:s AS text) AS c0, CAST(:s AS varchar(16)) AS c1, CAST(:s AS char(8)) AS c2, CAST(:s AS name) AS c3, "
+		     "CAST(:j AS json) AS c4, CAST(:u AS uuid) AS c5, CAST(:n AS text) AS c6, CAST(:i AS int4) AS c7, CAST(:d AS date) AS c8",
+		     [](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.get<std::string>(0) == "é\"x" && res.get<std::string>(1) == "é\"x" && res.get<std::string>(3) == "é\"x",
+			 "Unexpected texts");
+    anch::ut::assertThat(res.get<std::string>(2) == "é\"x     ", "Unexpected bpchar '{}'", res.get<std::string>(2).value_or("NULL"));
+    anch::ut::assertTrue(res.get<std::string>(4) == "{\"a\": [1]}", "Unexpected json");
+    anch::ut::assertThat(res.get<std::string>(5) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected binary UUID text {}",
+			 res.get<std::string>(5).value_or("NULL"));
+    std::string out = "previous value, longer than the next ones";
+    anch::ut::assertTrue(res.get<std::string>(6, out) && out == "previous value, longer than the next ones" && !res.get<std::string>(6).has_value(),
+			 "NULL text should not change output");
+    anch::ut::assertTrue(!res.get<std::string>(1, out) && out == "é\"x", "Output should be replaced by the text");
+    anch::ut::assertTrue(!res.get<std::string>(5, out) && out == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Output should be replaced by the UUID");
+    anch::ut::assertThat(res.get<std::string>(7) == "42" && res.get<std::string>(8) == "2026-11-30", "Unexpected converted values {} {}",
+			 res.get<std::string>(7).value_or("NULL"), res.get<std::string>(8).value_or("NULL"));
+  }, anch::sql::Parameters().add("s", "é\"x").add("j", "{\"a\": [1]}").add("u", "1B4E28BA-2FA1-11D2-883F-0016D3CCA427").addNull("n")
+     .add("i", 42).add("d", anch::date::Date(2026, 11, 30)));
+  // Text format (query without parameter): same texts
+  dbCon->queryMapRow("SELECT CAST('é\"x' AS varchar(16)) AS c0, CAST('é\"x' AS char(8)) AS c1, "
+		     "CAST('1B4E28BA-2FA1-11D2-883F-0016D3CCA427' AS uuid) AS c2, CAST(NULL AS text) AS c3, CAST(42 AS int4) AS c4",
+		     [](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.get<std::string>(0) == "é\"x" && res.get<std::string>(1) == "é\"x     ", "Unexpected texts in text format");
+    anch::ut::assertThat(res.get<std::string>(2) == "1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Unexpected UUID text in text format {}",
+			 res.get<std::string>(2).value_or("NULL"));
+    anch::ut::assertTrue(!res.get<std::string>(3).has_value() && res.get<std::string>(4) == "42", "Unexpected NULL or integer in text format");
+  });
+}
+
+void
 testOffsetTimes() {
   testStmtOffsetTimes(*dbCon, "CAST(:t AS time with time zone)");
 }
@@ -779,5 +811,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("26-stmt-native-types", testNativeTypes)
     .add("27-stmt-rows", testRows)
     .add("28-stmt-offset-times", testOffsetTimes)
+    .add("29-stmt-strings", testStrings)
     ;
 }

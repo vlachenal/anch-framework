@@ -107,6 +107,23 @@ public:
   // Methods +
 public:
   /*!
+   * Output stream, after the characters buffered by the writer
+   *
+   * \return the output stream
+   */
+  std::ostream& out() {
+    _writer.flush();
+    return _writer.output;
+  }
+
+  /*!
+   * Write buffered characters in output stream
+   */
+  void flush() {
+    _writer.flush();
+  }
+
+  /*!
    * Serialize field when set
    */
   void addField() {
@@ -141,38 +158,38 @@ public:
       if(_currentField.has_value()) {
 	if(_null) {
 	  _writer.writeRawField(_currentField.value());
-	  _writer.output << "null";
+	  out() << "null";
 	}
 	_currentField.reset();
       } else if(_null) {
 	//_writer.next();
-	_writer.output << "null";
+	out() << "null";
       }
       break;
 
     case EventType::TRUE: // Manage boolean true value
       addField();
-      _writer.output << anch::cli::Formatter::format().fgColor(anch::cli::Color::GREEN) << "true" << anch::cli::RESET;
+      out() << anch::cli::Formatter::format().fgColor(anch::cli::Color::GREEN) << "true" << anch::cli::RESET;
       _currentField.reset();
       break;
 
     case EventType::FALSE: // Manage boolean false value
       addField();
-      _writer.output << anch::cli::Formatter::format().fgColor(anch::cli::Color::RED) << "false" << anch::cli::RESET;
+      out() << anch::cli::Formatter::format().fgColor(anch::cli::Color::RED) << "false" << anch::cli::RESET;
       _currentField.reset();
       break;
 
     case EventType::NUMBER: // Manage number value
       addField();
-      _writer.output << anch::cli::Formatter::format().fgColor(anch::cli::Color::YELLOW) << std::any_cast<double>(event.body.getValue()) << anch::cli::RESET;
+      out() << anch::cli::Formatter::format().fgColor(anch::cli::Color::YELLOW) << std::any_cast<double>(event.body.getValue()) << anch::cli::RESET;
       _currentField.reset();
       break;
 
     case EventType::STRING: // Manage character string value
       addField();
-      _writer.output << anch::json::STRING_DELIMITER << anch::cli::Formatter::format().fgColor(anch::cli::Color::BLUE);
+      out() << anch::json::STRING_DELIMITER << anch::cli::Formatter::format().fgColor(anch::cli::Color::BLUE);
       _writer.writeEscaped(std::any_cast<std::string>(event.body.getValue()));
-      _writer.output << anch::cli::RESET << anch::json::STRING_DELIMITER;
+      out() << anch::cli::RESET << anch::json::STRING_DELIMITER;
       _currentField.reset();
       break;
 
@@ -329,6 +346,7 @@ main(int argc, char** argv) {
   ErrorObserver error;
   reader.errorObs().addObserver(error);
   reader.parse();
+  formatter.flush();
   // Read and format JSON -
   if(args.output->rdbuf() == std::cout.rdbuf()) { // add new line when output is std::cout
     std::cout << std::endl;

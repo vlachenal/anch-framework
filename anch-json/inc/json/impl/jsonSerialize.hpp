@@ -62,11 +62,13 @@ namespace anch::json {
       }
       context.next();
       mapper.serialize(val, context);
+      context.flush(); // values are written as they come
     });
     value.setFinalizer([&context, &first, &finished, &cv, &m]() {
       if(!first) {
 	context.endArray();
       }
+      context.flush();
       // Under lock: the wake up can not be lost, and serialize can not return (and destroy cv) before notification
       std::lock_guard<std::mutex> lock(m);
       finished = true;

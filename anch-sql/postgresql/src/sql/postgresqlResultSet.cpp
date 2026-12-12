@@ -74,6 +74,26 @@ PostgreSQLResultSet::getValue(std::size_t idx) {
   }
 }
 
+bool
+PostgreSQLResultSet::readString(std::size_t idx, std::string& out) {
+  const int col = static_cast<int>(idx);
+  if(PQgetisnull(_result, _currentRow, col)) {
+    return true;
+  }
+  const Oid type = PQftype(_result, col);
+  const char* data = PQgetvalue(_result, _currentRow, col);
+  const std::size_t size = static_cast<std::size_t>(PQgetlength(_result, _currentRow, col));
+  if(anch::sql::postgresql::isText(type) || (type == anch::sql::postgresql::UUID_OID && PQfformat(_result, col) == 0)) {
+    out.assign(data, size); // same bytes in text and binary formats, UUID text as written by PostgreSQL
+    return false;
+  }
+  if(type == anch::sql::postgresql::UUID_OID && size == 16) {
+    out.resize(anch::sql::postgresql::UUID_TEXT_SIZE);
+    anch::sql::postgresql::formatUuid(data, out.data());
+    return false;
+  }
+  return ResultSet::readString(idx, out);
+}
 
 bool
 PostgreSQLResultSet::fetchNext() {

@@ -102,6 +102,19 @@ namespace anch::sql {
     virtual anch::sql::Value getValue(std::size_t idx) override;
 
     /*!
+     * Retrieve a field of the current row as character string: texts are copied from the result, UUID in binary
+     * format are written directly, other values are converted from \ref getValue
+     *
+     * \param idx the field index
+     * \param out the result, set only if field is not \c NULL
+     *
+     * \return \c true if field is \c NULL , \c false otherwise
+     *
+     * \throw SqlException any error
+     */
+    virtual bool readString(std::size_t idx, std::string& out) override;
+
+    /*!
      * Retrieve SQL timestamp formatter
      *
      * \return the SQL timestamp formatter

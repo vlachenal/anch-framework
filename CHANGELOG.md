@@ -16,6 +16,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 - anch-sql: the SQLite3 driver creates the database file when it does not exist (SQLite default behavior ; the
   `?mode=rw` URI parameter refuses to create it).
+- anch-json: `WriterContext` buffers the characters it writes (blocks of `WriterContext::BUFFER_SIZE`): code which
+  writes directly in `WriterContext::output` while the context is used has to call the new `flush()` first. Output
+  stream errors are reported when the buffer is written. `serialize` of an `anch::Flux` still writes each value as
+  it comes.
+- anch-sql: `ResultSet::readString` virtual method (drivers): reads a column as `std::string` for
+  `ResultSet::get<std::string>`.
 
 ### Added
 
@@ -29,6 +35,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-codec, anch-rest: Thrift codec and RPC endpoints (`installThrift`) write and read through protocols on
   `TMemoryBuffer` (list of 1001 structures written about twice faster with the compact protocol) and no longer copy
   request bodies twice.
+- anch-sql: the PostgreSQL driver reads texts ( `text` , `varchar` , `bpchar` , `name` , `json` ) and UUID as
+  `std::string` without intermediate `anch::sql::Value` (UUID are written from their 16 bytes instead of being
+  decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
+- anch-json: serialization writes in a buffer of the writer context instead of a stream buffer call for each token,
+  and looks for characters to escape 8 bytes at a time: list of 1001 objects written about 24 % faster.
 
 ### Fixed
 

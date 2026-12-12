@@ -117,6 +117,45 @@ namespace anch::sql::postgresql {
   }
 
   /*!
+   * Check if values of a type are texts, with the same bytes in text and binary formats
+   *
+   * \param type the type identifier
+   *
+   * \return \c true for \c text , \c varchar , \c bpchar , \c name , \c json and \c unknown
+   */
+  inline bool
+  isText(Oid type) noexcept {
+    switch(type) {
+    case TEXT_OID: case VARCHAR_OID: case BPCHAR_OID: case NAME_OID: case JSON_OID: case UNKNOWN_OID:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  /*! Size of a UUID text ( \c xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx ) */
+  constexpr std::size_t UUID_TEXT_SIZE = 36;
+
+  /*!
+   * Write the text of a UUID in binary format (16 bytes): lowercase hexadecimal digits, as PostgreSQL and
+   * \c anch::UUID::toString
+   *
+   * \param data the 16 bytes
+   * \param out the output ( \ref UUID_TEXT_SIZE characters)
+   */
+  inline void
+  formatUuid(const char* data, char* out) noexcept {
+    static constexpr char HEX[] = "0123456789abcdef";
+    for(std::size_t i = 0 ; i < 16 ; ++i) {
+      if(i == 4 || i == 6 || i == 8 || i == 10) {
+	*out++ = '-';
+      }
+      *out++ = HEX[static_cast<uint8_t>(data[i]) >> 4];
+      *out++ = HEX[static_cast<uint8_t>(data[i]) & 0xF];
+    }
+  }
+
+  /*!
    * Append an unsigned integer in network byte order (big-endian)
    *
    * \param out the output
@@ -398,15 +437,8 @@ namespace anch::sql::postgresql {
 	std::memcpy(bytes.data(), data, bytes.size());
 	return anch::UUID::fromBytes(bytes);
 #else
-	static constexpr char HEX[] = "0123456789abcdef";
-	std::string text;
-	for(std::size_t i = 0 ; i < 16 ; ++i) {
-	  if(i == 4 || i == 6 || i == 8 || i == 10) {
-	    text.push_back('-');
-	  }
-	  text.push_back(HEX[static_cast<uint8_t>(data[i]) >> 4]);
-	  text.push_back(HEX[static_cast<uint8_t>(data[i]) & 0xF]);
-	}
+	std::string text(UUID_TEXT_SIZE, '0');
+	formatUuid(data, text.data());
 	return text;
 #endif
       }
