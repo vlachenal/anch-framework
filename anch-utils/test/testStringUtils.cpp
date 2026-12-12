@@ -47,9 +47,9 @@ testToUpper() {
 void
 testToLower() {
   std::cout << "Enter in toLower test" << std::endl;
-  anch::toUpper(orig);
-  std::cout << "toUpper: " << orig << std::endl;
-  if(orig != "PLIP PLOP") {
+  anch::toLower(orig);
+  std::cout << "toLower: " << orig << std::endl;
+  if(orig != "plip plop") {
     std::cerr << "toLower does not work: " << orig << std::endl;
     anch::ut::fail();
   }
