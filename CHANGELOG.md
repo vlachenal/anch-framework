@@ -56,6 +56,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   shared by the STOMP, RabbitMQ, Redis and memcached drivers.
 - anch-msg: `msg/driver.hpp`, conventions shared by the drivers: names of the AnCH headers (`x-anch-id`,
   `x-anch-timestamp`, ...) and their reserved prefix, `nanos` and `millis` instants.
+- anch-val: `val/constraints.hpp` is split into headers which can be included alone: `val/strings.hpp`,
+  `val/numbers.hpp`, `val/collections.hpp`, `val/checks.hpp` (`required`, constraints concepts and checks),
+  `val/context.hpp` (validation context) and `val/scalar.hpp` (`IsScalar`); `val/constraints.hpp` includes them.
 - anch-sql: binary values `anch::sql::Bytes` (`std::vector<std::byte>`) bound as parameters and read from columns
   (also as fields of described objects).
 
