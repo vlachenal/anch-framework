@@ -37,6 +37,8 @@
 #include <string>
 #include <vector>
 
+#include "codegen/naming.hpp"
+#include "codegen/text.hpp"
 #include "oas/modelGenerator.hpp"
 #include "oas/spec.hpp"
 
@@ -45,24 +47,21 @@ namespace anch::oas::detail {
   /*! Supported references prefix */
   inline const std::string SCHEMAS_REF = "#/components/schemas/";
 
-  /*! C++ keywords */
-  inline const std::set<std::string> KEYWORDS = {
-    "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char",
-    "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit",
-    "const_cast", "continue", "co_await", "co_return", "co_yield", "decltype", "default", "delete", "do", "double",
-    "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float", "for", "friend", "goto", "if",
-    "inline", "int", "long", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or",
-    "or_eq", "private", "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed",
-    "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this", "thread_local", "throw",
-    "true", "try", "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile",
-    "wchar_t", "while", "xor", "xor_eq"
-  };
-
-  /*! Object-like macros which can not be used as identifiers */
-  inline const std::set<std::string> MACROS = {
-    "NULL", "EOF", "TRUE", "FALSE", "EDOM", "ERANGE", "EILSEQ", "errno", "stdin", "stdout", "stderr", "linux", "unix",
-    "major", "minor"
-  };
+  // C++ names, literals and comments (anch-codegen) +
+  using anch::codegen::commentSafe;
+  using anch::codegen::enumValueName;
+  using anch::codegen::isAlnum;
+  using anch::codegen::isDigit;
+  using anch::codegen::isIdentifier;
+  using anch::codegen::isLower;
+  using anch::codegen::isUpper;
+  using anch::codegen::join;
+  using anch::codegen::literal;
+  using anch::codegen::memberName;
+  using anch::codegen::pascal;
+  using anch::codegen::toUpper;
+  using anch::codegen::writeDoc;
+  // C++ names, literals and comments (anch-codegen) -
 
   /*!
    * Unsupported schema: the model or the property is not generated
@@ -307,243 +306,6 @@ namespace anch::oas::detail {
     Type type;
   };
 
-  inline
-  bool
-  isAlnum(char c) {
-    return std::isalnum(static_cast<unsigned char>(c)) != 0;
-  }
-
-  inline
-  bool
-  isDigit(char c) {
-    return std::isdigit(static_cast<unsigned char>(c)) != 0;
-  }
-
-  inline
-  bool
-  isUpper(char c) {
-    return std::isupper(static_cast<unsigned char>(c)) != 0;
-  }
-
-  inline
-  bool
-  isLower(char c) {
-    return std::islower(static_cast<unsigned char>(c)) != 0;
-  }
-
-  inline
-  char
-  toUpper(char c) {
-    return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-  }
-
-  /*!
-   * Type name: split on non alphanumeric characters and capitalize each word ( \c pet-store → \c PetStore )
-   *
-   * \param name the schema or property name
-   *
-   * \return the type name
-   */
-  inline
-  std::string
-  pascal(const std::string& name) {
-    std::string res;
-    bool upper = true;
-    for(char c : name) {
-      if(!isAlnum(c)) {
-	upper = true;
-	continue;
-      }
-      res += upper ? toUpper(c) : c;
-      upper = false;
-    }
-    if(res.empty()) {
-      res = "Model";
-    } else if(isDigit(res[0])) {
-      res = "M" + res;
-    }
-    return res;
-  }
-
-  /*!
-   * Member name: invalid characters are replaced by \c _ , keywords and macros get a \c _ suffix
-   *
-   * \param name the property name
-   *
-   * \return the member name
-   */
-  inline
-  std::string
-  memberName(const std::string& name) {
-    std::string res;
-    for(char c : name) {
-      res += (isAlnum(c) || c == '_') ? c : '_';
-    }
-    if(res.empty() || isDigit(res[0])) {
-      res = "_" + res;
-    } else if(res.size() > 1 && res[0] == '_' && (res[1] == '_' || isUpper(res[1]))) { // reserved identifiers
-      res = "m" + res;
-    }
-    if(KEYWORDS.contains(res) || MACROS.contains(res)) {
-      res += '_';
-    }
-    return res;
-  }
-
-  /*!
-   * Enumeration value name: upper case words separated by \c _ ( \c in-stock and \c inStock → \c IN_STOCK )
-   *
-   * \param value the enumeration value
-   *
-   * \return the enumeration value name
-   */
-  inline
-  std::string
-  enumValueName(const std::string& value) {
-    std::string res;
-    char previous = '\0';
-    for(char c : value) {
-      if(isAlnum(c)) {
-	if(isUpper(c) && (isLower(previous) || isDigit(previous))) {
-	  res += '_';
-	}
-	res += toUpper(c);
-	previous = c;
-      } else {
-	if(!res.empty() && res.back() != '_') {
-	  res += '_';
-	}
-	previous = '\0';
-      }
-    }
-    while(!res.empty() && res.back() == '_') {
-      res.pop_back();
-    }
-    if(res.empty()) {
-      res = "EMPTY";
-    } else if(isDigit(res[0])) {
-      res = "_" + res;
-    }
-    if(MACROS.contains(res)) {
-      res += '_';
-    }
-    return res;
-  }
-
-  /*!
-   * Check C++ identifier
-   *
-   * \param identifier the identifier to check
-   *
-   * \return \c true when valid, \c false otherwise
-   */
-  inline
-  bool
-  isIdentifier(const std::string& identifier) {
-    if(identifier.empty() || isDigit(identifier[0]) || KEYWORDS.contains(identifier)) {
-      return false;
-    }
-    for(char c : identifier) {
-      if(!isAlnum(c) && c != '_') {
-	return false;
-      }
-    }
-    return true;
-  }
-
-  /*!
-   * C++ string literal
-   *
-   * \param value the value
-   *
-   * \return the escaped and quoted value
-   */
-  inline
-  std::string
-  literal(const std::string& value) {
-    std::ostringstream oss;
-    oss << '"';
-    char previous = '\0';
-    for(char c : value) {
-      switch(c) {
-      case '"':
-	oss << "\\\"";
-	break;
-      case '\\':
-	oss << "\\\\";
-	break;
-      case '\n':
-	oss << "\\n";
-	break;
-      case '\r':
-	oss << "\\r";
-	break;
-      case '\t':
-	oss << "\\t";
-	break;
-      case '?': // ?? could start a trigraph (-Wtrigraphs)
-	oss << (previous == '?' ? "\\?" : "?");
-	break;
-      default:
-	if(static_cast<unsigned char>(c) < 0x20) {
-	  oss << '\\' << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(c) << std::dec;
-	} else {
-	  oss << c;
-	}
-      }
-      previous = c;
-    }
-    oss << '"';
-    return oss.str();
-  }
-
-  /*!
-   * Text which can be written in a comment
-   *
-   * \param text the text
-   *
-   * \return the text without comment end nor trigraph ( \c ??/ at end of line would continue the comment on the
-   *         next line, and \c -Wtrigraphs reports every trigraph)
-   */
-  inline
-  std::string
-  commentSafe(std::string text) {
-    std::size_t pos = 0;
-    while((pos = text.find("*/", pos)) != std::string::npos) {
-      text.replace(pos, 2, "* /");
-    }
-    pos = 0;
-    while((pos = text.find("??", pos)) != std::string::npos) {
-      text.replace(pos, 2, "? ?");
-    }
-    return text;
-  }
-
-  /*!
-   * Write Doxygen comment
-   *
-   * \param out the output stream
-   * \param indent the indentation
-   * \param text the comment (nothing is written when empty)
-   */
-  inline
-  void
-  writeDoc(std::ostream& out, const std::string& indent, const std::string& text) {
-    if(text.empty()) {
-      return;
-    }
-    out << indent << "/*!\n";
-    std::istringstream lines(commentSafe(text));
-    std::string line;
-    while(std::getline(lines, line)) {
-      while(!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
-	line.pop_back();
-      }
-      out << indent << " *" << (line.empty() ? "" : " ") << line << '\n';
-    }
-    out << indent << " */\n";
-  }
-
   /*!
    * Schema description (description or title)
    *
@@ -590,27 +352,6 @@ namespace anch::oas::detail {
     /*! Constraints of the items of arrays and of the values of maps ( \c anch::val::items ) */
     std::vector<anch::oas::detail::Check> items;
   };
-
-  /*!
-   * Join strings
-   *
-   * \param values the strings
-   * \param separator the separator
-   *
-   * \return the joined strings
-   */
-  inline
-  std::string
-  join(const std::vector<std::string>& values, const std::string& separator) {
-    std::string res;
-    for(const std::string& value : values) {
-      if(!res.empty()) {
-	res += separator;
-      }
-      res += value;
-    }
-    return res;
-  }
 
   /*!
    * Check if JSON number is written as an integer (without fraction nor exponent)

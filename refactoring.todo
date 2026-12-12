@@ -1,0 +1,126 @@
+Refactorisation des gros fichiers (priorité 3, 2026-12-12)
+=========================================================
+
+But : lisibilité des fichiers générés par Claude (trop de lignes, trop de classes), sans changement de
+comportement. Les tests restent tels quels (décision utilisateur du 2026-12-12). Hors périmètre : fichiers
+anciens (anch-sql resultSet, 2016) et implémentations historiques (anch-crypto experimental).
+
+Règles communes
+---------------
+- Déplacements de code et factorisation des doublons ; pas de nouvelle fonctionnalité.
+- Cible indicative : <= 600 lignes par fichier, une classe principale (et ses auxiliaires) par fichier.
+- Les en-têtes internes restent dans src/ (jamais installés) : src/<module>/detail/<nom>.hpp, namespace
+  anch::<module>::detail (ou anch::<module>::<driver>::detail) ; plus d'espace de noms anonyme quand une
+  définition est partagée entre deux sources (les symboles restent cachés : visibilité hidden).
+- Fonctions non gabarits sorties des en-têtes : définies dans un .cpp (plus de inline).
+- Vérifications à chaque étape : GCC et Clang (release, debug), ASan, tests (MySQL / PostgreSQL non
+  concernés), cmake/check-exports.sh, fuzz des cibles touchées (build seulement), doxygen sans avertissement.
+- Une PR par étape, relue avant commit.
+
+Étape R1 : utilitaires de génération de code communs (anch-oas, anch-xsd)
+------------------------------------------------------------------------
+Constat : anch-oas/src/oas/generator.hpp et anch-xml/xsd/src/xsd/modelGenerator.cpp dupliquent les mêmes
+fonctions (isAlnum, isDigit, isUpper, isLower, toUpper, pascal, memberName, enumValueName, isIdentifier,
+literal, commentSafe, writeDoc, join, mots-clés et macros réservés). Seule différence : anch-oas utilise
+<cctype> (dépend de la locale), anch-xsd des tests ASCII -> unifier sur ASCII.
+
+Décision (2026-12-12) : répertoire anch-codegen/ à la racine, caractères ASCII. Fait (branche codegen-utils) :
+bibliothèque objet interne anch-codegen (comme anch-redis-client : ni installée ni exportée), compilée dans
+anch-oas et anch-xsd ; writeDoc prend DocLines::KEEP (anch-oas) ou DocLines::TRIM (anch-xsd : retrait des espaces
+en début de ligne, comportement d'avant) ; sorties des deux générateurs identiques à master (92 fichiers).
+  anch-codegen/inc/codegen/naming.hpp   caractères ASCII, isKeyword, isMacro, pascal, memberName, enumValueName,
+                                        isIdentifier
+  anch-codegen/inc/codegen/text.hpp     literal, commentSafe, writeDoc, join, trim
+  anch-codegen/src/codegen/*.cpp
+Namespace anch::codegen ; les générateurs l'utilisent par déclarations using (appels inchangés).
+
+Étape R2 : anch-oas
+-------------------
+generator.hpp (2194 lignes : 16 structures + Generator, ~1370 lignes définies dans l'en-tête) ;
+endpointGenerator.cpp (1011) ; modelGenerator.cpp ne contient que generateModels (40).
+  src/oas/detail/model.hpp          Unsupported, Skipped, Type, BodyContent, Property, Composite, Check,
+                                    Field, Model, Enumeration, Alias, Constraints, OpParameter, FormMapping, Op
+  src/oas/detail/numbers.hpp/.cpp   isIntegerText, numberValue, representable, numberLiteral, inRange,
+                                    decodePointer, baseMediaType, isXmlMediaType, generatedType
+  src/oas/generator.hpp             déclaration de Generator seule (membres documentés)
+  src/oas/modelGenerator.cpp        generate, checkOptions, warn, résolution (resolve, resolveComponent,
+                                    merge, resolveProperty), buildModel, sortModels, addEnum
+  src/oas/constraintsGenerator.cpp  constrained, valueConstraints, propertyConstraints, xmlOptions
+  src/oas/modelWriter.cpp           cppType, qualified, initializer, writeBanner, writeHeader, writeSource
+  src/oas/endpointGenerator.cpp     opérations : collectOperations, buildOperation, signatures, formulaires
+  src/oas/endpointWriter.cpp        writeFormsHeader/Source, writeServerHeader/Source, writeClientHeader/Source
+  src/oas/xsdGenerator.cpp          inchangé
+Nommage et texte : anch-codegen (R1).
+
+Étape R3 : anch-xsd
+-------------------
+modelGenerator.cpp (1611) :
+  src/xsd/detail/models.hpp         Scalar, Field, Model, Enumeration, Unsupported, déclaration de Generator
+  src/xsd/builtins.cpp              table Builtin, builtin, integerLiteral, floatLiteral
+  src/xsd/modelGenerator.cpp        generate, résolution des types simples (chainOf, resolveSimple, facets,
+                                    enumeration), construction (global, named, modelOf, build, attribute,
+                                    element, value...), sort
+  src/xsd/modelWriter.cpp           writeBanner, memberType, qualified, writeHeader, writeDescription
+validator.cpp (1532) :
+  src/xsd/detail/compiled.hpp       Step, Simple, AttributeDecl, Particle, Complex, ElementDecl, Compiled
+  src/xsd/lexical.cpp               Builtin, Decimal, analyse lexicale des types intégrés (dates, durées,
+                                    binaires, nombres, ncName...) : ~550 lignes
+  src/xsd/compiler.cpp              Value, parseAtomic, equals, compareBound, checkStep, checkValue, Compiler
+  src/xsd/validator.cpp             Validation et Validator
+reader.cpp (794) : DocumentReader en une classe cohérente -> laissé tel quel (sous le seuil après R1 ?
+  ses utilitaires trim / isSpace vont dans anch-codegen ou restent).
+
+Étape R4 : pilotes anch-msg (et doublons avec anch-cache)
+---------------------------------------------------------
+Doublons :
+  - paramètres de configuration : integer(configuration, key, default, [min,] max), boolean(...) copiés dans
+    kafka, stomp, rabbitmq, redis (anch-msg) et redis, memcached (anch-cache) ;
+  - percentDecode copié dans kafka, stomp et anch-redis (anch-rest en a une version publique) ;
+  - options TLS (tls-ca, tls-cert, tls-key, tls-key-password, tls-verify) lues dans stomp, rabbitmq,
+    anch-redis et memcached ;
+  - reserved (en-têtes AnCH), millis, count, logger dans plusieurs pilotes.
+Proposition (API publique, rupture possible avant 1.0) :
+  - ConnectionConfiguration / StoreConfiguration : méthodes integer(key, default, min, max) et
+    boolean(key, default) (exception propre au module) ;
+  - percentDecode dans anch-utils stringUtils.hpp (anch-rest garde plusAsSpace en surcouche) ;
+  - anch-crypto : TlsOptions depuis des paramètres préfixés (tlsOptions(parameters, "tls-")) ;
+  - anch-msg : msg/driver.hpp (installé, pour les pilotes) : reserved, encodage des en-têtes communs.
+À trancher : chaque point ci-dessus (ou garder des copies privées).
+Découpage, en-tête interne par pilote src/msg/<driver>/detail.hpp :
+  kafka.cpp (1705)    settings.cpp (Settings, makeConf, callbacks), core.cpp (PartitionList, Admin, Core,
+                      encode / decode), groupReceiver.cpp, shareReceiver.cpp, kafka.cpp (Session,
+                      Connection, point d'entrée)
+  stomp.cpp (1403)    settings.cpp, link.cpp (Link, ~400 lignes), receiver.cpp (Token, decode, StompReceiver),
+                      stomp.cpp (Session, Connection, courtiers, point d'entrée) ; stompFrame.cpp inchangé
+  rabbitmq.cpp (1160) channel.cpp (Channel, ~580 lignes, Table), rabbitmq.cpp (Settings, Receiver,
+                      Session, Connection)
+  redis.cpp (963)     receiver.cpp (RedisReceiver, ~270 lignes), redis.cpp (le reste)
+
+Étape R5 : anch-val (en-tête public)
+------------------------------------
+constraints.hpp (1479, 28 classes) -> constraints.hpp reste l'en-tête d'ensemble (inclusions) :
+  val/context.hpp       Path, Violation, ValidationContext
+  val/scalar.hpp        types de valeur déclarés sans dépendance, IsScalar, StringLike
+  val/detail/traits.hpp UnwrapType, IsValueConstraint...
+  val/strings.hpp       MinLength, MaxLength, Length, Pattern, Format
+  val/numbers.hpp       Minimum, Maximum, MultipleOf, TotalDigits, FractionDigits
+  val/collections.hpp   MinItems, MaxItems, MinProperties, MaxProperties, UniqueItems, Items
+  val/constraints.hpp   Allowed, Custom, inclusions
+impl/constraints.hpp (637) découpé de la même façon. CHANGELOG (nouveaux en-têtes, aucune rupture),
+anch-val.dox.
+
+Étape R6 : anch-xml, anch-rest, anch-crypto (fichiers sous 1000 lignes)
+-----------------------------------------------------------------------
+  xml/impl/objectMapper.hpp (1007)  impl/objectReader.hpp (readText, readNil, readMap, readValue,
+                                    contrôles xsi) et impl/objectWriter.hpp (writeValue), ObjectMapper reste
+  xml/readerContext.cpp (868)       une classe (analyseur) : readerContext.cpp (tampon, décodage,
+                                    accesseurs) et readerMarkup.cpp (prologue, balises, contenu, épilogue)
+  rest/multipartCodec.cpp (745)     multipartParts.cpp (Disposition, PartHeaders, parse*) et
+                                    multipartStreams.cpp (Reader, TemporaryFile, BodyBuffer, BodyInput),
+                                    multipartCodec.cpp (Multipart)
+  crypto/opensslTls.cpp (673)       opensslBio.cpp (Channel, BIO), opensslTls.cpp (Session, Context,
+                                    Provider)
+  cache/memcached.cpp (565)         laissé (déjà séparé de memcachedProtocol.cpp)
+À trancher : faire R6 ou s'arrêter à R5.
+
+Ordre proposé : R1, R2, R3 (R1 sert R2 et R3), R4, R5, R6.

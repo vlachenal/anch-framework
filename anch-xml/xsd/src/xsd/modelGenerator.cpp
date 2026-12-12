@@ -34,6 +34,8 @@
 #include <set>
 #include <sstream>
 
+#include "codegen/naming.hpp"
+#include "codegen/text.hpp"
 #include "xsd/generator.hpp"
 
 using anch::xsd::GeneratorError;
@@ -48,218 +50,20 @@ anch::xsd::GeneratorError::GeneratorError(const std::string& message): std::runt
 
 namespace {
 
-  // C++ names +
-  /*! C++ keywords */
-  const std::set<std::string> KEYWORDS = {
-    "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char",
-    "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit",
-    "const_cast", "continue", "co_await", "co_return", "co_yield", "decltype", "default", "delete", "do", "double",
-    "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float", "for", "friend", "goto", "if",
-    "inline", "int", "long", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or",
-    "or_eq", "private", "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed",
-    "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this", "thread_local", "throw",
-    "true", "try", "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile",
-    "wchar_t", "while", "xor", "xor_eq"
-  };
-
-  /*! Object-like macros which can not be used as identifiers */
-  const std::set<std::string> MACROS = {
-    "NULL", "EOF", "TRUE", "FALSE", "EDOM", "ERANGE", "EILSEQ", "errno", "stdin", "stdout", "stderr", "linux", "unix",
-    "major", "minor"
-  };
-
-  bool
-  isAlnum(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-  }
-
-  bool
-  isDigit(char c) {
-    return c >= '0' && c <= '9';
-  }
-
-  bool
-  isUpper(char c) {
-    return c >= 'A' && c <= 'Z';
-  }
-
-  bool
-  isLower(char c) {
-    return c >= 'a' && c <= 'z';
-  }
-
-  char
-  toUpper(char c) {
-    return isLower(c) ? static_cast<char>(c - 'a' + 'A') : c;
-  }
-
-  /*! Type name: words capitalized ( \c pet-store -> \c PetStore ) */
-  std::string
-  pascal(const std::string& name) {
-    std::string res;
-    bool upper = true;
-    for(const char c : name) {
-      if(!isAlnum(c)) {
-	upper = true;
-	continue;
-      }
-      res += upper ? toUpper(c) : c;
-      upper = false;
-    }
-    if(res.empty()) {
-      res = "Model";
-    } else if(isDigit(res[0])) {
-      res = "M" + res;
-    }
-    return res;
-  }
-
-  /*! Member name: invalid characters replaced by \c _ , keywords and macros get a \c _ suffix */
-  std::string
-  memberName(const std::string& name) {
-    std::string res;
-    for(const char c : name) {
-      res += (isAlnum(c) || c == '_') ? c : '_';
-    }
-    if(res.empty() || isDigit(res[0])) {
-      res = "_" + res;
-    } else if(res.size() > 1 && res[0] == '_' && (res[1] == '_' || isUpper(res[1]))) { // reserved identifiers
-      res = "m" + res;
-    }
-    if(KEYWORDS.contains(res) || MACROS.contains(res)) {
-      res += '_';
-    }
-    return res;
-  }
-
-  /*! Enumeration value name: upper case words separated by \c _ */
-  std::string
-  enumValueName(const std::string& value) {
-    std::string res;
-    char previous = '\0';
-    for(const char c : value) {
-      if(isAlnum(c)) {
-	if(isUpper(c) && (isLower(previous) || isDigit(previous))) {
-	  res += '_';
-	}
-	res += toUpper(c);
-	previous = c;
-      } else {
-	if(!res.empty() && res.back() != '_') {
-	  res += '_';
-	}
-	previous = '\0';
-      }
-    }
-    while(!res.empty() && res.back() == '_') {
-      res.pop_back();
-    }
-    if(res.empty()) {
-      res = "EMPTY";
-    } else if(isDigit(res[0])) {
-      res = "_" + res;
-    }
-    if(MACROS.contains(res)) {
-      res += '_';
-    }
-    return res;
-  }
-
-  /*! C++ string literal */
-  std::string
-  literal(const std::string& value) {
-    std::ostringstream oss;
-    oss << '"';
-    char previous = '\0';
-    for(const char c : value) {
-      switch(c) {
-      case '"':
-	oss << "\\\"";
-	break;
-      case '\\':
-	oss << "\\\\";
-	break;
-      case '\n':
-	oss << "\\n";
-	break;
-      case '\r':
-	oss << "\\r";
-	break;
-      case '\t':
-	oss << "\\t";
-	break;
-      case '?': // ?? could start a trigraph (-Wtrigraphs)
-	oss << (previous == '?' ? "\\?" : "?");
-	break;
-      default:
-	if(static_cast<unsigned char>(c) < 0x20) {
-	  oss << '\\' << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(c) << std::dec;
-	} else {
-	  oss << c;
-	}
-      }
-      previous = c;
-    }
-    oss << '"';
-    return oss.str();
-  }
-
-  /*! Text which can be written in a comment (no comment end nor trigraph) */
-  std::string
-  commentSafe(std::string text) {
-    std::size_t pos = 0;
-    while((pos = text.find("*/", pos)) != std::string::npos) {
-      text.replace(pos, 2, "* /");
-    }
-    pos = 0;
-    while((pos = text.find("??", pos)) != std::string::npos) {
-      text.replace(pos, 2, "? ?");
-    }
-    return text;
-  }
-
-  /*! Write a Doxygen comment (nothing when the text is empty) */
-  void
-  writeDoc(std::ostream& out, const std::string& indent, const std::string& text) {
-    if(text.empty()) {
-      return;
-    }
-    out << indent << "/*!\n";
-    std::istringstream lines(commentSafe(text));
-    std::string line;
-    while(std::getline(lines, line)) {
-      while(!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
-	line.pop_back();
-      }
-      const std::size_t start = std::min(line.find_first_not_of(" \t"), line.size());
-      line.erase(0, start);
-      out << indent << " *" << (line.empty() ? "" : " ") << line << '\n';
-    }
-    out << indent << " */\n";
-  }
-
-  std::string
-  join(const std::vector<std::string>& values, std::string_view separator) {
-    std::string res;
-    for(const std::string& value : values) {
-      if(!res.empty()) {
-	res += separator;
-      }
-      res += value;
-    }
-    return res;
-  }
-
-  /*! XML Schema value without white spaces around */
-  std::string
-  trim(const std::string& value) {
-    const std::size_t start = value.find_first_not_of(" \t\r\n");
-    if(start == std::string::npos) {
-      return {};
-    }
-    return value.substr(start, value.find_last_not_of(" \t\r\n") + 1 - start);
-  }
-  // C++ names -
+  // C++ names, literals and comments (anch-codegen) +
+  using anch::codegen::commentSafe;
+  using anch::codegen::DocLines;
+  using anch::codegen::enumValueName;
+  using anch::codegen::isDigit;
+  using anch::codegen::isKeyword;
+  using anch::codegen::isMacro;
+  using anch::codegen::join;
+  using anch::codegen::literal;
+  using anch::codegen::memberName;
+  using anch::codegen::pascal;
+  using anch::codegen::trim;
+  using anch::codegen::writeDoc;
+  // C++ names, literals and comments (anch-codegen) -
 
   // Model +
   /*! Scalar category */
@@ -592,7 +396,7 @@ namespace {
     std::string
     uniqueName(const std::string& base) {
       std::string name = base;
-      for(std::size_t index = 2 ; _names.contains(name) || KEYWORDS.contains(name) || MACROS.contains(name) ; ++index) {
+      for(std::size_t index = 2 ; _names.contains(name) || isKeyword(name) || isMacro(name) ; ++index) {
 	name = base + std::to_string(index);
       }
       _names.insert(name);
@@ -1458,7 +1262,7 @@ namespace {
       if(!_enums.empty()) {
 	out << "  // Enumerations +\n";
 	for(const Enumeration& enumeration : _enums) {
-	  writeDoc(out, "  ", enumeration.description);
+	  writeDoc(out, "  ", enumeration.description, DocLines::TRIM);
 	  out << "  enum class " << enumeration.name << " {\n";
 	  for(std::size_t i = 0 ; i < enumeration.values.size() ; ++i) {
 	    const auto& [value, identifier] = enumeration.values[i];
@@ -1479,10 +1283,10 @@ namespace {
 	out << '\n';
 	for(const std::string& name : order) {
 	  const Model& model = _models.at(name);
-	  writeDoc(out, "  ", model.description);
+	  writeDoc(out, "  ", model.description, DocLines::TRIM);
 	  out << "  struct " << name << " {\n";
 	  for(const Field& field : model.fields) {
-	    writeDoc(out, "    ", field.description);
+	    writeDoc(out, "    ", field.description, DocLines::TRIM);
 	    out << "    " << memberType(field) << ' ' << field.member << field.initializer << ";\n\n";
 	  }
 	  out << "    /*! Equality operator: every member is compared */\n"
