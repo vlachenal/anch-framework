@@ -22,6 +22,10 @@ Test presets already run tests in parallel (`"jobs": 0`: parallelism without lim
 
 Doxygen documentation can be found on [project home page](https://vlachenal.github.io/anch-framework/).
 
+## Benchmark
+
+[webservices-bench-cpp](https://github.com/vlachenal/webservices-bench-cpp) (server, nginx module) and [webservices-bench-client-cpp](https://github.com/vlachenal/webservices-bench-client-cpp) (client) implement the [webservices-bench](https://github.com/vlachenal/webservices-bench) API with AnCH libraries (REST, JSON, Protocol Buffers, Thrift, SQL). Their comparison with the Java implementation on PostgreSQL, with what AnCH could improve, is in [results-java-vs-cpp.md](https://github.com/vlachenal/webservices-bench/blob/master/results-java-vs-cpp.md).
+
 ## AI assisted development
 
 Since version 0.2, part of the work (analyses, bug fixes, rewrites, tests, CI and documentation) has been done with [Claude Code](https://claude.com/claude-code), Anthropic's AI assistant. Design decisions remain the maintainer's. Commits written with the assistant carry a `Co-Authored-By: Claude` trailer.
