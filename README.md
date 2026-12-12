@@ -3,7 +3,7 @@ AnCH Framework - Another C++ Hack "Framework"
 
 AnCH framework is a set of small and independent C++ libraries for common programming needs (command line, configuration, logging, events, JSON, SQL, REST, cryptography, UUID, network, dates, unit tests, ...). Features are implemented to be used as simply as possible.
 
-This framework is also a playground for new C++ standards: version 0.3 targets C++23 (GCC 13 or later, CMake 3.25 or later). Only POSIX systems are supported.
+This framework is also a playground for new C++ standards: version 0.4 targets C++23 (GCC 13 or later, CMake 3.25 or later). Only POSIX systems are supported.
 
 ```sh
 cmake --preset release

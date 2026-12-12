@@ -93,22 +93,22 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-crypto: anch-uuid, anch-utils, OpenSSL >= 3.0 ; anch-crypto-experimental: anch-crypto ; anch-device with
  *   \c ANCH_CPU_DETECTION
  * - anch-sql: anch-conf, anch-date, anch-utils
- * - anch-codec: anch-utils ; plugins: anch-codec-json (anch-json), anch-codec-csv (anch-csv), anch-codec-xml (anch-xml),
- *   anch-codec-protobuf
- *   (Protobuf), anch-codec-thrift (Thrift, Boost headers)
+ * - anch-xsd: anch-xml ; anch-xsd-gen: anch-xsd, anch-cli
+ * - anch-codec: anch-utils ; plugins: anch-codec-json (anch-json), anch-codec-csv (anch-csv), anch-codec-xml
+ *   (anch-xml), anch-codec-protobuf (Protobuf), anch-codec-thrift (Thrift, Boost headers)
  * - anch-msg: anch-codec, anch-conf, anch-events, anch-uuid, anch-date, anch-log ; anch-msg-rabbitmq: anch-msg,
- *   librabbitmq-c ; anch-msg-stomp: anch-msg, anch-network ; anch-msg-kafka: anch-msg, librdkafka ; anch-msg-redis:
- *   anch-msg, anch-network, hiredis
+ *   anch-network, librabbitmq-c ; anch-msg-stomp: anch-msg, anch-network ; anch-msg-kafka: anch-msg, librdkafka ;
+ *   anch-msg-redis: anch-msg, anch-network, hiredis
  * - anch-cache: anch-codec, anch-conf, anch-log ; anch-cache-memcached: anch-cache, anch-network, anch-crypto ;
  *   anch-cache-redis: anch-cache, anch-network, anch-crypto, hiredis
  * - anch-rest: anch-codec-json, anch-uuid
- * - anch-oas: anch-json
+ * - anch-oas: anch-json ; anch-xsd when it is built (XML schemas of the models)
  *
  * \section version_sec Versions
  *
- * Current version is \b 0.3 . Versions are numbered A.B.C: until 1.0.0, backward compatibility is not ensured
+ * Current version is \b 0.4 . Versions are numbered A.B.C: until 1.0.0, backward compatibility is not ensured
  * and API can change on every B change. From 1.0.0, A changes will break API, B changes will add features and
- * C changes will fix bugs. Shared libraries SONAME holds A and B (\c libanch-conf.so.0.3 ).\n
+ * C changes will fix bugs. Shared libraries SONAME holds A and B (\c libanch-conf.so.0.4 ).\n
  * \n
  * Until 1.0.0, APIs are changed or removed directly, without deprecation: breaking changes are listed in the
  * \ref changelog "changelog". From 1.0.0, B and C versions keep backward compatibility: deprecated APIs are marked
@@ -127,8 +127,14 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * anch-codec (codecs shared by anch-rest and anch-msg), anch-csv, anch-msg (messaging with memory, RabbitMQ, STOMP,
  * Kafka and Redis streams providers), anch-cache (local cache, memcached and Redis), a cryptography API with
  * backends and a TLS layer (anch-crypto, anch-network), SQL named parameters and described results, anch-date
- * \c DateTime , \c Date , \c Time and \c OffsetTime , documentation examples built and run by the CI. Changes and
- * breaking changes of each version are listed in the \ref changelog "changelog".
+ * \c DateTime , \c Date , \c Time and \c OffsetTime , documentation examples built and run by the CI.\n
+ * \n
+ * Version 0.4 brings: anch-xml (XML objects mapping, DOM, SAX reader, safe for untrusted documents) and its codecs,
+ * anch-xsd (XML schemas generated from the descriptions of objects, native validation, models generator
+ * \c anch-xsd-gen ), XML representation and XML schemas of the anch-oas models, text form of value types shared by
+ * every format ( \c anch::ScalarMapping ) and field options of formats, native types of the anch-sql drivers
+ * (typed values, strict conversions, binary values), and the split of the largest sources by responsibility. Changes
+ * and breaking changes of each version are listed in the \ref changelog "changelog".
  *
  * \section ai_sec AI assisted development
  *
