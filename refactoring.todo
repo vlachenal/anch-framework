@@ -100,14 +100,17 @@ R4a, doublons (fait, à relire) :
   4. anch-msg/inc/msg/driver.hpp (installé, en-tête seul, anch::msg::driver) : noms des en-têtes AnCH partagés
      (content-type, x-anch-id, timestamp, correlation-id, reply-to, group-key, expiration, deliveries), préfixe
      réservé, nanos, millis. Les en-têtes de lettres mortes et reserved() restent propres à chaque pilote.
-R4b, découpage (à faire) : en-tête interne par pilote src/msg/<driver>/detail.hpp :
-  kafka.cpp           settings.cpp (Settings, makeConf, callbacks), core.cpp (PartitionList, Admin, Core,
-                      encode / decode), groupReceiver.cpp, shareReceiver.cpp, kafka.cpp (Session,
-                      Connection, point d'entrée)
-  stomp.cpp           settings.cpp, link.cpp (Link), receiver.cpp (Token, decode, StompReceiver),
-                      stomp.cpp (Session, Connection, courtiers, point d'entrée) ; stompFrame.cpp inchangé
-  rabbitmq.cpp        channel.cpp (Channel, Table), rabbitmq.cpp (Settings, Receiver, Session, Connection)
-  redis.cpp           receiver.cpp (RedisReceiver), redis.cpp (le reste)
+R4b, découpage (fait, à relire) : en-tête interne par pilote src/msg/<driver>/detail.hpp (classes partagées
+  déclarées, constantes et fonctions utilisées par plusieurs fichiers) ; ce qui ne sert qu'à un fichier y reste
+  défini tel quel. Code des fonctions inchangé (lignes normalisées comparées avec l'original).
+  kafka.cpp           kafka/settings.cpp (Settings, makeConf, journal), kafka/core.cpp (PartitionList, Admin, Core,
+                      encode / decode, lettres mortes), kafka/groupReceiver.cpp, kafka/shareReceiver.cpp
+                      (ANCH_MSG_KAFKA_SHARE), kafka.cpp (session, connexion, point d'entrée)
+  stomp.cpp           stomp/settings.cpp, stomp/link.cpp (Target, Link), stomp/receiver.cpp (Token, decode,
+                      StompReceiver), stomp.cpp (sendFrame, session, connexion) ; stompFrame.cpp inchangé
+  rabbitmq.cpp        rabbitmq/channel.cpp (Received, Table, Channel), rabbitmq.cpp (Settings, récepteur, session,
+                      connexion)
+  redis.cpp           redis/receiver.cpp (RedisReceiver), redis.cpp (le reste)
 Tests : RabbitMQ (AMQP, STOMP, TLS) en local ; Kafka, Valkey / Redis et memcached par la CI (non enregistrés
 dans le build local).
 
