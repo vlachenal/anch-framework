@@ -19,6 +19,7 @@
 */
 #include "msg/redis.hpp"
 
+#include "msg/driver.hpp"
 #include "msg/msgException.hpp"
 #include "msg/receiver.hpp"
 #include "msg/session.hpp"
@@ -44,38 +45,40 @@ using anch::msg::MsgException;
 
 namespace anch::msg::redis::detail {
 
+  // AnCH headers (anch-msg drivers conventions) +
+  using anch::msg::driver::RESERVED_PREFIX;
+  using anch::msg::driver::millis;
+  // AnCH headers (anch-msg drivers conventions) -
+
   /*! Field: message body */
   constexpr std::string_view BODY_FIELD = "body";
 
   /*! Field: content type */
-  constexpr std::string_view CONTENT_TYPE_FIELD = "content-type";
+  constexpr std::string_view CONTENT_TYPE_FIELD = anch::msg::driver::CONTENT_TYPE_HEADER;
 
   /*! Field: message identifier */
-  constexpr std::string_view ID_FIELD = "x-anch-id";
+  constexpr std::string_view ID_FIELD = anch::msg::driver::ID_HEADER;
 
   /*! Field: sending instant in nanoseconds */
-  constexpr std::string_view TIMESTAMP_FIELD = "x-anch-timestamp";
+  constexpr std::string_view TIMESTAMP_FIELD = anch::msg::driver::TIMESTAMP_HEADER;
 
   /*! Field: correlation identifier */
-  constexpr std::string_view CORRELATION_FIELD = "x-anch-correlation-id";
+  constexpr std::string_view CORRELATION_FIELD = anch::msg::driver::CORRELATION_HEADER;
 
   /*! Field: reply destination description (\c queue:name or \c topic:name ) */
-  constexpr std::string_view REPLY_TO_FIELD = "x-anch-reply-to";
+  constexpr std::string_view REPLY_TO_FIELD = anch::msg::driver::REPLY_TO_HEADER;
 
   /*! Field: ordering key */
-  constexpr std::string_view GROUP_KEY_FIELD = "x-anch-group-key";
+  constexpr std::string_view GROUP_KEY_FIELD = anch::msg::driver::GROUP_KEY_HEADER;
 
   /*! Field: expiration instant in milliseconds since epoch */
-  constexpr std::string_view EXPIRATION_FIELD = "x-anch-expiration";
+  constexpr std::string_view EXPIRATION_FIELD = anch::msg::driver::EXPIRATION_HEADER;
 
   /*! Field: stream of a dead letter message */
   constexpr std::string_view DEAD_LETTER_STREAM_FIELD = "x-anch-dead-letter-stream";
 
   /*! Field: entry identifier of a dead letter message */
   constexpr std::string_view DEAD_LETTER_ID_FIELD = "x-anch-dead-letter-id";
-
-  /*! Prefix of the AnCH fields, which are not message properties */
-  constexpr std::string_view RESERVED_PREFIX = "x-anch-";
 
   /*! Consumer group of queues */
   constexpr std::string_view QUEUE_GROUP = "anch.queue";
@@ -125,31 +128,6 @@ namespace anch::msg::redis::detail {
     return res;
   }
 
-  /*!
-   * Integer parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   * \param min the minimum value
-   * \param max the maximum value
-   *
-   * \return the value
-   */
-  int64_t
-  integer(const ConnectionConfiguration& configuration, std::string_view key, int64_t defaultValue, int64_t min,
-	  int64_t max) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    std::optional<int64_t> res = integer(*value);
-    if(!res || *res < min || *res > max) {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-    return *res;
-  }
 
   /*!
    * Raise a messaging exception (Redis client errors)
@@ -200,11 +178,11 @@ namespace anch::msg::redis::detail {
 				raise));
       settings.keyPrefix = configuration.parameter("key-prefix").value_or("");
       settings.deadLetterStream = configuration.parameter("dead-letter-stream").value_or("anch.msg.dead-letter");
-      settings.claimIdle = std::chrono::milliseconds(integer(configuration, "claim-idle", 30000, 1, INT32_MAX));
+      settings.claimIdle = std::chrono::milliseconds(configuration.integer("claim-idle", 30000, 1, INT32_MAX));
       if(configuration.parameter("max-length")) {
-	settings.maxLength = integer(configuration, "max-length", 0, 1, INT64_MAX);
+	settings.maxLength = configuration.integer("max-length", 0, 1, INT64_MAX);
       }
-      settings.prefetch = integer(configuration, "prefetch", 10, 1, 65535);
+      settings.prefetch = configuration.integer("prefetch", 10, 1, 65535);
       if(std::optional<std::string_view> consumer = configuration.parameter("consumer")) {
 	settings.consumer = std::string(*consumer);
       } else {
@@ -302,18 +280,6 @@ namespace anch::msg::redis::detail {
   }
 
   /*!
-   * Milliseconds since epoch
-   *
-   * \param time the instant
-   *
-   * \return the milliseconds
-   */
-  int64_t
-  millis(std::chrono::system_clock::time_point time) {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
-  }
-
-  /*!
    * Fields of a message
    *
    * \param message the message
@@ -330,9 +296,7 @@ namespace anch::msg::redis::detail {
     fields.emplace_back(CONTENT_TYPE_FIELD, message.getContentType().toString());
     fields.emplace_back(ID_FIELD, std::string(message.getId()));
     const auto time = static_cast<std::chrono::system_clock::time_point>(message.getTimestamp());
-    fields.emplace_back(TIMESTAMP_FIELD,
-			std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch())
-				       .count()));
+    fields.emplace_back(TIMESTAMP_FIELD, std::to_string(anch::msg::driver::nanos(time)));
     if(message.getCorrelationId()) {
       fields.emplace_back(CORRELATION_FIELD, *message.getCorrelationId());
     }

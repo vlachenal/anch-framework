@@ -11,6 +11,7 @@ add_test(NAME anch-network-tcp-receive-timeout COMMAND anch-network-test -t tcp-
 add_test(NAME anch-network-socket-ownership COMMAND anch-network-test -t socket-ownership)
 add_test(NAME anch-network-udp COMMAND anch-network-test -t udp)
 add_test(NAME anch-network-udp-truncated COMMAND anch-network-test -t udp-truncated)
+add_test(NAME anch-network-tls-parameters COMMAND anch-network-test -t tls-parameters)
 
 # TLS: certificates created in the test directory by cmake/tls-certificates.sh (fixture, needs the openssl command) +
 find_program(ANCH_OPENSSL_COMMAND openssl)

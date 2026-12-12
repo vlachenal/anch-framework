@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/formCodec.hpp"
+#include "stringUtils.hpp"
 
 #include <iterator>
 #include <optional>
@@ -36,7 +37,7 @@ namespace {
 
   std::string
   decode(std::string_view value) {
-    std::optional<std::string> res = anch::rest::percentDecode(value, true);
+    std::optional<std::string> res = anch::percentDecode(value, true);
     if(!res) {
       throw std::invalid_argument("Invalid form encoding '" + std::string(value) + "'");
     }

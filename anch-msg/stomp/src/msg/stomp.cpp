@@ -20,6 +20,7 @@
 #include "msg/stomp.hpp"
 #include "msg/stompFrame.hpp"
 
+#include "msg/driver.hpp"
 #include "msg/msgException.hpp"
 #include "msg/receiver.hpp"
 #include "msg/session.hpp"
@@ -28,7 +29,9 @@
 #include "log/loggerFactory.hpp"
 #include "network/ioException.hpp"
 #include "network/socket.hpp"
+#include "network/tlsParameters.hpp"
 #include "network/tlsSocket.hpp"
+#include "stringUtils.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -49,17 +52,13 @@ using anch::msg::stomp::Frame;
 
 namespace anch::msg::stomp::detail {
 
-  /*! Header: sending instant in nanoseconds */
-  constexpr std::string_view TIMESTAMP_HEADER = "x-anch-timestamp";
-
-  /*! Header: ordering key */
-  constexpr std::string_view GROUP_KEY_HEADER = "x-anch-group-key";
-
-  /*! Header: reply destination description (\c queue:name or \c topic:name ) */
-  constexpr std::string_view REPLY_TO_HEADER = "x-anch-reply-to";
-
-  /*! Header: number of deliveries of a message delivered again by its receiver */
-  constexpr std::string_view DELIVERIES_HEADER = "x-anch-deliveries";
+  // AnCH headers (anch-msg drivers conventions) +
+  using anch::msg::driver::DELIVERIES_HEADER;
+  using anch::msg::driver::GROUP_KEY_HEADER;
+  using anch::msg::driver::REPLY_TO_HEADER;
+  using anch::msg::driver::RESERVED_PREFIX;
+  using anch::msg::driver::TIMESTAMP_HEADER;
+  // AnCH headers (anch-msg drivers conventions) -
 
   /*! Waiting time of the broker answer to CONNECT */
   constexpr std::chrono::seconds CONNECT_TIMEOUT{10};
@@ -83,7 +82,7 @@ namespace anch::msg::stomp::detail {
    * Prefixes of headers of brokers which are not message properties
    */
   constexpr std::array<std::string_view, 7> RESERVED_PREFIXES = {
-    "x-anch-", "x-dead-letter-", "x-death", "x-first-death-", "x-last-death-", "_AMQ_", "JMSX"
+    RESERVED_PREFIX, "x-dead-letter-", "x-death", "x-first-death-", "x-last-death-", "_AMQ_", "JMSX"
   };
 
   /*!
@@ -111,70 +110,15 @@ namespace anch::msg::stomp::detail {
    * \throw std::invalid_argument on invalid encoding
    */
   std::string
-  percentDecode(std::string_view value) {
-    std::string res;
-    for(std::size_t i = 0 ; i < value.size() ; ++i) {
-      if(value[i] != '%') {
-	res += value[i];
-	continue;
-      }
-      unsigned int code = 0;
-      if(i + 2 >= value.size()
-	 || std::from_chars(value.data() + i + 1, value.data() + i + 3, code, 16).ptr != value.data() + i + 3) {
-	throw std::invalid_argument("invalid percent encoding");
-      }
-      res += static_cast<char>(code);
-      i += 2;
+  urlDecode(std::string_view value) {
+    std::optional<std::string> res = anch::percentDecode(value);
+    if(!res) {
+      throw std::invalid_argument("invalid percent encoding");
     }
-    return res;
+    return *res;
   }
 
-  /*!
-   * Integer parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   * \param max the maximum value
-   *
-   * \return the value
-   */
-  int64_t
-  integer(const ConnectionConfiguration& configuration, std::string_view key, int64_t defaultValue, int64_t max) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    int64_t res = 0;
-    const auto [ptr, error] = std::from_chars(value->data(), value->data() + value->size(), res);
-    if(error != std::errc() || ptr != value->data() + value->size() || res < 0 || res > max) {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-    return res;
-  }
 
-  /*!
-   * Boolean parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   *
-   * \return the value
-   */
-  bool
-  boolean(const ConnectionConfiguration& configuration, std::string_view key, bool defaultValue) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    if(*value != "true" && *value != "false") {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-    return *value == "true";
-  }
 
   /*!
    * STOMP connection settings
@@ -246,8 +190,8 @@ namespace anch::msg::stomp::detail {
 	if(at != std::string_view::npos) {
 	  std::string_view user = authority.substr(0, at);
 	  const std::size_t colon = user.find(':');
-	  settings.login = percentDecode(user.substr(0, colon));
-	  settings.passcode = (colon == std::string_view::npos) ? std::string() : percentDecode(user.substr(colon + 1));
+	  settings.login = urlDecode(user.substr(0, colon));
+	  settings.passcode = (colon == std::string_view::npos) ? std::string() : urlDecode(user.substr(colon + 1));
 	  authority = authority.substr(at + 1);
 	}
 	const std::size_t colon = authority.rfind(':');
@@ -260,7 +204,7 @@ namespace anch::msg::stomp::detail {
 	    throw invalid("port");
 	  }
 	}
-	settings.vhost = percentDecode(path);
+	settings.vhost = urlDecode(path);
       } catch(const std::invalid_argument& error) {
 	throw invalid(error.what());
       }
@@ -271,9 +215,9 @@ namespace anch::msg::stomp::detail {
       if(settings.vhost.empty()) {
 	settings.vhost = (settings.broker == Broker::RABBITMQ) ? "/" : settings.host;
       }
-      settings.prefetch = integer(configuration, "prefetch", 10, 65535);
-      settings.receipts = boolean(configuration, "receipts", true);
-      settings.persistent = boolean(configuration, "persistent", true);
+      settings.prefetch = configuration.integer("prefetch", 10, 0, 65535);
+      settings.receipts = configuration.boolean("receipts", true);
+      settings.persistent = configuration.boolean("persistent", true);
       std::string_view dlq;
       switch(settings.broker) {
       case Broker::ACTIVEMQ:
@@ -287,7 +231,7 @@ namespace anch::msg::stomp::detail {
       }
       settings.deadLetterQueue = configuration.parameter("dead-letter-queue").value_or(dlq);
       if(configuration.parameter("queue-expires")) {
-	settings.queueExpires = integer(configuration, "queue-expires", 0, INT32_MAX);
+	settings.queueExpires = configuration.integer("queue-expires", 0, 0, INT32_MAX);
       }
       settings.clientId = configuration.parameter("client-id").value_or("anch");
       settings.tls = tlsContext(configuration, secure);
@@ -308,26 +252,16 @@ namespace anch::msg::stomp::detail {
 	return MsgException("Messaging configuration " + configuration.name + ": " + message);
       };
       if(!secure) {
-	for(const auto& [key, value] : configuration.parameters) {
-	  if(key.starts_with("tls-")) {
-	    throw error(key + " needs a stomp+ssl URL");
-	  }
+	if(std::optional<std::string> key = anch::network::tlsParameter(configuration.parameters)) {
+	  throw error(*key + " needs a stomp+ssl URL");
 	}
 	return nullptr;
       }
       anch::crypto::TlsOptions options;
-      options.ca = configuration.parameter("tls-ca").value_or("");
-      options.certificate = configuration.parameter("tls-cert").value_or("");
-      options.key = configuration.parameter("tls-key").value_or("");
-      if(std::optional<std::string_view> password = configuration.parameter("tls-key-password")) {
-	options.keyPassword = std::string(*password);
-      }
-      options.verify = boolean(configuration, "tls-verify", true);
-      if(options.certificate.empty() != options.key.empty()) {
-	throw error("tls-cert and tls-key go together");
-      }
-      if(options.keyPassword && options.key.empty()) {
-	throw error("tls-key-password needs tls-key");
+      try {
+	options = anch::network::tlsOptions(configuration.parameters);
+      } catch(const std::invalid_argument& invalid) {
+	throw error(invalid.what());
       }
       if(!options.verify) {
 	anch::log::LoggerFactory::getLogger("anch::msg::stomp")
@@ -896,8 +830,7 @@ namespace anch::msg::stomp::detail {
     }
     frame.add("amqp-message-id", std::string(message.getId()));
     const auto time = static_cast<std::chrono::system_clock::time_point>(message.getTimestamp());
-    frame.add(TIMESTAMP_HEADER,
-	      std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count()));
+    frame.add(TIMESTAMP_HEADER, std::to_string(anch::msg::driver::nanos(time)));
     if(message.getCorrelationId()) {
       frame.add("correlation-id", *message.getCorrelationId());
     }

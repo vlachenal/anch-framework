@@ -19,6 +19,7 @@
 */
 #include "msg/rabbitmq.hpp"
 
+#include "msg/driver.hpp"
 #include "msg/msgException.hpp"
 #include "msg/receiver.hpp"
 #include "msg/session.hpp"
@@ -29,11 +30,13 @@
 #include <rabbitmq-c/tcp_socket.h>
 
 #include "log/loggerFactory.hpp"
+#include "network/tlsParameters.hpp"
 
 #include <chrono>
 #include <deque>
 #include <map>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <sys/time.h>
@@ -45,17 +48,15 @@ using anch::msg::MsgException;
 
 namespace anch::msg::rabbitmq::detail {
 
+  // AnCH headers (anch-msg drivers conventions) +
+  using anch::msg::driver::DELIVERIES_HEADER;
+  using anch::msg::driver::GROUP_KEY_HEADER;
+  using anch::msg::driver::RESERVED_PREFIX;
+  using anch::msg::driver::TIMESTAMP_HEADER;
+  // AnCH headers (anch-msg drivers conventions) -
+
   /*! The only channel of each AMQP connection */
   constexpr amqp_channel_t CHANNEL = 1;
-
-  /*! Header: sending instant in nanoseconds (AMQP timestamp is in seconds) */
-  const std::string TIMESTAMP_HEADER("x-anch-timestamp");
-
-  /*! Header: ordering key */
-  const std::string GROUP_KEY_HEADER("x-anch-group-key");
-
-  /*! Header: number of deliveries of a message published again after a reject */
-  const std::string DELIVERIES_HEADER("x-anch-deliveries");
 
   /*! Header: delivery count of quorum queues */
   const std::string DELIVERY_COUNT_HEADER("x-delivery-count");
@@ -90,34 +91,6 @@ namespace anch::msg::rabbitmq::detail {
     return std::string(static_cast<const char*>(value.bytes), value.len);
   }
 
-  /*!
-   * Integer parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   * \param max the maximum value
-   *
-   * \return the value
-   */
-  int64_t
-  integer(const ConnectionConfiguration& configuration, std::string_view key, int64_t defaultValue, int64_t max) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    try {
-      std::size_t end = 0;
-      const long long res = std::stoll(std::string(*value), &end);
-      if(end != value->size() || res < 0 || res > max) {
-	throw std::invalid_argument("out of range");
-      }
-      return res;
-    } catch(const std::exception&) {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-  }
 
   /*!
    * RabbitMQ connection settings
@@ -145,16 +118,9 @@ namespace anch::msg::rabbitmq::detail {
     std::optional<int64_t> queueExpires;
     /*! \c true for amqps */
     bool tls;
-    /*! Trusted authorities file (system store when empty) */
-    std::string tlsCa;
-    /*! Client certificate file (mutual authentication) */
-    std::string tlsCert;
-    /*! Client key file (mutual authentication) */
-    std::string tlsKey;
-    /*! Client key password */
-    std::optional<std::string> tlsKeyPassword;
-    /*! \c true to check the broker certificate and host name */
-    bool tlsVerify;
+    /*! TLS options: trusted authorities, client certificate (mutual authentication), verification of the broker
+     *  certificate and host name (applied by librabbitmq-c) */
+    anch::crypto::TlsOptions tlsOptions;
 
     /*!
      * Read settings
@@ -177,43 +143,25 @@ namespace anch::msg::rabbitmq::detail {
       settings.user = info.user;
       settings.password = info.password;
       settings.vhost = (info.vhost == NULL || *info.vhost == '\0') ? "/" : info.vhost;
-      settings.prefetch = static_cast<uint16_t>(integer(configuration, "prefetch", 10, 65535));
-      settings.heartbeat = static_cast<int>(integer(configuration, "heartbeat", 0, 65535));
-      const std::string persistent(configuration.parameter("persistent").value_or("true"));
-      if(persistent != "true" && persistent != "false") {
-	throw MsgException("Messaging configuration " + configuration.name + ": invalid persistent '" + persistent + "'");
-      }
-      settings.persistent = (persistent == "true");
+      settings.prefetch = static_cast<uint16_t>(configuration.integer("prefetch", 10, 0, 65535));
+      settings.heartbeat = static_cast<int>(configuration.integer("heartbeat", 0, 0, 65535));
+      settings.persistent = configuration.boolean("persistent", true);
       settings.deadLetterQueue = configuration.parameter("dead-letter-queue").value_or("anch.msg.dead-letter");
       if(configuration.parameter("queue-expires")) {
-	settings.queueExpires = integer(configuration, "queue-expires", 0, INT32_MAX);
+	settings.queueExpires = configuration.integer("queue-expires", 0, 0, INT32_MAX);
       }
       settings.tls = (info.ssl != 0);
-      settings.tlsCa = configuration.parameter("tls-ca").value_or("");
-      settings.tlsCert = configuration.parameter("tls-cert").value_or("");
-      settings.tlsKey = configuration.parameter("tls-key").value_or("");
-      if(std::optional<std::string_view> password = configuration.parameter("tls-key-password")) {
-	settings.tlsKeyPassword = std::string(*password);
-      }
-      const std::string verify(configuration.parameter("tls-verify").value_or("true"));
-      if(verify != "true" && verify != "false") {
-	throw MsgException("Messaging configuration " + configuration.name + ": invalid tls-verify '" + verify + "'");
-      }
-      settings.tlsVerify = (verify == "true");
       if(!settings.tls) {
-	for(const auto& [key, value] : configuration.parameters) {
-	  if(key.starts_with("tls-")) {
-	    throw MsgException("Messaging configuration " + configuration.name + ": " + key + " needs an amqps URL");
-	  }
+	if(std::optional<std::string> key = anch::network::tlsParameter(configuration.parameters)) {
+	  throw MsgException("Messaging configuration " + configuration.name + ": " + *key + " needs an amqps URL");
 	}
       }
-      if(settings.tlsCert.empty() != settings.tlsKey.empty()) {
-	throw MsgException("Messaging configuration " + configuration.name + ": tls-cert and tls-key go together");
+      try {
+	settings.tlsOptions = anch::network::tlsOptions(configuration.parameters);
+      } catch(const std::invalid_argument& invalid) {
+	throw MsgException("Messaging configuration " + configuration.name + ": " + invalid.what());
       }
-      if(settings.tlsKeyPassword && settings.tlsKey.empty()) {
-	throw MsgException("Messaging configuration " + configuration.name + ": tls-key-password needs tls-key");
-      }
-      if(settings.tls && !settings.tlsVerify) {
+      if(settings.tls && !settings.tlsOptions.verify) {
 	anch::log::LoggerFactory::getLogger("anch::msg::rabbitmq")
 	  .warn("Messaging configuration ", configuration.name, ": broker certificate is not checked (tls-verify=false)");
       }
@@ -416,21 +364,21 @@ namespace anch::msg::rabbitmq::detail {
 	throw MsgException("Unable to create AMQP TLS socket", true);
       }
       checkStatus(amqp_ssl_socket_set_ssl_versions(socket, AMQP_TLSv1_2, AMQP_TLSvLATEST), "TLS versions");
-      if(_settings.tlsCa.empty()) {
+      if(_settings.tlsOptions.ca.empty()) {
 	checkStatus(amqp_ssl_socket_enable_default_verify_paths(socket), "Loading system trusted authorities");
       } else {
-	checkStatus(amqp_ssl_socket_set_cacert(socket, _settings.tlsCa.data()),
-		    "Loading trusted authorities " + _settings.tlsCa);
+	checkStatus(amqp_ssl_socket_set_cacert(socket, _settings.tlsOptions.ca.data()),
+		    "Loading trusted authorities " + _settings.tlsOptions.ca);
       }
-      if(!_settings.tlsKey.empty()) {
-	if(_settings.tlsKeyPassword) {
-	  amqp_ssl_socket_set_key_passwd(socket, _settings.tlsKeyPassword->data());
+      if(!_settings.tlsOptions.key.empty()) {
+	if(_settings.tlsOptions.keyPassword) {
+	  amqp_ssl_socket_set_key_passwd(socket, _settings.tlsOptions.keyPassword->data());
 	}
-	checkStatus(amqp_ssl_socket_set_key(socket, _settings.tlsCert.data(), _settings.tlsKey.data()),
-		    "Loading client certificate " + _settings.tlsCert);
+	checkStatus(amqp_ssl_socket_set_key(socket, _settings.tlsOptions.certificate.data(), _settings.tlsOptions.key.data()),
+		    "Loading client certificate " + _settings.tlsOptions.certificate);
       }
-      amqp_ssl_socket_set_verify_peer(socket, _settings.tlsVerify ? 1 : 0);
-      amqp_ssl_socket_set_verify_hostname(socket, _settings.tlsVerify ? 1 : 0);
+      amqp_ssl_socket_set_verify_peer(socket, _settings.tlsOptions.verify ? 1 : 0);
+      amqp_ssl_socket_set_verify_hostname(socket, _settings.tlsOptions.verify ? 1 : 0);
       return socket;
     }
 
@@ -646,8 +594,7 @@ namespace anch::msg::rabbitmq::detail {
 	headers.add(key, value);
       }
       const auto time = static_cast<std::chrono::system_clock::time_point>(message.getTimestamp());
-      headers.add(TIMESTAMP_HEADER,
-		  static_cast<int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count()));
+      headers.add(TIMESTAMP_HEADER, anch::msg::driver::nanos(time));
       if(message.getGroupKey()) {
 	headers.add(GROUP_KEY_HEADER, *message.getGroupKey());
       }
@@ -909,7 +856,7 @@ namespace anch::msg::rabbitmq::detail {
 	  } else if(entry.value.kind == AMQP_FIELD_KIND_UTF8 || entry.value.kind == AMQP_FIELD_KIND_BYTES) {
 	    if(key == GROUP_KEY_HEADER) {
 	      message.setGroupKey(str(entry.value.value.bytes));
-	    } else if(!key.starts_with("x-anch-")) {
+	    } else if(!key.starts_with(RESERVED_PREFIX)) {
 	      message.setProperty(key, str(entry.value.value.bytes));
 	    }
 	  }

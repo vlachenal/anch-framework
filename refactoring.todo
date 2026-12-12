@@ -83,29 +83,33 @@ reader.cpp (794) : laissé tel quel (DocumentReader, une classe cohérente).
 
 Étape R4 : pilotes anch-msg (et doublons avec anch-cache)
 ---------------------------------------------------------
-Doublons :
-  - paramètres de configuration : integer(configuration, key, default, [min,] max), boolean(...) copiés dans
-    kafka, stomp, rabbitmq, redis (anch-msg) et redis, memcached (anch-cache) ;
-  - percentDecode copié dans kafka, stomp et anch-redis (anch-rest en a une version publique) ;
-  - options TLS (tls-ca, tls-cert, tls-key, tls-key-password, tls-verify) lues dans stomp, rabbitmq,
-    anch-redis et memcached ;
-  - reserved (en-têtes AnCH), millis, count, logger dans plusieurs pilotes.
-Proposition (API publique, rupture possible avant 1.0) :
-  - ConnectionConfiguration / StoreConfiguration : méthodes integer(key, default, min, max) et
-    boolean(key, default) (exception propre au module) ;
-  - percentDecode dans anch-utils stringUtils.hpp (anch-rest garde plusAsSpace en surcouche) ;
-  - anch-crypto : TlsOptions depuis des paramètres préfixés (tlsOptions(parameters, "tls-")) ;
-  - anch-msg : msg/driver.hpp (installé, pour les pilotes) : reserved, encodage des en-têtes communs.
-À trancher : chaque point ci-dessus (ou garder des copies privées).
-Découpage, en-tête interne par pilote src/msg/<driver>/detail.hpp :
-  kafka.cpp (1705)    settings.cpp (Settings, makeConf, callbacks), core.cpp (PartitionList, Admin, Core,
+Décisions (2026-12-12) : PR séparée de R1-R3 (branche msg-drivers-split, sur codegen-utils tant que la PR #70
+n'est pas fusionnée) ; les 4 points de doublons sont faits ; TLS dans anch-network (pas anch-crypto : convention de
+configuration, journalisation dans les pilotes).
+R4a, doublons (fait, à relire) :
+  1. ConnectionConfiguration / StoreConfiguration : integer(key, default, min, max = INT64_MAX) et
+     boolean(key, default), messages « Messaging|Cache configuration NOM: invalid CLÉ 'VALEUR' » ; pilotes Kafka,
+     STOMP, RabbitMQ, Redis (msg et cache) et memcached ; RabbitMQ : from_chars au lieu de stoll (espaces et +
+     refusés, noté dans le CHANGELOG).
+  2. anch::percentDecode / percentEncode dans anch-utils stringUtils.hpp (en-tête seul) ; anch::rest::percent*
+     supprimées (rupture, CHANGELOG) ; pilotes Kafka, STOMP et anch-redis : urlDecode (lève invalid_argument) sur
+     anch::percentDecode (nom différent : un appel non qualifié dans anch::redis trouvait anch::percentDecode).
+  3. anch-network/inc/network/tlsParameters.hpp : tlsParameter (premier paramètre tls-*) et tlsOptions (lève
+     std::invalid_argument, message sans le nom de la configuration) ; STOMP, RabbitMQ (Settings::tlsOptions,
+     anch::network lié en privé), memcached, anch-redis ; test anch-network-tls-parameters.
+  4. anch-msg/inc/msg/driver.hpp (installé, en-tête seul, anch::msg::driver) : noms des en-têtes AnCH partagés
+     (content-type, x-anch-id, timestamp, correlation-id, reply-to, group-key, expiration, deliveries), préfixe
+     réservé, nanos, millis. Les en-têtes de lettres mortes et reserved() restent propres à chaque pilote.
+R4b, découpage (à faire) : en-tête interne par pilote src/msg/<driver>/detail.hpp :
+  kafka.cpp           settings.cpp (Settings, makeConf, callbacks), core.cpp (PartitionList, Admin, Core,
                       encode / decode), groupReceiver.cpp, shareReceiver.cpp, kafka.cpp (Session,
                       Connection, point d'entrée)
-  stomp.cpp (1403)    settings.cpp, link.cpp (Link, ~400 lignes), receiver.cpp (Token, decode, StompReceiver),
+  stomp.cpp           settings.cpp, link.cpp (Link), receiver.cpp (Token, decode, StompReceiver),
                       stomp.cpp (Session, Connection, courtiers, point d'entrée) ; stompFrame.cpp inchangé
-  rabbitmq.cpp (1160) channel.cpp (Channel, ~580 lignes, Table), rabbitmq.cpp (Settings, Receiver,
-                      Session, Connection)
-  redis.cpp (963)     receiver.cpp (RedisReceiver, ~270 lignes), redis.cpp (le reste)
+  rabbitmq.cpp        channel.cpp (Channel, Table), rabbitmq.cpp (Settings, Receiver, Session, Connection)
+  redis.cpp           receiver.cpp (RedisReceiver), redis.cpp (le reste)
+Tests : RabbitMQ (AMQP, STOMP, TLS) en local ; Kafka, Valkey / Redis et memcached par la CI (non enregistrés
+dans le build local).
 
 Étape R5 : anch-val (en-tête public)
 ------------------------------------

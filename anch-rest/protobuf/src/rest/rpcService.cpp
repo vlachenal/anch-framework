@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/rpcService.hpp"
+#include "stringUtils.hpp"
 
 #include <array>
 #include <sstream>
@@ -308,7 +309,7 @@ std::string
 anch::rest::rpc::grpcWebTrailers(RpcCode code, std::string_view message) {
   std::string res = "grpc-status:" + std::to_string(static_cast<int>(code)) + "\r\n";
   if(!message.empty()) {
-    res += "grpc-message:" + anch::rest::percentEncode(message) + "\r\n";
+    res += "grpc-message:" + anch::percentEncode(message) + "\r\n";
   }
   return res;
 }

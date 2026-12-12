@@ -19,11 +19,13 @@
 */
 #include "msg/kafka.hpp"
 
+#include "msg/driver.hpp"
 #include "msg/msgException.hpp"
 #include "msg/receiver.hpp"
 #include "msg/session.hpp"
 
 #include "log/loggerFactory.hpp"
+#include "stringUtils.hpp"
 
 #include <librdkafka/rdkafka.h>
 
@@ -46,23 +48,16 @@ using anch::msg::kafka::QueueMode;
 
 namespace anch::msg::kafka::detail {
 
-  /*! Header: content type */
-  constexpr std::string_view CONTENT_TYPE_HEADER = "content-type";
-
-  /*! Header: message identifier */
-  constexpr std::string_view ID_HEADER = "x-anch-id";
-
-  /*! Header: sending instant in nanoseconds */
-  constexpr std::string_view TIMESTAMP_HEADER = "x-anch-timestamp";
-
-  /*! Header: correlation identifier */
-  constexpr std::string_view CORRELATION_HEADER = "x-anch-correlation-id";
-
-  /*! Header: reply destination description (\c queue:name or \c topic:name ) */
-  constexpr std::string_view REPLY_TO_HEADER = "x-anch-reply-to";
-
-  /*! Header: expiration instant in milliseconds since epoch */
-  constexpr std::string_view EXPIRATION_HEADER = "x-anch-expiration";
+  // AnCH headers (anch-msg drivers conventions) +
+  using anch::msg::driver::CONTENT_TYPE_HEADER;
+  using anch::msg::driver::CORRELATION_HEADER;
+  using anch::msg::driver::EXPIRATION_HEADER;
+  using anch::msg::driver::ID_HEADER;
+  using anch::msg::driver::REPLY_TO_HEADER;
+  using anch::msg::driver::RESERVED_PREFIX;
+  using anch::msg::driver::TIMESTAMP_HEADER;
+  using anch::msg::driver::millis;
+  // AnCH headers (anch-msg drivers conventions) -
 
   /*! Header: topic of a dead letter message */
   constexpr std::string_view DEAD_LETTER_TOPIC_HEADER = "x-anch-dead-letter-topic";
@@ -72,9 +67,6 @@ namespace anch::msg::kafka::detail {
 
   /*! Header: offset of a dead letter message */
   constexpr std::string_view DEAD_LETTER_OFFSET_HEADER = "x-anch-dead-letter-offset";
-
-  /*! Prefix of the AnCH headers, which are not message properties */
-  constexpr std::string_view RESERVED_PREFIX = "x-anch-";
 
   /*! Waiting time of administration requests and metadata */
   constexpr int ADMIN_TIMEOUT_MS = 30000;
@@ -117,22 +109,12 @@ namespace anch::msg::kafka::detail {
    * \throw std::invalid_argument on invalid encoding
    */
   std::string
-  percentDecode(std::string_view value) {
-    std::string res;
-    for(std::size_t i = 0 ; i < value.size() ; ++i) {
-      if(value[i] != '%') {
-	res += value[i];
-	continue;
-      }
-      unsigned int code = 0;
-      if(i + 2 >= value.size()
-	 || std::from_chars(value.data() + i + 1, value.data() + i + 3, code, 16).ptr != value.data() + i + 3) {
-	throw std::invalid_argument("invalid percent encoding");
-      }
-      res += static_cast<char>(code);
-      i += 2;
+  urlDecode(std::string_view value) {
+    std::optional<std::string> res = anch::percentDecode(value);
+    if(!res) {
+      throw std::invalid_argument("invalid percent encoding");
     }
-    return res;
+    return *res;
   }
 
   /*!
@@ -152,51 +134,7 @@ namespace anch::msg::kafka::detail {
     return res;
   }
 
-  /*!
-   * Integer parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   * \param max the maximum value
-   *
-   * \return the value
-   */
-  int
-  integer(const ConnectionConfiguration& configuration, std::string_view key, int defaultValue, int max) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    std::optional<int64_t> res = integer(*value);
-    if(!res || *res < 1 || *res > max) {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-    return static_cast<int>(*res);
-  }
 
-  /*!
-   * Boolean parameter
-   *
-   * \param configuration the configuration
-   * \param key the parameter key
-   * \param defaultValue the default value
-   *
-   * \return the value
-   */
-  bool
-  boolean(const ConnectionConfiguration& configuration, std::string_view key, bool defaultValue) {
-    std::optional<std::string_view> value = configuration.parameter(key);
-    if(!value) {
-      return defaultValue;
-    }
-    if(*value != "true" && *value != "false") {
-      throw MsgException("Messaging configuration " + configuration.name + ": invalid " + std::string(key) + " '"
-			 + std::string(*value) + "'");
-    }
-    return *value == "true";
-  }
 
   /*!
    * Error description
@@ -270,8 +208,8 @@ namespace anch::msg::kafka::detail {
 	if(at != std::string_view::npos) {
 	  std::string_view credentials = rest.substr(0, at);
 	  const std::size_t colon = credentials.find(':');
-	  user = percentDecode(credentials.substr(0, colon));
-	  password = (colon == std::string_view::npos) ? std::string() : percentDecode(credentials.substr(colon + 1));
+	  user = urlDecode(credentials.substr(0, colon));
+	  password = (colon == std::string_view::npos) ? std::string() : urlDecode(credentials.substr(colon + 1));
 	  rest = rest.substr(at + 1);
 	}
       } catch(const std::invalid_argument& error) {
@@ -294,9 +232,9 @@ namespace anch::msg::kafka::detail {
       }
       settings.groupPrefix = configuration.parameter("group-prefix").value_or("");
       settings.deadLetterTopic = configuration.parameter("dead-letter-topic").value_or("anch.msg.dead-letter");
-      settings.createTopics = boolean(configuration, "create-topics", true);
-      settings.partitions = integer(configuration, "partitions", -1, 100000);
-      settings.replication = integer(configuration, "replication", -1, 1000);
+      settings.createTopics = configuration.boolean("create-topics", true);
+      settings.partitions = static_cast<int>(configuration.integer("partitions", -1, 1, 100000));
+      settings.replication = static_cast<int>(configuration.integer("replication", -1, 1, 1000));
 
       settings.properties.emplace_back("bootstrap.servers", settings.servers);
       settings.properties.emplace_back("client.id", "anch-msg");
@@ -837,18 +775,6 @@ namespace anch::msg::kafka::detail {
   }
 
   /*!
-   * Milliseconds since epoch
-   *
-   * \param time the instant
-   *
-   * \return the milliseconds
-   */
-  int64_t
-  millis(std::chrono::system_clock::time_point time) {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
-  }
-
-  /*!
    * Record headers of a message
    *
    * \param message the message
@@ -870,8 +796,7 @@ namespace anch::msg::kafka::detail {
     addHeader(headers, CONTENT_TYPE_HEADER, message.getContentType().toString());
     addHeader(headers, ID_HEADER, std::string(message.getId()));
     const auto time = static_cast<std::chrono::system_clock::time_point>(message.getTimestamp());
-    addHeader(headers, TIMESTAMP_HEADER,
-	      std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count()));
+    addHeader(headers, TIMESTAMP_HEADER, std::to_string(anch::msg::driver::nanos(time)));
     if(message.getCorrelationId()) {
       addHeader(headers, CORRELATION_HEADER, *message.getCorrelationId());
     }

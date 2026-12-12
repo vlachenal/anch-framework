@@ -40,8 +40,22 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `entries`, `find`) instead of a `std::map`; generated models declare and register their fields in the order of the
   document instead of the alphabetical order (JSON fields are written in this order).
 
+- anch-rest: `anch::rest::percentDecode` and `anch::rest::percentEncode` are moved to anch-utils
+  (`stringUtils.hpp`): `anch::percentDecode` and `anch::percentEncode`, same behaviour.
+- anch-msg RabbitMQ: integer parameters (`prefetch`, `heartbeat`, `queue-expires`) are read as the other drivers
+  ones: leading spaces and `+` sign are refused.
+
 ### Added
 
+- anch-utils: `anch::percentDecode` (optional `+` as space) and `anch::percentEncode` (RFC 3986) in
+  `stringUtils.hpp`, used by anch-rest and by the URLs of the messaging and cache drivers.
+- anch-msg, anch-cache: `ConnectionConfiguration::integer` / `boolean` and `StoreConfiguration::integer` /
+  `boolean`, checked parameters of the drivers (same error messages for every driver).
+- anch-network: `anch::network::tlsOptions` and `anch::network::tlsParameter` (`network/tlsParameters.hpp`), TLS
+  options of a client from the `tls-ca`, `tls-cert`, `tls-key`, `tls-key-password` and `tls-verify` parameters,
+  shared by the STOMP, RabbitMQ, Redis and memcached drivers.
+- anch-msg: `msg/driver.hpp`, conventions shared by the drivers: names of the AnCH headers (`x-anch-id`,
+  `x-anch-timestamp`, ...) and their reserved prefix, `nanos` and `millis` instants.
 - anch-sql: binary values `anch::sql::Bytes` (`std::vector<std::byte>`) bound as parameters and read from columns
   (also as fields of described objects).
 

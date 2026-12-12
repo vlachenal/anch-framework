@@ -232,23 +232,4 @@ namespace anch::rest {
 
   };
 
-  /*!
-   * Decode percent-encoded string
-   *
-   * \param value the value to decode
-   * \param plusAsSpace decode \c + as space (query strings)
-   *
-   * \return the decoded value, empty when value is invalid
-   */
-  ANCH_REST_COMMON_EXPORT std::optional<std::string> percentDecode(std::string_view value, bool plusAsSpace = false);
-
-  /*!
-   * Percent-encode string (RFC 3986 unreserved characters are kept)
-   *
-   * \param value the value to encode
-   *
-   * \return the encoded value
-   */
-  ANCH_REST_COMMON_EXPORT std::string percentEncode(std::string_view value);
-
 }

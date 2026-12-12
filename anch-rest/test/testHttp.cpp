@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/form.hpp"
+#include "stringUtils.hpp"
 
 #include "codec/mediaType.hpp"
 
@@ -79,8 +80,8 @@ testRequestTarget() {
   anch::ut::assertThat(request.getQueryParameter("flag") == "" && request.getQueryParameter("empty") == "", "Parameters without value have to be empty");
   anch::ut::assertThat(request.getQueryParameter("bad") == "%zz", "Invalid encoding has to be kept");
   anch::ut::assertThat(request.getQueryParameters().size() == 4, "Expected 4 query parameters");
-  anch::ut::assertThat(anch::rest::percentEncode("a b/é~") == "a%20b%2F%C3%A9~", "Unexpected encoding '{}'", anch::rest::percentEncode("a b/é~"));
-  anch::ut::assertThat(!anch::rest::percentDecode("%4").has_value(), "Truncated escape is invalid");
+  anch::ut::assertThat(anch::percentEncode("a b/é~") == "a%20b%2F%C3%A9~", "Unexpected encoding '{}'", anch::percentEncode("a b/é~"));
+  anch::ut::assertThat(!anch::percentDecode("%4").has_value(), "Truncated escape is invalid");
 }
 
 void

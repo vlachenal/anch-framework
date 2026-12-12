@@ -18,7 +18,7 @@ if(ANCH_MSG_RABBITMQ)
       INCLUDE_DIRS rabbitmq/inc
       SOURCES rabbitmq/src/msg/rabbitmq.cpp
       PUBLIC_DEPS anch::msg
-      PRIVATE_DEPS anch::log PkgConfig::RabbitMQ)
+      PRIVATE_DEPS anch::log anch::network PkgConfig::RabbitMQ)
   else()
     message(STATUS "librabbitmq-c not found: anch-msg-rabbitmq is not built")
   endif()

@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/client.hpp"
+#include "stringUtils.hpp"
 #include "rest/auth.hpp"
 
 using anch::rest::Client;
@@ -104,9 +105,9 @@ Client::url(const Request& request) const {
   char separator = '?';
   for(const auto& [name, value] : request.getQueryParameters()) {
     res += separator;
-    res += anch::rest::percentEncode(name);
+    res += anch::percentEncode(name);
     res += '=';
-    res += anch::rest::percentEncode(value);
+    res += anch::percentEncode(value);
     separator = '&';
   }
   return res;
@@ -132,7 +133,7 @@ Client::formatPath(std::string_view path, const std::vector<std::string>& parame
 				  + std::string(path.substr(open, close - open + 1)));
     }
     res += path.substr(pos, open - pos);
-    res += anch::rest::percentEncode(parameters[index++]);
+    res += anch::percentEncode(parameters[index++]);
     pos = close + 1;
   }
   if(index != parameters.size()) {
