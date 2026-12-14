@@ -64,12 +64,23 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * \ref anch::crypto::Kdf derives keys from a secret ( \ref anch::crypto::Hkdf ): never from a password.
  * \snippet{trimleft} anch-crypto/examples/api.cpp kdf
  *
+ * \subsection crypto_api_signature_sec Signatures
+ *
+ * \ref anch::crypto::Signature signs data with a \ref anch::crypto::PrivateKey and verifies signatures with the
+ * \ref anch::crypto::PublicKey : RSA ( \ref anch::crypto::RsaPkcs1 , \ref anch::crypto::RsaPss ), ECDSA on the NIST
+ * curves P-256, P-384 and P-521 ( \ref anch::crypto::Ecdsa , signatures \c r||s as in JWS) and
+ * \ref anch::crypto::Ed25519 . Keys are read from their PEM or DER forms (private keys can be encrypted with a
+ * password), public keys from their JWK components too, and private keys are generated. A wrong or malformed
+ * signature is refused ( \c false ) ; a key whose type is not the key type of the algorithm is a wrong argument.
+ * \snippet{trimleft} anch-crypto/examples/api.cpp signature
+ *
  * \subsection crypto_api_backend_sec Backends
  *
  * A backend is a type which provides the implementations of the algorithms it supports: \c Digest<A> ,
- * \c Mac<A> , \c Aead<A> , \c Kdf<A> and \c random (see the concepts \ref anch::crypto::DigestBackend ,
- * \ref anch::crypto::MacBackend , \ref anch::crypto::AeadBackend , \ref anch::crypto::KdfBackend and
- * \ref anch::crypto::RandomBackend ). An algorithm which a backend does not provide is refused at compile time.
+ * \c Mac<A> , \c Aead<A> , \c Kdf<A> , \c random , \c PublicKey , \c PrivateKey and \c Signature<A> (see the
+ * concepts \ref anch::crypto::DigestBackend , \ref anch::crypto::MacBackend , \ref anch::crypto::AeadBackend ,
+ * \ref anch::crypto::KdfBackend , \ref anch::crypto::RandomBackend , \ref anch::crypto::KeyBackend and
+ * \ref anch::crypto::SignatureBackend ). An algorithm which a backend does not provide is refused at compile time.
  * \snippet{trimleft} anch-crypto/examples/api.cpp backend
  *
  * Backend failures throw \ref anch::crypto::CryptoError .
@@ -78,7 +89,7 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  *
  * \ref anch::crypto::Experimental (library \c anch::crypto-experimental , option \c ANCH_CRYPTO_EXPERIMENTAL , OFF by default and ON in the \c debug preset)
  * puts the historical implementations behind the API: MD5, SHA-1 and SHA-2, HMAC and HKDF written on them, AES-GCM
- * with the historical AES and random bytes of the operating system. It is not audited and is never the default
+ * with the historical AES and random bytes of the operating system (no signature). It is not audited and is never the default
  * backend: it is named explicitly, and compared with OpenSSL by tests.
  * \snippet{trimleft} anch-crypto/examples/experimental.cpp experimental
  *

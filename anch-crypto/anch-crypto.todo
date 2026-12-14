@@ -38,4 +38,6 @@ Principes
 
 Questions ouvertes
 - base64 : reste dans anch-crypto pour l'instant (décision du 2026-12-02).
-- Plus tard : PBKDF2 / Argon2 (mots de passe), signatures (Ed25519), échange de clés (X25519).
+- Signatures (2026-12-14, étape S1 de anch-rest/security.todo) : PublicKey, PrivateKey, Signature (RSA PKCS#1 et PSS,
+  ECDSA P-256 / P-384 / P-521 en r||s, Ed25519), backend OpenSSL seulement.
+- Plus tard : PBKDF2 / Argon2 (mots de passe), échange de clés (X25519).

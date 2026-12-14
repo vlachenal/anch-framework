@@ -22,6 +22,9 @@
 #include <concepts>
 #include <cstddef>
 #include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "crypto/algorithms.hpp"
 
@@ -38,7 +41,8 @@ namespace anch::crypto {
   struct OpenSSL;
 
   /*!
-   * \brief Default backend of \ref Digest , \ref Mac , \ref Aead , \ref Kdf and \ref randomBytes
+   * \brief Default backend of \ref Digest , \ref Mac , \ref Aead , \ref Kdf , \ref randomBytes , \ref PublicKey ,
+   * \ref PrivateKey and \ref Signature
    *
    * \since 0.3
    */
@@ -119,5 +123,64 @@ namespace anch::crypto {
   concept RandomBackend = requires(std::span<std::byte> output) {
     B::random(output);
   };
+
+  /*!
+   * \brief Backend which reads, writes and generates asymmetric keys
+   *
+   * \c B::PublicKey and \c B::PrivateKey are copyable (a copy shares the key). They are read from their PEM and DER
+   * forms, public keys from their components (JWK) too, and private keys are generated. See \ref anch::crypto::PublicKey
+   * and \ref anch::crypto::PrivateKey for the functions.
+   *
+   * \since 0.5
+   */
+  template<typename B>
+  concept KeyBackend = requires { typename B::PublicKey; typename B::PrivateKey; }
+    && std::copyable<typename B::PublicKey>
+    && std::copyable<typename B::PrivateKey>
+    && requires(const typename B::PublicKey& pub,
+		const typename B::PrivateKey& priv,
+		std::string_view text,
+		std::span<const std::byte> bytes,
+		KeyType type) {
+      { B::PublicKey::fromPem(text) } -> std::same_as<typename B::PublicKey>;
+      { B::PublicKey::fromDer(bytes) } -> std::same_as<typename B::PublicKey>;
+      { B::PublicKey::fromRsa(bytes, bytes) } -> std::same_as<typename B::PublicKey>;
+      { B::PublicKey::fromEc(type, bytes, bytes) } -> std::same_as<typename B::PublicKey>;
+      { B::PublicKey::fromEd25519(bytes) } -> std::same_as<typename B::PublicKey>;
+      { pub.type() } -> std::same_as<KeyType>;
+      { pub.bits() } -> std::convertible_to<std::size_t>;
+      { pub.toPem() } -> std::same_as<std::string>;
+      { pub.toDer() } -> std::same_as<std::vector<std::byte>>;
+      { pub.rsaModulus() } -> std::same_as<std::vector<std::byte>>;
+      { pub.rsaExponent() } -> std::same_as<std::vector<std::byte>>;
+      { pub.ecX() } -> std::same_as<std::vector<std::byte>>;
+      { pub.ecY() } -> std::same_as<std::vector<std::byte>>;
+      { pub.ed25519() } -> std::same_as<std::vector<std::byte>>;
+      { B::PrivateKey::fromPem(text, text) } -> std::same_as<typename B::PrivateKey>;
+      { B::PrivateKey::fromDer(bytes) } -> std::same_as<typename B::PrivateKey>;
+      { B::PrivateKey::generate(type, std::size_t{}) } -> std::same_as<typename B::PrivateKey>;
+      { priv.type() } -> std::same_as<KeyType>;
+      { priv.bits() } -> std::convertible_to<std::size_t>;
+      { priv.publicKey() } -> std::same_as<typename B::PublicKey>;
+      { priv.toPem() } -> std::same_as<std::string>;
+    };
+
+  /*!
+   * \brief Backend which signs and verifies with a signature algorithm
+   *
+   * \c B::Signature<A>::sign(key,data) returns the signature of the data with a private key of the type of the
+   * algorithm ; \c B::Signature<A>::verify(key,data,signature) returns \c false when the signature is wrong or
+   * malformed.
+   *
+   * \since 0.5
+   */
+  template<typename B, typename A>
+  concept SignatureBackend = SignatureAlgorithm<A>
+    && KeyBackend<B>
+    && requires { typename B::template Signature<A>; }
+    && requires(const typename B::PrivateKey& priv, const typename B::PublicKey& pub, std::span<const std::byte> bytes) {
+      { B::template Signature<A>::sign(priv, bytes) } -> std::same_as<std::vector<std::byte>>;
+      { B::template Signature<A>::verify(pub, bytes, bytes) } -> std::same_as<bool>;
+    };
 
 }  // anch::crypto

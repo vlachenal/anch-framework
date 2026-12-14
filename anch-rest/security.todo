@@ -1,0 +1,141 @@
+Sécurisation des endpoints anch-rest (conception du 2026-12-14, validée le 2026-12-14)
+====================================================================================
+
+Demande : intercepteurs de requête qui vérifient l'authentification et la rangent en thread_local ; d'abord
+Basic (RFC 7617, dangereuse sans TLS) et Bearer (RFC 6750) ; JWT (RFC 7519) dans anch-json, sous-répertoire
+compilé en bibliothèque facultative.
+
+Existant
+--------
+- Api::filter(Filter) : filtres globaux exécutés AVANT le routage (Api::next -> Api::dispatch) : ils ne
+  connaissent pas la route ; ils suffisent pour une API entièrement protégée, pas pour des règles par route.
+- Request n'a pas de sac d'attributs ; Headers::AUTHORIZATION et WWW_AUTHENTICATE existent.
+- nginx : Api::handle s'exécute en entier dans un thread du pool (un appel = un thread de bout en bout) :
+  thread_local fiable à condition de le vider à la fin de chaque appel (threads réutilisés).
+- anch-crypto : Base64 (URL, sans remplissage), Hmac<Sha256/384/512> + Mac::verify (comparaison en temps
+  constant) ; PAS de signatures asymétriques (RSA, ECDSA, EdDSA) ni de clés publiques.
+
+Découpage proposé (une PR par étape)
+------------------------------------
+S1. anch-crypto : signatures asymétriques (nécessaire pour RS / PS / ES / EdDSA ; HS* suffit sans S1)
+S2. anch-json-jwt : lecture, vérification et émission de JWT (JWS compact)
+S3. anch-rest-server : sécurité (authentification, contexte thread_local, règles par route), Basic et Bearer
+S4. anch-rest-client : filtres Basic et Bearer (en-tête Authorization) — petit, peut rejoindre S3
+Plus tard : jeux de clés distants (JWKS par URL, avec cache et rotation), anch-oas (securitySchemes http
+basic / bearer -> règles des routes générées), JWE (chiffrement), mTLS.
+
+S3. anch-rest-server : sécurité
+-------------------------------
+Modèle (rest/security.hpp, anch::rest) :
+  struct Principal {
+    std::string name;                 // utilisateur (Basic) ou sub (JWT)
+    std::string scheme;               // "Basic", "Bearer"
+    std::set<std::string> roles;      // rôles / scopes
+    std::any details;                 // donnée propre au schéma (claims JWT typés...)
+  };
+  class SecurityContext {             // accès thread_local
+    static const Principal* current() noexcept;     // nullptr : anonyme
+    static const Principal& principal();            // lève HttpException(401) si anonyme
+    template<typename T> static const T* details() noexcept;
+  };
+  Le principal est posé par Api::handle via une garde RAII (rétabli / vidé en sortie, exception comprise) :
+  jamais d'état restant d'un appel au suivant dans le même thread. Limite documentée : un thread lancé par
+  le handler ne voit pas le principal (le passer explicitement).
+
+Authentificateurs (interface, une instance par schéma) :
+  class Authenticator {
+    virtual std::string_view scheme() const = 0;                   // comparé sans casse à Authorization
+    virtual std::optional<Principal> authenticate(std::string_view credentials) const = 0;
+    virtual std::string challenge() const = 0;                     // valeur de WWW-Authenticate
+  };
+  BasicAuthenticator(realm, std::function<std::optional<Principal>(std::string_view user,
+                                                                     std::string_view password)>)
+    décodage base64 (anch-crypto), séparation au premier ':', UTF-8 ; la vérification du mot de passe est
+    à l'application (comparaison en temps constant et hachage documentés, pas de stockage fourni).
+  BearerAuthenticator(realm, std::function<std::optional<Principal>(std::string_view token)>)
+    anch-rest ne dépend pas du JWT ; l'adaptateur JWT est une fonction de quelques lignes (exemple), ou un
+    BearerAuthenticator fourni par anch-json-jwt (voir Q4).
+  Un authentificateur peut aussi lever HttpException(401 / 403) pour donner une raison (jeton expiré :
+  WWW-Authenticate: Bearer error="invalid_token", RFC 6750 §3.1).
+
+Déclaration :
+  api.security(SecurityOptions{ .authenticators = {basic, bearer}, .policy = Policy::AUTHENTICATED });
+  api.get("/health", ...).anonymous();           // pas d'authentification exigée
+  api.get("/pets", ...).authenticated();         // authentifié, rôle quelconque
+  api.del("/pets/{id}", ...).roles({"admin"});   // un des rôles (403 sinon)
+  Politique par défaut des routes sans règle : Q1.
+
+Exécution (dans Api, pas dans un filtre : il faut la route) :
+  1. handle : en-tête Authorization lu une fois ; schéma connu -> authenticate ; résultat :
+     - absent : anonyme ;
+     - présent et accepté : principal posé dans le contexte ;
+     - présent et refusé (nullopt) : 401 immédiat avec le défi du schéma (même pour une route anonyme ?
+       Q2).
+     Fait AVANT les filtres : les filtres voient le principal (journalisation, quotas par utilisateur).
+  2. dispatch, après la sélection de la route : règle de la route ; anonyme sur route protégée -> 401 avec un
+     WWW-Authenticate par authentificateur ; rôle absent -> 403.
+  3. Préflight CORS (OPTIONS) et 404 / 405 : jamais d'authentification exigée (les navigateurs n'envoient
+     pas d'identifiants en préflight). Une route inconnue répond 404 avant 401 (révèle l'existence des routes :
+     comportement de Spring, accepté).
+  4. Réponses 401 / 403 sans corps détaillé (pas d'oracle) ; CORS ajouté comme pour les autres erreurs.
+
+S2. anch-json-jwt (anch-json/jwt, option ANCH_JSON_JWT, ON par défaut)
+----------------------------------------------------------------------
+Bibliothèque anch-json-jwt (alias anch::json-jwt), sources anch-json/jwt/{inc,src,test,examples}, sur le
+modèle d'anch-xml/xsd ; dépend d'anch::json et anch::crypto (anch-crypto est construit avant anch-json).
+Namespace anch::jwt (Q5).
+Contenu :
+  - Claims enregistrés : struct RegisteredClaims { iss, sub, aud (chaîne ou tableau), exp, nbf, iat, jti }
+    décrite par anch::Mapping ; claims de l'application : type T décrit par anch::Mapping<T> (sérialiseurs
+    unifiés), lus en plus des claims enregistrés : Jwt<T> { Header header; RegisteredClaims claims; T custom; }
+    (T = Empty par défaut) ; champs inconnus ignorés.
+  - Header : alg, typ, kid, cty ; crit refusé s'il contient une extension inconnue (RFC 7515 §4.1.11).
+  - Vérification : Verifier configuré avec une liste de clés (kid facultatif) chacune liée à UN algorithme ;
+    l'algorithme du jeton doit être celui de la clé (contre la confusion d'algorithmes HS/RS) ; "none" toujours
+    refusé ; ensuite exp / nbf avec tolérance (leeway, 60 s par défaut), iss et aud attendus si configurés,
+    horloge injectable pour les tests. Erreurs : JwtError avec une raison (MALFORMED, ALGORITHM, SIGNATURE,
+    EXPIRED, NOT_BEFORE, ISSUER, AUDIENCE) ; l'adaptateur Bearer la traduit en 401 invalid_token.
+  - Émission : Signer (clé + algorithme) -> chaîne compacte : utile aux serveurs qui délivrent des jetons et
+    aux tests.
+  - Algorithmes : HS256 / HS384 / HS512 (S2 seul) ; RS256..512, PS256..512, ES256 / ES384 / ES512, EdDSA
+    (Ed25519) avec S1.
+  - Clés : secrets HMAC (anch::crypto::SecretKey) ; clés publiques / privées en PEM et en JWK (RFC 7517 :
+    kty RSA / EC / OKP / oct, lecture d'un JWKS en JSON local ; récupération par URL : plus tard).
+  - Limites : JWS compact seulement (pas de sérialisation JSON, pas de JWE) ; taille maximale du jeton
+    (8 Kio par défaut) avant tout décodage ; fuzz de la lecture (cible jwt-parse).
+
+S1. anch-crypto : signatures asymétriques (en cours, branche rest-security)
+--------------------------------------------------------------------------
+Sur le modèle de Mac / Digest : algorithmes = types, backend en paramètre de gabarit (OpenSSL par défaut).
+  algorithms.hpp   KeyType (RSA, P256, P384, P521, ED25519) ; courbes P256, P384, P521 (taille d'une coordonnée) ;
+                   RsaPkcs1<H> (RSASSA-PKCS1-v1_5), RsaPss<H> (sel = taille du hachage, MGF1 avec H : PS* des JWS),
+                   Ecdsa<C, H> (signature brute r||s de 2 x taille de coordonnée, celle des JWS ; DER converti en
+                   interne), Ed25519 ; concepts EcCurve, SignatureAlgorithm.
+  backend.hpp      concepts KeyBackend<B> (B::PublicKey, B::PrivateKey) et SignatureBackend<B, A>
+                   (B::Signature<A>::sign(clé privée, données) -> octets, verify(clé publique, données, signature)).
+  keys.hpp         PublicKey<B> : fromPem (SubjectPublicKeyInfo), fromDer, fromRsa(n, e), fromEc(courbe, x, y),
+                   fromEd25519(32 octets) ; type, bits, toPem, toDer ; rsaModulus, rsaExponent, ecX, ecY, ed25519
+                   (composants des JWK). PrivateKey<B> : fromPem (PKCS#8, traditionnel, chiffré avec mot de passe),
+                   fromDer (PKCS#8), generate(type, bits RSA = 3072, >= 2048) ; type, bits, publicKey, toPem (PKCS#8
+                   non chiffré). Copiables (clé OpenSSL partagée par compteur de références, jamais dupliquée) ;
+                   clé publique importée vérifiée (point sur la courbe, module RSA).
+  signature.hpp    Signature<A, B>::sign(PrivateKey, données) -> std::vector<std::byte>,
+                   Signature<A, B>::verify(PublicKey, données, signature) -> bool (signature fausse ou mal formée :
+                   false) ; type de clé différent de A::keyType : std::invalid_argument.
+  Erreurs : clé illisible ou incohérente -> std::invalid_argument ; échec d'OpenSSL -> CryptoError.
+  OpenSSL : src/crypto/openssl/keys.cpp, src/crypto/openssl/signature.cpp ; fail / check / uchars sortis de
+  l'espace de noms anonyme d'openssl.cpp vers src/crypto/openssl/evp.hpp (anch::crypto::openssl::detail).
+  Le backend expérimental n'implémente pas les signatures (refusées à la compilation).
+  Tests : vecteur RFC 8032 (Ed25519, déterministe), signatures produites par la commande openssl (RS256, PS256,
+  ES256 / ES384 / ES512, converties en r||s) vérifiées ; aller-retours signer / vérifier, données ou signature
+  modifiées refusées, mauvais type de clé, PEM / DER / composants aller-retour.
+  Plus tard : clé publique d'un certificat X.509 (x5c), composants privés des JWK, Ed448.
+
+Décisions (2026-12-14)
+----------------------
+Q1. Routes protégées par défaut quand api.security(...) est configuré ; .anonymous() pour ouvrir.
+Q2. Identifiants présents mais invalides : 401, même sur une route anonyme.
+Q3. S1 (signatures asymétriques) avant S2 ; ordre : S1, S2, S3 (+ S4).
+Q4. Adaptateur JWT -> Bearer fourni (claim des rôles configurable), pour l'instant.
+Q5. Namespace anch::jwt.
+Q6. Principal::details en std::any, lu par SecurityContext::details<T>().

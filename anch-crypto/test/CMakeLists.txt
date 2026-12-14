@@ -49,6 +49,13 @@ else()
 endif()
 # TLS API -
 
+# Asymmetric keys and signatures (OpenSSL backend) +
+anch_add_executable(anch-crypto-signature-test SOURCES testSignature.cpp LIBS anch::crypto anch::ut)
+foreach(test verify-openssl ed25519-rfc8032 round-trip wrong-key-type pem-der components copy)
+  add_test(NAME crypto-signature-${test} COMMAND anch-crypto-signature-test -t ${test})
+endforeach()
+# Asymmetric keys and signatures (OpenSSL backend) -
+
 # API with each backend (same tests: algorithms which a backend does not provide are skipped) +
 anch_add_executable(anch-crypto-api-openssl-test SOURCES testApi.cpp LIBS anch::crypto anch::ut)
 add_test(NAME openssl-digest-vectors COMMAND anch-crypto-api-openssl-test -t digest-vectors)

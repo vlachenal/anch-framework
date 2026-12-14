@@ -25,6 +25,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-crypto: asymmetric keys and signatures (`crypto/keys.hpp`, `crypto/signature.hpp`): `PublicKey` and
+  `PrivateKey` (PEM, DER, JWK components, encrypted PEM private keys, generation), `Signature<A>` with
+  `RsaPkcs1<H>`, `RsaPss<H>`, `Ecdsa<C, H>` (NIST P-256, P-384, P-521, signatures `r||s` as in JWS) and `Ed25519` ;
+  backend concepts `KeyBackend` and `SignatureBackend` (OpenSSL backend).
 - anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly

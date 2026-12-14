@@ -24,9 +24,11 @@
 #include <concepts>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 #include "crypto/algorithms.hpp"
 #include "crypto/backend.hpp"
+#include "crypto/opensslKeys.hpp"
 
 // OpenSSL types (declared to not include OpenSSL headers)
 struct evp_md_ctx_st;
@@ -491,6 +493,87 @@ namespace anch::crypto::openssl {
     }
   };
 
+  /*!
+   * \brief Parameters of the signature algorithms of the OpenSSL backend: specialized for each algorithm
+   *
+   * \since 0.5
+   */
+  template<typename A>
+  struct SignatureOf;
+
+  /*! RSASSA-PKCS1-v1_5 */
+  template<typename H>
+  requires Named<H>
+  struct SignatureOf<anch::crypto::RsaPkcs1<H>> {
+    /*! Algorithm parameters */
+    static constexpr SignatureParameters parameters = {Name<H>::value, RsaPadding::PKCS1, 0};
+  };
+
+  /*! RSASSA-PSS */
+  template<typename H>
+  requires Named<H>
+  struct SignatureOf<anch::crypto::RsaPss<H>> {
+    /*! Algorithm parameters */
+    static constexpr SignatureParameters parameters = {Name<H>::value, RsaPadding::PSS, 0};
+  };
+
+  /*! ECDSA */
+  template<typename C, typename H>
+  requires Named<H>
+  struct SignatureOf<anch::crypto::Ecdsa<C, H>> {
+    /*! Algorithm parameters */
+    static constexpr SignatureParameters parameters = {Name<H>::value, RsaPadding::NONE, C::size};
+  };
+
+  /*! Ed25519 */
+  template<>
+  struct SignatureOf<anch::crypto::Ed25519> {
+    /*! Algorithm parameters */
+    static constexpr SignatureParameters parameters = {nullptr, RsaPadding::NONE, 0};
+  };
+
+  /*!
+   * \brief Signature algorithm of the OpenSSL backend
+   *
+   * \since 0.5
+   */
+  template<typename A>
+  concept SignatureNamed = requires { { SignatureOf<A>::parameters } -> std::convertible_to<SignatureParameters>; };
+
+  /*!
+   * \brief Signature with an algorithm
+   *
+   * \since 0.5
+   */
+  template<typename A>
+  requires SignatureNamed<A>
+  struct SignerOf {
+    /*!
+     * Sign data
+     *
+     * \param key the private key
+     * \param data the data
+     *
+     * \return the signature
+     */
+    static std::vector<std::byte> sign(const PrivateKey& key, std::span<const std::byte> data) {
+      return anch::crypto::openssl::sign(key, SignatureOf<A>::parameters, data);
+    }
+
+    /*!
+     * Verify a signature
+     *
+     * \param key the public key
+     * \param data the data
+     * \param signature the signature
+     *
+     * \return \c true when the signature is the signature of the data
+     */
+    static bool verify(const PublicKey& key, std::span<const std::byte> data, std::span<const std::byte> signature) {
+      return anch::crypto::openssl::verify(key, SignatureOf<A>::parameters, data, signature);
+    }
+  };
+
 }  // anch::crypto::openssl
 
 namespace anch::crypto {
@@ -499,7 +582,8 @@ namespace anch::crypto {
    * \brief OpenSSL backend (OpenSSL >= 3.0)
    *
    * Hash functions ( \ref Md5 , \ref Sha1 , SHA-2, SHA-3), \ref Hmac , \ref Hkdf , \ref Aes128Gcm , \ref Aes256Gcm ,
-   * \ref ChaCha20Poly1305 and random bytes. Algorithms are fetched once from the default library context (OpenSSL
+   * \ref ChaCha20Poly1305 , random bytes, asymmetric keys (RSA, NIST curves, Ed25519) and signatures
+   * ( \ref RsaPkcs1 , \ref RsaPss , \ref Ecdsa , \ref Ed25519 ). Algorithms are fetched once from the default library context (OpenSSL
    * configuration and providers apply).
    *
    * \author Vincent Lachenal
@@ -536,6 +620,17 @@ namespace anch::crypto {
     static void random(std::span<std::byte> output) {
       anch::crypto::openssl::randomBytes(output);
     }
+
+    /*! Public key */
+    using PublicKey = openssl::PublicKey;
+
+    /*! Private key */
+    using PrivateKey = openssl::PrivateKey;
+
+    /*! Signature */
+    template<typename A>
+    requires SignatureAlgorithm<A> && openssl::SignatureNamed<A>
+    using Signature = openssl::SignerOf<A>;
 
   };
 
