@@ -19,7 +19,10 @@
 */
 #include "generator.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <initializer_list>
+#include <set>
 #include <optional>
 #include <utility>
 
@@ -30,6 +33,7 @@ using anch::oas::PathItem;
 using anch::oas::RequestBody;
 using anch::oas::ResponseObject;
 using anch::oas::Schema;
+using anch::oas::SecurityScheme;
 using anch::oas::detail::Container;
 using anch::oas::detail::Field;
 using anch::oas::detail::FORM_CODEC;
@@ -121,6 +125,9 @@ Generator::writeOperationDoc(std::ostream& out, const Op& op, const std::string&
   }());
   if(op.deprecated) {
     doc += "\n\n\\deprecated";
+  }
+  if(op.security.has_value()) {
+    doc += "\n\n" + op.security->description;
   }
   std::vector<std::string> params;
   for(const OpParameter& param : op.pathParameters) {
@@ -264,6 +271,52 @@ Generator::writeFormsSource(std::ostream& out) const {
   out << "\n}  // anch::rest\n";
 }
 
+std::vector<std::pair<std::string, std::string>>
+Generator::apiKeyFilters() const {
+  std::vector<std::pair<std::string, std::string>> filters;
+  std::set<std::string> names = _operationNames;
+  for(const auto& [name, scheme] : _api.components.securitySchemes) {
+    const std::string in = scheme.in.value_or("");
+    if(scheme.type != "apiKey" || !scheme.name.has_value() || (in != "header" && in != "query" && in != "cookie")) {
+      continue;
+    }
+    std::string method = memberName(name) + "Auth";
+    while(names.contains(method)) {
+      method += '_';
+    }
+    names.insert(method);
+    filters.emplace_back(name, method);
+  }
+  return filters;
+}
+
+std::string
+Generator::clientSecurityDoc() const {
+  if(_api.components.securitySchemes.empty()) {
+    return {};
+  }
+  std::string doc = "\n\nSecurity schemes (authentication filters of the anch-rest client):";
+  for(const auto& [name, scheme] : _api.components.securitySchemes) {
+    std::string filter;
+    std::string httpScheme = scheme.scheme.value_or("");
+    std::transform(httpScheme.begin(), httpScheme.end(), httpScheme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if(scheme.type == "http" && httpScheme == "basic") {
+      filter = "anch::rest::basicAuth";
+    } else if((scheme.type == "http" && httpScheme == "bearer") || scheme.type == "oauth2" || scheme.type == "openIdConnect") {
+      filter = "anch::rest::bearerAuth, anch::rest::propagateAuth";
+    } else if(scheme.type == "apiKey") {
+      for(const auto& [apiKey, method] : apiKeyFilters()) {
+	if(apiKey == name) {
+	  filter = method;
+	}
+      }
+    }
+    doc += "\n- " + commentSafe(name) + ": " + commentSafe(scheme.type) + (httpScheme.empty() ? "" : " " + commentSafe(httpScheme))
+      + (filter.empty() ? " (not supported)" : " ( " + filter + " )");
+  }
+  return doc;
+}
+
 void
 Generator::writeServerHeader(std::ostream& out) const {
   std::string service = apiName() + "Service";
@@ -353,6 +406,28 @@ Generator::writeServerSource(std::ostream& out) const {
     if(!op.status.empty()) {
       out << ".status(anch::rest::Status::" << op.status << ")";
     }
+    if(op.security.has_value()) {
+      if(op.security->anonymous) {
+	out << ".anonymous()";
+      } else {
+	std::vector<std::string> schemes;
+	for(const std::string& scheme : op.security->schemes) {
+	  schemes.push_back(literal(scheme));
+	}
+	out << ".schemes({" << join(schemes, ", ") << "})";
+	if(!op.security->requirements.empty()) {
+	  std::vector<std::string> requirements;
+	  for(const std::set<std::string>& roles : op.security->requirements) {
+	    std::vector<std::string> literals;
+	    for(const std::string& role : roles) {
+	      literals.push_back(literal(role));
+	    }
+	    requirements.push_back("{" + join(literals, ", ") + "}");
+	  }
+	  out << ".requirements({" << join(requirements, ", ") << "})";
+	}
+      }
+    }
     out << ";\n"
 	<< "    // " << op.name << " -\n";
   }
@@ -373,11 +448,12 @@ Generator::writeClientHeader(std::ostream& out) const {
       << "#include \"" << _options.name << ".hpp\"\n"
       << "#include \"" << _options.name << "-forms.hpp\"\n\n"
       << "#include \"rest/client.hpp\"\n"
+      << (apiKeyFilters().empty() ? "" : "#include \"rest/filter.hpp\"\n")
       << "#include \"rest/response.hpp\"\n\n"
       << "namespace " << _options.ns << " {\n\n";
   writeDoc(out, "  ", commentSafe(_api.info.title) + " client: anch-rest client (transport, base URL, filters) is configured by "
 	   "the caller.\nResponses with status greater or equal to 400 raise anch::rest::HttpError (except 404 for optional "
-	   "results).");
+	   "results)." + clientSecurityDoc());
   out << "  class " << client << " {\n"
       << "  private:\n"
       << "    /*! anch-rest client */\n"
@@ -389,6 +465,15 @@ Generator::writeClientHeader(std::ostream& out) const {
       << "     * \\param client the anch-rest client (it has to outlive this client)\n"
       << "     */\n"
       << "    explicit " << client << "(anch::rest::Client& client);\n";
+  for(const auto& [name, method] : apiKeyFilters()) {
+    const SecurityScheme& scheme = _api.components.securitySchemes.at(name);
+    out << '\n';
+    writeDoc(out, "    ", "Authentication filter of the " + commentSafe(name) + " API key security scheme: sets "
+	     + *scheme.in + " " + commentSafe(*scheme.name) + " (add it to the anch-rest client)"
+	     + (scheme.description.has_value() ? "\n\n" + commentSafe(*scheme.description) : std::string())
+	     + "\n\n\\param key the API key\n\n\\return the filter");
+    out << "    static anch::rest::Filter " << method << "(std::string key);\n";
+  }
   for(const Op& op : _operations) {
     out << '\n';
     writeOperationDoc(out, op, "    ", true);
@@ -409,6 +494,7 @@ Generator::writeClientSource(std::ostream& out) const {
       << "#include \"codec/text.hpp\"\n"
       << (_xmlCodecs.empty() ? "" : "#include \"codec/xml.hpp\"\n")
       << "\n" << formCodecInclude(false)
+      << (apiKeyFilters().empty() ? "" : "#include \"rest/headers.hpp\"\n")
       << "#include \"rest/httpError.hpp\"\n"
       << formCodecInclude(true)
       << "#include \"rest/status.hpp\"\n\n"
@@ -416,6 +502,24 @@ Generator::writeClientSource(std::ostream& out) const {
       << "  " << client << "::" << client << "(anch::rest::Client& client): _client(client) {\n"
       << "    // Nothing to do\n"
       << "  }\n";
+  for(const auto& [name, method] : apiKeyFilters()) {
+    const SecurityScheme& scheme = _api.components.securitySchemes.at(name);
+    out << "\n  anch::rest::Filter\n"
+	<< "  " << client << "::" << method << "(std::string key) {\n"
+	<< "    return [key = std::move(key)](anch::rest::Request& request, const anch::rest::Next& next) {\n";
+    if(*scheme.in == "header") {
+      out << "      request.getHeaders().set(" << literal(*scheme.name) << ", key);\n";
+    } else if(*scheme.in == "query") {
+      out << "      request.addQueryParameter(" << literal(*scheme.name) << ", key);\n";
+    } else {
+      out << "      const std::optional<std::string_view> cookie = request.getHeaders().get(anch::rest::header::COOKIE);\n"
+	  << "      request.getHeaders().set(anch::rest::header::COOKIE, (cookie ? std::string(*cookie) + \"; \" : std::string()) + "
+	  << literal(*scheme.name + "=") << " + key);\n";
+    }
+    out << "      return next(request);\n"
+	<< "    };\n"
+	<< "  }\n";
+  }
   for(const Op& op : _operations) {
     std::vector<std::string> pathArgs = {literal(op.path)};
     for(const OpParameter& param : op.pathParameters) {

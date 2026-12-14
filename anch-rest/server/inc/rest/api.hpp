@@ -36,6 +36,7 @@
 #include "rest/method.hpp"
 #include "rest/request.hpp"
 #include "rest/response.hpp"
+#include "rest/security.hpp"
 
 namespace anch::rest {
 
@@ -83,6 +84,9 @@ namespace anch::rest {
 
     /*! CORS options (disabled when empty) */
     std::optional<anch::rest::CorsOptions> _cors;
+
+    /*! Security options (no authentication when empty) */
+    std::optional<anch::rest::SecurityOptions> _security;
     // Attributes -
 
     // Constructors +
@@ -211,7 +215,32 @@ namespace anch::rest {
     Api& cors(anch::rest::CorsOptions options);
 
     /*!
-     * Check every endpoint configuration (codecs). Server adapters call it at startup.
+     * Enable authentication, see \ref SecurityOptions .\n
+     * Credentials are checked before filters by the first authenticator which finds some in the request
+     * ( \c Authorization header of its scheme, API key, ...): accepted credentials give the principal of the request
+     * ( \ref SecurityContext ), refused credentials are answered with \c 401 (even on anonymous routes) ; requests
+     * without credentials, or with credentials of an unknown scheme, are anonymous. After routing, the access rule of
+     * the route ( \c .anonymous() , \c .authenticated() , \c .roles() , \c .requirements() , \c .schemes() , or
+     * \ref SecurityOptions::defaultAccess ) is checked: \c 401 for anonymous callers (with a \c WWW-Authenticate
+     * header by authenticator, or by accepted scheme) and for callers authenticated with another scheme, \c 403
+     * without the roles. Errors have no body. CORS
+     * preflight requests, \c 404 and \c 405 responses never require authentication.
+     * \snippet{trimleft} anch-rest/examples/security.cpp api
+     *
+     * \param options the security options
+     *
+     * \return \c this
+     *
+     * \throw std::invalid_argument without authenticator, or with two authenticators of the same scheme
+     *
+     * \since 0.5
+     */
+    Api& security(anch::rest::SecurityOptions options);
+
+    /*!
+     * Check every endpoint configuration (codecs, access rules which need \ref security , schemes without
+     * authenticator). Server adapters call it
+     * at startup.
      *
      * \throw std::logic_error listing invalid endpoints
      */
@@ -299,15 +328,38 @@ namespace anch::rest {
     void addCorsHeaders(const anch::rest::Request& request, anch::rest::Response& response) const;
 
     /*!
-     * Build error response (with CORS headers)
+     * Build error response (with CORS headers ; \c 401 responses without \c WWW-Authenticate get the challenges of
+     * the authenticators)
      *
      * \param request the request
      * \param status the error status
      * \param message the error message, body when not empty
+     * \param headers the error headers
      *
      * \return the response
      */
-    anch::rest::Response error(const anch::rest::Request& request, anch::rest::Status status, const char* message) const noexcept;
+    anch::rest::Response error(const anch::rest::Request& request, anch::rest::Status status, const char* message,
+			       const anch::rest::Headers& headers) const noexcept;
+
+    /*!
+     * Authenticate request with the first authenticator which finds credentials in it
+     *
+     * \param request the request
+     *
+     * \return the principal, \c std::nullopt for anonymous requests
+     *
+     * \throw anch::rest::HttpException \c 401 for refused credentials, \c 400 for several \c Authorization headers
+     */
+    std::optional<anch::rest::Principal> authenticate(const anch::rest::Request& request) const;
+
+    /*!
+     * Check the access rule of a route for the principal of the current thread
+     *
+     * \param route the route
+     *
+     * \throw anch::rest::HttpException \c 401 for anonymous callers, \c 403 without one of the roles
+     */
+    void authorize(const anch::rest::Route& route) const;
 
     /*!
      * Route request to endpoint

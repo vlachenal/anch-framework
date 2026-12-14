@@ -22,8 +22,10 @@
 #include "crypto/bytes.hpp"
 #include "crypto/digest.hpp"
 #include "crypto/kdf.hpp"
+#include "crypto/keys.hpp"
 #include "crypto/mac.hpp"
 #include "crypto/secretKey.hpp"
+#include "crypto/signature.hpp"
 //! [includes]
 
 #include <iostream>
@@ -77,6 +79,16 @@ main() {
     master, 32, {}, asBytes("authentication"));
   std::cout << (encryption == authentication) << std::endl;
   //! [kdf]
+
+  //! [signature]
+  // ECDSA on P-256 with SHA-256 (ES256 of JWS): the private key signs, its public key verifies
+  using Es256 = anch::crypto::Ecdsa<anch::crypto::P256, anch::crypto::Sha256>;
+  auto privateKey = anch::crypto::PrivateKey<>::generate(anch::crypto::KeyType::P256);
+  std::vector<std::byte> signature = anch::crypto::Signature<Es256>::sign(privateKey, "message");
+  // The public key is shared in its PEM form ( SubjectPublicKeyInfo ) or as components (JWK)
+  auto publicKey = anch::crypto::PublicKey<>::fromPem(privateKey.publicKey().toPem());
+  std::cout << anch::crypto::Signature<Es256>::verify(publicKey, "message", signature) << std::endl;
+  //! [signature]
 
   //! [backend]
   // The backend is a template parameter (OpenSSL by default): an algorithm which a backend does not provide is

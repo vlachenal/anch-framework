@@ -19,6 +19,7 @@
 */
 #include "crypto/openssl.hpp"
 #include "crypto/error.hpp"
+#include "openssl/evp.hpp"
 
 #include <algorithm>
 #include <format>
@@ -39,71 +40,33 @@ using anch::crypto::CryptoError;
 using anch::crypto::openssl::DigestContext;
 using anch::crypto::openssl::HmacContext;
 using anch::crypto::openssl::AeadContext;
+using anch::crypto::openssl::detail::check;
+using anch::crypto::openssl::detail::fail;
+using anch::crypto::openssl::detail::uchars;
+
+
+// Errors +
+void
+anch::crypto::openssl::detail::fail(std::string_view what) {
+  std::string message(what);
+  unsigned long code = ERR_get_error();
+  if(code != 0) {
+    char buffer[256];
+    ERR_error_string_n(code, buffer, sizeof(buffer));
+    message += ": ";
+    message += buffer;
+  }
+  ERR_clear_error();
+  throw CryptoError(message);
+}
+// Errors -
 
 
 namespace {
 
-  // Errors +
-  /*!
-   * Throw a \ref CryptoError with the first error of the OpenSSL error queue (which is cleared)
-   *
-   * \param what the failed operation
-   */
-  [[noreturn]] void
-  fail(std::string_view what) {
-    std::string message(what);
-    unsigned long code = ERR_get_error();
-    if(code != 0) {
-      char buffer[256];
-      ERR_error_string_n(code, buffer, sizeof(buffer));
-      message += ": ";
-      message += buffer;
-    }
-    ERR_clear_error();
-    throw CryptoError(message);
-  }
-
-  /*!
-   * Check the result of an OpenSSL function (1 on success)
-   *
-   * \param result the result
-   * \param what the operation
-   */
-  inline void
-  check(int result, std::string_view what) {
-    if(result != 1) {
-      fail(what);
-    }
-  }
-  // Errors -
-
   // Conversions +
   /*! Largest size given to OpenSSL functions which take an int */
   constexpr std::size_t MAX_CHUNK = std::size_t{1} << 30;
-
-  /*!
-   * OpenSSL bytes of a span
-   *
-   * \param bytes the bytes
-   *
-   * \return the OpenSSL bytes
-   */
-  inline const unsigned char*
-  uchars(std::span<const std::byte> bytes) {
-    return reinterpret_cast<const unsigned char*>(bytes.data());
-  }
-
-  /*!
-   * OpenSSL bytes of a span
-   *
-   * \param bytes the bytes
-   *
-   * \return the OpenSSL bytes
-   */
-  inline unsigned char*
-  uchars(std::span<std::byte> bytes) {
-    return reinterpret_cast<unsigned char*>(bytes.data());
-  }
 
   /*!
    * OpenSSL octet string parameter (OpenSSL does not change it)

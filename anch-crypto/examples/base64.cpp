@@ -18,10 +18,14 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "crypto/b2t/base64.hpp"
+#include "crypto/b2t/base64url.hpp"
 #include "crypto/uuid.hpp"
 #include "uuid.hpp"
 
 #include <iostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 int
 main() {
@@ -29,6 +33,16 @@ main() {
   std::string encoded = anch::crypto::Base64::encode(std::string("AnCH framework"));
   std::cout << encoded << " -> " << anch::crypto::Base64::decode(encoded) << std::endl;
   //! [base64]
+
+  //! [base64url]
+  std::string url = anch::crypto::Base64Url::encode(std::string_view("AnCH?"));
+  std::cout << url << " -> " << anch::crypto::Base64Url::decodeText(url) << std::endl; // QW5DSD8 -> AnCH?
+  try {
+    anch::crypto::Base64Url::decode("QW5DSD8="); // padding is refused
+  } catch(const std::invalid_argument& error) {
+    std::cout << error.what() << std::endl;
+  }
+  //! [base64url]
 
   //! [uuid]
   anch::crypto::registerSHA1UUIDProvider(); // version 5 (crypto/uuid.hpp)

@@ -1,0 +1,12 @@
+/*!
+ * \namespace anch::jwt
+ *
+ * \brief JSON Web Tokens namespace.
+ *
+ * It contains:
+ * - token verification ( \ref Verifier ) and signing ( \ref Signer ) with keys bound to an algorithm
+ *   ( \ref VerificationKey , \ref SigningKey , \ref Algorithm )
+ * - token content: \ref Header , \ref Claims and custom claims ( \ref Jwt )
+ * - JSON Web Keys ( \ref readJwk , \ref readJwks , \ref writeJwks )
+ * - errors ( \ref JwtError , \ref Reason )
+ */

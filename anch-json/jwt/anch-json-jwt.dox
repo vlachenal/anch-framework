@@ -1,0 +1,54 @@
+/*!
+ * \page page_jwt AnCH JSON Web Tokens library
+ *
+ * \tableofcontents
+ *
+ * \section jwt_intro_sec Introduction
+ *
+ * AnCH JSON Web Tokens library verifies and signs JSON Web Tokens (JWT, RFC 7519) in JWS compact serialization
+ * (RFC 7515): bearer tokens of identity providers (OpenID Connect, OAuth 2.0 access tokens) and tokens issued by an
+ * application. Keys are read from PEM files or JWK sets (RFC 7517) and published as JWK sets.
+ *
+ * \section jwt_install_sec Installation
+ *
+ * anch-json-jwt is built with anch-json (option \c ANCH_JSON_JWT , \c ON by default) ; consumers link
+ * \c anch::json-jwt . It depends on \ref page_json "anch-json" and \ref page_crypto "anch-crypto" (signatures).
+ * Headers: \c jwt/verifier.hpp , \c jwt/signer.hpp , \c jwt/keys.hpp , \c jwt/jwk.hpp , \c jwt/claims.hpp ,
+ * \c jwt/algorithm.hpp and \c jwt/error.hpp .
+ *
+ * \section jwt_claims_sec Claims
+ *
+ * Registered claims ( \c iss , \c sub , \c aud , \c exp , \c nbf , \c iat , \c jti ) are read in
+ * \ref anch::jwt::Claims . Other claims are read in a custom type described by an \c anch::Mapping specialization,
+ * like any object of the formats:
+ * \snippet{trimleft} anch-json/jwt/examples/jwt.cpp claims
+ *
+ * \section jwt_sign_sec Signing
+ *
+ * \ref anch::jwt::Signer signs claims with a \ref anch::jwt::SigningKey : an HMAC secret or a private key, bound to its
+ * algorithm ( \ref anch::jwt::Algorithm : \c HS256 to \c HS512 , \c RS256 to \c RS512 , \c PS256 to \c PS512 ,
+ * \c ES256 , \c ES384 , \c ES512 , \c EdDSA ) and identified by its \c kid . \ref anch::jwt::writeJwks publishes the
+ * public keys:
+ * \snippet{trimleft} anch-json/jwt/examples/jwt.cpp sign
+ *
+ * \section jwt_verify_sec Verification
+ *
+ * \ref anch::jwt::Verifier verifies tokens with its \ref anch::jwt::VerificationKey , then the claims
+ * ( \ref anch::jwt::VerifierOptions ): expiration (required by default) and not before times with a clock skew
+ * tolerance, issuer and audience. A refused token raises \ref anch::jwt::JwtError with its
+ * \ref anch::jwt::Reason .
+ * \snippet{trimleft} anch-json/jwt/examples/jwt.cpp verify
+ *
+ * Security choices:
+ * - each key is bound to one algorithm: the \c alg of a token selects nothing, it has to be the algorithm of the key
+ *   (no confusion between an RSA public key and an HMAC secret) ; \c none is never accepted ;
+ * - keys are checked: HMAC secrets have at least the size of the hash, RSA keys have at least 2048 bits, elliptic
+ *   curve points are on the curve of the algorithm ;
+ * - the token size is limited before decoding, base64url is canonical (no padding), the payload is read only when
+ *   the signature is valid, tokens with critical header parameters ( \c crit ) are refused ;
+ * - \ref anch::jwt::readJwks ignores the keys it can not use (encryption keys, other key types, curves and
+ *   algorithms) and \ref anch::jwt::writeJwks never publishes HMAC secrets.
+ *
+ * Limits: JWS compact serialization only (no JWS JSON serialization, no JWE) ; dates are integer seconds ; JWK sets
+ * are read from a text (the application fetches the \c jwks_uri of its identity provider).
+ */

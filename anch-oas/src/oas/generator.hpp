@@ -402,6 +402,33 @@ namespace anch::oas::detail {
 		      const anch::oas::Operation& operation);
 
     /*!
+     * Build operation security from its security requirements or from the document ones
+     *
+     * \param where the operation path in the document
+     * \param operation the operation
+     *
+     * \return the security, empty when the document has no security
+     *
+     * \throw Unsupported unsupported security scheme (the operation is not generated: never without its security)
+     * \throw GeneratorError unknown security scheme
+     */
+    std::optional<OpSecurity> buildSecurity(const std::string& where, const anch::oas::Operation& operation);
+
+    /*!
+     * API key security schemes and the names of their client filters
+     *
+     * \return the scheme names and filter method names
+     */
+    std::vector<std::pair<std::string, std::string>> apiKeyFilters() const;
+
+    /*!
+     * Security schemes documentation of the client class
+     *
+     * \return the documentation (empty without security scheme)
+     */
+    std::string clientSecurityDoc() const;
+
+    /*!
      * Parameter from reference
      *
      * \param parameter the parameter or its reference

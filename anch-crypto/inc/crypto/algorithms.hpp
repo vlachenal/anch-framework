@@ -278,4 +278,160 @@ namespace anch::crypto {
   };
   // Authenticated encryption -
 
+  // Signatures +
+  /*!
+   * \brief Type of an asymmetric key: RSA, elliptic curve (NIST P-256, P-384, P-521) or Ed25519
+   *
+   * \since 0.5
+   */
+  enum class KeyType {
+    /*! RSA */
+    RSA,
+    /*! Elliptic curve NIST P-256 ( \c secp256r1 ) */
+    P256,
+    /*! Elliptic curve NIST P-384 ( \c secp384r1 ) */
+    P384,
+    /*! Elliptic curve NIST P-521 ( \c secp521r1 ) */
+    P521,
+    /*! Edwards curve Ed25519 (RFC 8032) */
+    ED25519,
+  };
+
+  /*!
+   * \brief Elliptic curve NIST P-256 ( \c secp256r1 )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  struct P256 {
+    /*! Key type */
+    static constexpr KeyType keyType = KeyType::P256;
+    /*! Size of a coordinate in bytes */
+    static constexpr std::size_t size = 32;
+  };
+
+  /*!
+   * \brief Elliptic curve NIST P-384 ( \c secp384r1 )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  struct P384 {
+    /*! Key type */
+    static constexpr KeyType keyType = KeyType::P384;
+    /*! Size of a coordinate in bytes */
+    static constexpr std::size_t size = 48;
+  };
+
+  /*!
+   * \brief Elliptic curve NIST P-521 ( \c secp521r1 )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  struct P521 {
+    /*! Key type */
+    static constexpr KeyType keyType = KeyType::P521;
+    /*! Size of a coordinate in bytes */
+    static constexpr std::size_t size = 66;
+  };
+
+  /*!
+   * \brief Elliptic curve of ECDSA: key type and size of a coordinate
+   *
+   * \since 0.5
+   */
+  template<typename C>
+  concept EcCurve = requires {
+    { C::keyType } -> std::convertible_to<KeyType>;
+    { C::size } -> std::convertible_to<std::size_t>;
+  };
+
+  /*!
+   * \brief RSASSA-PKCS1-v1_5 signature (RFC 8017) with a hash function ( \c RS256 of JWS with \ref Sha256 )
+   *
+   * \tparam H the hash function
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  template<HashAlgorithm H>
+  struct RsaPkcs1 {
+    /*! Hash function */
+    using Hash = H;
+    /*! Key type */
+    static constexpr KeyType keyType = KeyType::RSA;
+  };
+
+  /*!
+   * \brief RSASSA-PSS signature (RFC 8017) with a hash function, MGF1 with the same hash function and a salt of the
+   * hash size ( \c PS256 of JWS with \ref Sha256 )
+   *
+   * \tparam H the hash function
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  template<HashAlgorithm H>
+  struct RsaPss {
+    /*! Hash function */
+    using Hash = H;
+    /*! Key type */
+    static constexpr KeyType keyType = KeyType::RSA;
+  };
+
+  /*!
+   * \brief ECDSA signature (FIPS 186-4) on a curve with a hash function ( \c ES256 of JWS with \ref P256 and
+   * \ref Sha256 )
+   *
+   * Signatures are the concatenation of \c r and \c s , each of the size of a coordinate (format of JWS, not the
+   * DER format of X.509 and TLS).
+   *
+   * \tparam C the curve
+   * \tparam H the hash function
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  template<EcCurve C, HashAlgorithm H>
+  struct Ecdsa {
+    /*! Curve */
+    using Curve = C;
+    /*! Hash function */
+    using Hash = H;
+    /*! Key type */
+    static constexpr KeyType keyType = C::keyType;
+    /*! Signature size in bytes */
+    static constexpr std::size_t size = 2 * C::size;
+  };
+
+  /*!
+   * \brief Ed25519 signature (RFC 8032, pure: the message is not hashed before) ( \c EdDSA of JWS)
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  struct Ed25519 {
+    /*! Key type */
+    static constexpr KeyType keyType = KeyType::ED25519;
+    /*! Signature size in bytes */
+    static constexpr std::size_t size = 64;
+  };
+
+  /*!
+   * \brief Signature algorithm: type of its keys
+   *
+   * \since 0.5
+   */
+  template<typename A>
+  concept SignatureAlgorithm = requires { { A::keyType } -> std::convertible_to<KeyType>; };
+  // Signatures -
+
 }  // anch::crypto

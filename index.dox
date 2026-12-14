@@ -30,7 +30,8 @@
  * | \ref page_device "anch-device" | Network interfaces and CPU features |
  * | \ref page_val "anch-val" | Fields constraints and validation, shared by formats (JSON, ...) |
  * | \ref page_json "anch-json" | JSON serialization and deserialization |
- * | \ref page_crypto "anch-crypto" | Cryptography API (digests, MAC, authenticated encryption, key derivation) on OpenSSL, TLS API with providers chosen at run time, UUID providers, Base64 ; historical implementations (not audited) as an experimental backend |
+ * | \ref page_jwt "anch-json-jwt" | JSON Web Tokens (JWT): verification and signing (HMAC, RSA, ECDSA, Ed25519), JWK sets |
+ * | \ref page_crypto "anch-crypto" | Cryptography API (digests, MAC, authenticated encryption, key derivation, signatures) on OpenSSL, TLS API with providers chosen at run time, UUID providers, Base64 ; historical implementations (not audited) as an experimental backend |
  * | \ref page_sql "anch-sql" | SQL abstraction layer and connection pools for MySQL/MariaDB, PostgreSQL and SQLite |
  * | \ref page_csv "anch-csv" | CSV records reading and writing (RFC 4180), as streams |
  * | \ref page_xml "anch-xml" | XML 1.0 objects mapping, DOM, SAX reader, reader and writer contexts with namespaces, safe for untrusted documents |
@@ -38,7 +39,7 @@
  * | \ref page_codec "anch-codec" | Codecs (media types, negotiation) and format plugins: JSON, CSV, XML, Protocol Buffers, Thrift |
  * | \ref page_cache "anch-cache" | Cache API, local cache (segmented LRU, weights, expirations, single load of a key) and distributed caches: memcached, Redis |
  * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ, STOMP (RabbitMQ, ActiveMQ, Artemis), Kafka, Redis streams |
- * | \ref page_rest "anch-rest" | REST API declaration (nginx module), HTTP client (libcurl), Protobuf / gRPC / Connect and Thrift RPC |
+ * | \ref page_rest "anch-rest" | REST API declaration and security (nginx module), HTTP client (libcurl), Protobuf / gRPC / Connect and Thrift RPC |
  * | \ref page_oas "anch-oas" | OpenAPI 3.0 models generator (\c anch-oas-gen ) |
  *
  * \c anch-app (application bootstrap) is a work in progress and is not documented yet.
@@ -88,6 +89,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-device: anch-uuid, anch-utils
  * - anch-val: none ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-json: anch-events, anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
+ * - anch-json-jwt: anch-json, anch-crypto
  * - anch-csv: anch-utils
  * - anch-xml: anch-events, anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-crypto: anch-uuid, anch-utils, OpenSSL >= 3.0 ; anch-crypto-experimental: anch-crypto ; anch-device with
@@ -101,7 +103,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  *   anch-msg-redis: anch-msg, anch-network, hiredis
  * - anch-cache: anch-codec, anch-conf, anch-log ; anch-cache-memcached: anch-cache, anch-network, anch-crypto ;
  *   anch-cache-redis: anch-cache, anch-network, anch-crypto, hiredis
- * - anch-rest: anch-codec-json, anch-uuid
+ * - anch-rest: anch-codec-json, anch-uuid (anch-rest-server: anch-crypto ; anch-rest-jwt: anch-json-jwt)
  * - anch-oas: anch-json ; anch-xsd when it is built (XML schemas of the models)
  *
  * \section version_sec Versions

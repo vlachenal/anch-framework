@@ -19,13 +19,17 @@
 */
 #include "rest/endpoint.hpp"
 
+using anch::rest::Access;
 using anch::rest::Method;
 using anch::rest::Route;
 
 Route::Route(Method method, std::string pattern, std::vector<std::string> parameterNames):
   _method(method),
   _pattern(std::move(pattern)),
-  _parameterNames(std::move(parameterNames)) {
+  _parameterNames(std::move(parameterNames)),
+  _access(),
+  _requirements(),
+  _schemes() {
   // Nothing to do
 }
 
@@ -46,4 +50,19 @@ Route::getPattern() const noexcept {
 const std::vector<std::string>&
 Route::getParameterNames() const noexcept {
   return _parameterNames;
+}
+
+const std::optional<Access>&
+Route::getAccess() const noexcept {
+  return _access;
+}
+
+const std::vector<std::set<std::string, std::less<>>>&
+Route::getRequirements() const noexcept {
+  return _requirements;
+}
+
+const std::set<std::string, std::less<>>&
+Route::getSchemes() const noexcept {
+  return _schemes;
 }

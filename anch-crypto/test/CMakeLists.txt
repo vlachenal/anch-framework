@@ -26,6 +26,8 @@ add_test(NAME base64-dec-binary COMMAND anch-base64-test -t base64-dec-binary)
 add_test(NAME base64-nopadding COMMAND anch-base64-test -t base64-nopadding)
 add_test(NAME base64-dec-invalid COMMAND anch-base64-test -t base64-dec-invalid)
 add_test(NAME base64-stream COMMAND anch-base64-test -t base64-stream)
+add_test(NAME base64url-vectors COMMAND anch-base64-test -t base64url-vectors)
+add_test(NAME base64url-strict COMMAND anch-base64-test -t base64url-strict)
 add_test(NAME UUID-MD5 COMMAND anch-crypto-uuid-test -t MD5)
 add_test(NAME UUID-SHA1 COMMAND anch-crypto-uuid-test -t SHA1)
 add_test(NAME UUID-MD5-RFC COMMAND anch-crypto-uuid-test -t MD5-RFC)
@@ -48,6 +50,13 @@ else()
   message(STATUS "openssl command not found: anch-crypto TLS tests are not built")
 endif()
 # TLS API -
+
+# Asymmetric keys and signatures (OpenSSL backend) +
+anch_add_executable(anch-crypto-signature-test SOURCES testSignature.cpp LIBS anch::crypto anch::ut)
+foreach(test verify-openssl ed25519-rfc8032 round-trip wrong-key-type pem-der components copy)
+  add_test(NAME crypto-signature-${test} COMMAND anch-crypto-signature-test -t ${test})
+endforeach()
+# Asymmetric keys and signatures (OpenSSL backend) -
 
 # API with each backend (same tests: algorithms which a backend does not provide are skipped) +
 anch_add_executable(anch-crypto-api-openssl-test SOURCES testApi.cpp LIBS anch::crypto anch::ut)

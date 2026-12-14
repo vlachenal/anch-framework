@@ -17,7 +17,20 @@ if(ANCH_REST_SERVER_LIB)
   anch_add_library(anch-rest-server
     INCLUDE_DIRS server/inc
     SOURCES ${server_sources}
-    PUBLIC_DEPS anch::rest-common)
+    PUBLIC_DEPS anch::rest-common
+    PRIVATE_DEPS anch::crypto) # Basic credentials erasure
+
+  # JWT Bearer authentication
+  if(TARGET anch::json-jwt)
+    set(ANCH_REST_JWT_ENABLED ON)
+    anch_rest_sources(jwt_sources jwt)
+    anch_add_library(anch-rest-jwt
+      INCLUDE_DIRS jwt/inc
+      SOURCES ${jwt_sources}
+      PUBLIC_DEPS anch::rest-server anch::json-jwt)
+  else()
+    message(STATUS "anch-json-jwt is not built (ANCH_JSON_JWT): anch-rest-jwt is not built")
+  endif()
 
   # nginx applications bridge (the nginx module itself is built with nginx, see nginx/config)
   if(ANCH_REST_NGINX)
@@ -44,7 +57,8 @@ if(ANCH_REST_CLIENT_LIB)
   anch_add_library(anch-rest-client
     INCLUDE_DIRS client/inc
     SOURCES ${client_sources}
-    PUBLIC_DEPS anch::rest-common)
+    PUBLIC_DEPS anch::rest-common
+    PRIVATE_DEPS anch::crypto) # Basic credentials (base64)
 
   if(ANCH_REST_CURL)
     find_package(CURL QUIET)
@@ -62,6 +76,7 @@ if(ANCH_REST_CLIENT_LIB)
   endif()
 endif()
 set(ANCH_REST_CURL_ENABLED ${ANCH_REST_CURL_ENABLED} PARENT_SCOPE)
+set(ANCH_REST_JWT_ENABLED ${ANCH_REST_JWT_ENABLED} PARENT_SCOPE)
 # Client and transports -
 
 # Protocol Buffers RPC (Connect / gRPC-Web) +

@@ -23,7 +23,9 @@
 
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
+#include "rest/headers.hpp"
 #include "rest/status.hpp"
 
 namespace anch::rest {
@@ -31,7 +33,7 @@ namespace anch::rest {
   /*!
    * HTTP error.\n
    * Thrown by an endpoint, the response has the exception status and its message as
-   * \c text/plain body (when it is not empty).
+   * \c text/plain body (when it is not empty) and its headers (such as \c WWW-Authenticate of a \c 401 ).
    *
    * \author Vincent Lachenal
    *
@@ -43,6 +45,9 @@ namespace anch::rest {
   private:
     /*! Status */
     anch::rest::Status _status;
+
+    /*! Response headers */
+    anch::rest::Headers _headers;
     // Attributes -
 
     // Constructors +
@@ -64,7 +69,31 @@ namespace anch::rest {
      * \return the status
      */
     anch::rest::Status getStatus() const noexcept;
+
+    /*!
+     * Response headers getter
+     *
+     * \return the headers
+     *
+     * \since 0.5
+     */
+    const anch::rest::Headers& getHeaders() const noexcept;
     // Accessors -
+
+    // Methods +
+  public:
+    /*!
+     * Add a response header
+     *
+     * \param name the header name
+     * \param value the header value
+     *
+     * \return \c this
+     *
+     * \since 0.5
+     */
+    HttpException& header(std::string_view name, std::string_view value);
+    // Methods -
 
   };
 

@@ -188,6 +188,32 @@ target_link_libraries(petstore PRIVATE anch::json anch::uuid)
  * undeclared path parameters, parameters of other types (enumerations, arrays, objects). Header and cookie parameters are not generated (warning). Constraints of path and query parameters
  * are not checked.
  *
+ * \section oas_security_sec Security
+ *
+ * Security requirements of the document ( \c security ) and of the operations, with the security schemes of
+ * \c components.securitySchemes , give the access rules of the routes (see \ref page_rest "anch-rest" security):
+ * - no security in the document and in the operation: no rule (routes are anonymous until \c Api::security is
+ *   called, authenticated by default then) ;
+ * - \c security: \c [] , or an empty requirement \c {} (optional authentication): \c .anonymous() ;
+ * - requirements: \c .schemes() with the anch-rest schemes of the security schemes ( \c http \c basic → \c Basic ,
+ *   \c http \c bearer , \c oauth2 and \c openIdConnect → \c Bearer , \c apiKey → name of the security scheme)
+ *   and \c .requirements() with their scopes: <tt>[{"oauth": ["read", "write"]}, {"oauth": ["admin"]}]</tt> gives
+ *   <tt>.schemes({"Bearer"}).requirements({{"read", "write"}, {"admin"}})</tt> (scopes are roles of the principal:
+ *   \c rolesClaim \c "scope" of \c anch::rest::JwtAuthenticator ). When a requirement has no scope, scopes of the
+ *   other requirements are not checked (warning, error with \c --strict ).
+ *
+ * Authenticators are configured by the application with \c Api::security : one by scheme of the document, API key
+ * authenticators ( \c anch::rest::ApiKeyAuthenticator ) named as the security schemes. \c Api::validate refuses
+ * routes whose schemes have no authenticator.
+ *
+ * Client side, the class documentation lists the security schemes and their filters ( \c anch::rest::basicAuth ,
+ * \c anch::rest::bearerAuth , \c anch::rest::propagateAuth ) ; a static filter is generated for each API key
+ * security scheme ( \c partnerKey → \c \<API\>Client::partnerKeyAuth(key) : header, query parameter or cookie).
+ * Service and client methods documentation gives the security of each operation.
+ *
+ * Not generated (warning, or error with \c --strict ): operations whose requirements use an unsupported scheme
+ * ( \c mutualTLS , other HTTP schemes) or several schemes at once (never generated without their security).
+ *
  * \section oas_xml_sec XML
  *
  * When the document has \c xml objects or \c application/xml / \c text/xml bodies (or with \c --xml ), models get

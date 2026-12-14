@@ -27,6 +27,7 @@
 #include "rest/multipartCodec.hpp"
 #include "rest/curlTransport.hpp"
 #include "rest/httpException.hpp"
+#include "rest/security.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -291,6 +292,65 @@ testAuth() {
   anch::ut::assertThat(res == "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", "Unexpected authorization '{}'", res);
 }
 
+// Client authentication filters against a secured API
+void
+testSecurity() {
+  Api secured;
+  secured.security({.authenticators = {
+	std::make_shared<const anch::rest::BasicAuthenticator>("pets", [](std::string_view user, std::string_view password)
+	  -> std::optional<anch::rest::Principal> {
+	  if(user == "Aladdin" && password == "open:sesame") {
+	    return anch::rest::Principal{.name = "Aladdin"};
+	  }
+	  return std::nullopt;
+	}),
+	std::make_shared<const anch::rest::BearerAuthenticator>("pets", [](std::string_view token)
+	  -> std::optional<anch::rest::Principal> {
+	  if(token == "token") {
+	    return anch::rest::Principal{.name = "service"};
+	  }
+	  return std::nullopt;
+	})}});
+  secured.get("/me", []() { return anch::rest::SecurityContext::principal().name; }).produces<Text>();
+  secured.validate();
+  HttpTestServer securedServer(secured);
+  auto call = [&securedServer](anch::rest::Filter filter) {
+    Client client(std::make_unique<CurlTransport>(TransportConfig()), securedServer.url());
+    if(filter) {
+      client.filter(std::move(filter));
+    }
+    return client.get("/me").accept<Text>().send();
+  };
+  Response basic = call(anch::rest::basicAuth("Aladdin", "open:sesame"));
+  anch::ut::assertThat(basic.getStatus() == Status::OK && basic.content() == "Aladdin", "Basic: {} '{}'",
+		       anch::rest::code(basic.getStatus()), basic.content());
+  Response bearer = call(anch::rest::bearerAuth([]() { return std::string("token"); }));
+  anch::ut::assertThat(bearer.content() == "service", "Bearer: '{}'", bearer.content());
+  Response refused = call(anch::rest::basicAuth("Aladdin", "wrong"));
+  anch::ut::assertThat(refused.getStatus() == Status::UNAUTHORIZED
+		       && refused.getHeaders().get("WWW-Authenticate") == "Basic realm=\"pets\", charset=\"UTF-8\"",
+		       "Refused credentials: {}", anch::rest::code(refused.getStatus()));
+  Response anonymous = call(nullptr);
+  anch::ut::assertThat(anonymous.getStatus() == Status::UNAUTHORIZED
+		       && anonymous.getHeaders().getAll("WWW-Authenticate").size() == 2, "Anonymous: {}", anch::rest::code(anonymous.getStatus()));
+
+  // Propagation: a front service calls the secured service with the token of its caller
+  Client backend(std::make_unique<CurlTransport>(TransportConfig()), securedServer.url());
+  backend.filter(anch::rest::propagateAuth());
+  Api front;
+  front.security({.authenticators = {std::make_shared<const anch::rest::BearerAuthenticator>("front", [](std::string_view token)
+    -> std::optional<anch::rest::Principal> {
+    return anch::rest::Principal{.name = "front:" + std::string(token)};
+  })}});
+  front.get("/relay", [&backend]() { return backend.get("/me").accept<Text>().as<std::string>(); }).produces<Text>();
+  front.validate();
+  HttpTestServer frontServer(front);
+  Client caller(std::make_unique<CurlTransport>(TransportConfig()), frontServer.url());
+  caller.filter(anch::rest::bearerAuth("token"));
+  const std::string relayed = caller.get("/relay").accept<Text>().as<std::string>();
+  anch::ut::assertThat(relayed == "service", "Token of the caller has to be propagated: '{}'", relayed);
+}
+
 // R3: streamed body (with Content-Length) is rewound to follow a 307 redirection
 void
 testRedirectStream() {
@@ -388,6 +448,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("constraints", testConstraints)
     .add("http-error", testHttpError)
     .add("head", testHead)
+    .add("security", testSecurity)
     .add("auth", testAuth)
     .add("redirect-stream", testRedirectStream)
     .add("invalid-header", testInvalidHeader)

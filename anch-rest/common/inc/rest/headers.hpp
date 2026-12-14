@@ -208,6 +208,10 @@ namespace anch::rest::header {
   inline constexpr std::string_view CONTENT_LENGTH = "Content-Length";
   /*! \c Content-Type header */
   inline constexpr std::string_view CONTENT_TYPE = "Content-Type";
+  /*! \c Cookie header
+   *
+   * \since 0.5 */
+  inline constexpr std::string_view COOKIE = "Cookie";
   /*! \c ETag header */
   inline constexpr std::string_view ETAG = "ETag";
   /*! \c Location header */

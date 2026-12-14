@@ -1,0 +1,61 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Secured pets", "version": "1.0.0"},
+  "security": [{"bearerAuth": []}, {"basicAuth": []}],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "security": [],
+        "responses": {"200": {"description": "UP", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/pets": {
+      "get": {
+        "operationId": "listPets",
+        "responses": {"200": {"description": "Pets", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/pets/{id}": {
+      "put": {
+        "operationId": "updatePet",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}}],
+        "security": [{"oauth": ["read:pets", "write:pets"]}, {"oauth": ["admin"]}],
+        "responses": {"204": {"description": "Updated"}}
+      }
+    },
+    "/partners": {
+      "get": {
+        "operationId": "partners",
+        "security": [{"partnerKey": []}, {"queryKey": []}, {"cookieKey": []}],
+        "responses": {"200": {"description": "Partner", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/optional": {
+      "get": {
+        "operationId": "optional",
+        "security": [{}, {"bearerAuth": []}],
+        "responses": {"200": {"description": "Caller", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/certificates": {
+      "get": {
+        "operationId": "certificates",
+        "security": [{"mtls": []}],
+        "responses": {"204": {"description": "Not generated: mutual TLS"}}
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "basicAuth": {"type": "http", "scheme": "basic"},
+      "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+      "oauth": {"type": "oauth2", "flows": {"clientCredentials": {"tokenUrl": "https://auth.example.com/token",
+                                                                    "scopes": {"read:pets": "Read", "write:pets": "Write", "admin": "Admin"}}}},
+      "partnerKey": {"type": "apiKey", "name": "X-API-Key", "in": "header", "description": "Partner key"},
+      "queryKey": {"type": "apiKey", "name": "api_key", "in": "query"},
+      "cookieKey": {"type": "apiKey", "name": "session", "in": "cookie"},
+      "mtls": {"type": "mutualTLS"}
+    }
+  }
+}

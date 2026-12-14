@@ -44,6 +44,10 @@
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 #endif
+#ifdef ANCH_TEST_JWT
+#include "jwt/signer.hpp"
+#include "jwt/verifier.hpp"
+#endif
 #ifdef ANCH_TEST_XSD
 #include "xsd/generator.hpp"
 #include "xsd/validator.hpp"
@@ -62,6 +66,13 @@
 #include "codec/json.hpp"
 
 #include "rest/api.hpp"
+#endif
+#ifdef ANCH_TEST_REST_JWT
+#include "crypto/secretKey.hpp"
+#include "jwt/signer.hpp"
+#include "rest/jwtAuthenticator.hpp"
+
+#include <memory>
 #endif
 
 #include <cstdlib>
@@ -133,6 +144,20 @@ main() {
   const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");
   check(opensslDigest[0] == std::byte{0xba} && opensslDigest[31] == std::byte{0xad}, "anch-crypto OpenSSL SHA-256");
 #endif
+#ifdef ANCH_TEST_JWT
+  // anch-json-jwt (Ed25519 signature of anch-crypto)
+  {
+    const auto jwtKey = anch::jwt::SigningKey::asymmetric(
+      anch::jwt::Algorithm::EDDSA, anch::crypto::PrivateKey<>::generate(anch::crypto::KeyType::ED25519));
+    anch::jwt::Claims claims;
+    claims.subject = "install";
+    anch::jwt::VerifierOptions options;
+    options.requireExpiration = false;
+    const anch::jwt::Jwt<> jwt = anch::jwt::Verifier({jwtKey.verificationKey()}, options)
+      .verify(anch::jwt::Signer(jwtKey).sign(claims));
+    check(jwt.claims.subject == "install", "anch-json-jwt");
+  }
+#endif
 #ifdef ANCH_TEST_CRYPTO_EXPERIMENTAL
   // anch-crypto-experimental
   const auto experimentalDigest = anch::crypto::Digest<anch::crypto::Sha256, anch::crypto::Experimental>::of("abc");
@@ -148,6 +173,26 @@ main() {
   anch::rest::Request request(anch::rest::Method::GET, "/pets/4a1b5c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d");
   const anch::rest::Response response = api.handle(request);
   check(anch::rest::code(response.getStatus()) == 200 && response.content() == json, "anch-rest-server: " + response.content());
+#endif
+#ifdef ANCH_TEST_REST_JWT
+  // anch-rest-jwt (anch-rest-server security, anch-json-jwt)
+  {
+    auto secret = std::make_shared<const anch::crypto::SecretKey>(std::size_t{32});
+    anch::jwt::VerifierOptions options;
+    options.requireExpiration = false;
+    anch::rest::Api secured;
+    secured.security({.authenticators = {std::make_shared<const anch::rest::JwtAuthenticator>(
+	  anch::jwt::Verifier({anch::jwt::VerificationKey::hmac(anch::jwt::Algorithm::HS256, secret)}, options))}});
+    secured.get("/me", []() { return anch::rest::Response().body(anch::rest::SecurityContext::principal().name); });
+    anch::jwt::Claims claims;
+    claims.subject = "install";
+    anch::rest::Request anonymous(anch::rest::Method::GET, "/me");
+    anch::rest::Request authenticated(anch::rest::Method::GET, "/me");
+    authenticated.getHeaders().set("Authorization", "Bearer "
+				   + anch::jwt::Signer(anch::jwt::SigningKey::hmac(anch::jwt::Algorithm::HS256, secret)).sign(claims));
+    check(anch::rest::code(secured.handle(anonymous).getStatus()) == 401
+	  && secured.handle(authenticated).content() == "install", "anch-rest-jwt");
+  }
 #endif
 #ifdef ANCH_TEST_CODEC_XML
   // anch-codec-xml (options of each side unique in the program)

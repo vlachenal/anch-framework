@@ -291,6 +291,20 @@ namespace anch::oas::detail {
   };
 
   /*!
+   * Security of an operation (route rules of anch-rest)
+   */
+  struct OpSecurity {
+    /*! No authentication required ( \c .anonymous() ) */
+    bool anonymous = false;
+    /*! Accepted anch-rest schemes ( \c .schemes() ): \c Basic , \c Bearer , API key scheme names */
+    std::set<std::string> schemes;
+    /*! Role requirements ( \c .requirements() ): scopes of each security requirement */
+    std::vector<std::set<std::string>> requirements;
+    /*! Documentation */
+    std::string description;
+  };
+
+  /*!
    * Operation to generate
    */
   struct Op {
@@ -329,6 +343,8 @@ namespace anch::oas::detail {
     std::vector<std::string> produces;
     /*! Success status enumeration value ( \c CREATED , ...) when it is not the default one */
     std::string status;
+    /*! Security (document or operation security requirements) */
+    std::optional<OpSecurity> security;
   };
 
 }  // anch::oas::detail

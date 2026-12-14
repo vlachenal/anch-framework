@@ -131,6 +131,9 @@ static_assert(!anch::crypto::AeadBackend<anch::crypto::OpenSSL, anch::crypto::Sh
 static_assert(anch::crypto::DigestBackend<DigestOnly, anch::crypto::Sha256>);
 static_assert(!anch::crypto::AeadBackend<DigestOnly, Aes256Gcm>);
 static_assert(!anch::crypto::RandomBackend<DigestOnly>);
+static_assert(anch::crypto::SignatureBackend<anch::crypto::OpenSSL, anch::crypto::Ed25519>);
+static_assert(!anch::crypto::SignatureBackend<anch::crypto::OpenSSL, anch::crypto::Sha256>);
+static_assert(!anch::crypto::KeyBackend<DigestOnly>);
 #ifdef ANCH_TEST_EXPERIMENTAL
 static_assert(anch::crypto::DigestBackend<anch::crypto::Experimental, anch::crypto::Sha512>);
 static_assert(anch::crypto::MacBackend<anch::crypto::Experimental, Hmac<anch::crypto::Md5>>);
@@ -140,6 +143,7 @@ static_assert(anch::crypto::RandomBackend<anch::crypto::Experimental>);
 static_assert(!anch::crypto::DigestBackend<anch::crypto::Experimental, anch::crypto::Sha3_256>);
 static_assert(!anch::crypto::MacBackend<anch::crypto::Experimental, Hmac<anch::crypto::Sha3_512>>);
 static_assert(!anch::crypto::AeadBackend<anch::crypto::Experimental, ChaCha20Poly1305>);
+static_assert(!anch::crypto::SignatureBackend<anch::crypto::Experimental, anch::crypto::Ed25519>);
 #endif
 // Backends concepts -
 
