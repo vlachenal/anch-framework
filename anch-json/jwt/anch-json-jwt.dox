@@ -49,6 +49,16 @@
  * - \ref anch::jwt::readJwks ignores the keys it can not use (encryption keys, other key types, curves and
  *   algorithms) and \ref anch::jwt::writeJwks never publishes HMAC secrets.
  *
- * Limits: JWS compact serialization only (no JWS JSON serialization, no JWE) ; dates are integer seconds ; JWK sets
- * are read from a text (the application fetches the \c jwks_uri of its identity provider).
+ * \section jwt_jwks_sec Remote JWK sets
+ *
+ * A verifier gets its keys from a \ref anch::jwt::KeySet : fixed keys ( \ref anch::jwt::StaticKeySet ) or the JWK
+ * set of an issuer ( \ref anch::jwt::RemoteKeySet ), read by a \ref anch::jwt::JwksFetcher ( \c jwks_uri of the
+ * identity provider: \c anch::rest::jwksFetcher of anch-rest-jwt over HTTP) with:
+ * - cache: keys are kept for the \c max-age of the issuer (bounded) or a default duration ;
+ * - rotation: a token which names an unknown key reads the JWK set again, at most once by refresh interval (forged
+ *   \c kid can not flood the issuer) ;
+ * - failures: previous keys are used for a while when the issuer is unavailable, then tokens are refused.
+ * \snippet{trimleft} anch-json/jwt/examples/jwt.cpp jwks
+ *
+ * Limits: JWS compact serialization only (no JWS JSON serialization, no JWE) ; dates are integer seconds.
  */

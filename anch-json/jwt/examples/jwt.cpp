@@ -18,11 +18,13 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "jwt/jwk.hpp"
+#include "jwt/keySet.hpp"
 #include "jwt/signer.hpp"
 #include "jwt/verifier.hpp"
 
 #include <chrono>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -78,5 +80,14 @@ main() {
     std::cout << "refused: " << error.what() << std::endl;
   }
   //! [verify]
+
+  //! [jwks]
+  // Keys of the issuer read from its jwks_uri (anch::rest::jwksFetcher of anch-rest-jwt), cached and rotated
+  auto issuerKeys = std::make_shared<const anch::jwt::RemoteKeySet>([&jwks]() {
+    return anch::jwt::JwksDocument{.json = jwks, .maxAge = std::chrono::hours(1)}; // Example only: HTTP request
+  }, anch::jwt::RemoteKeySetOptions{.ttl = std::chrono::minutes(10)});
+  anch::jwt::Verifier remote(issuerKeys, options); // copies share the cache
+  std::cout << *remote.verify<Profile>(token).claims.subject << std::endl;
+  //! [jwks]
   return 0;
 }

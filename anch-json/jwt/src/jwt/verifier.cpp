@@ -117,10 +117,15 @@ namespace {
 
 
 Verifier::Verifier(std::vector<VerificationKey> keys, VerifierOptions options):
+  Verifier(std::make_shared<const anch::jwt::StaticKeySet>(std::move(keys)), std::move(options)) {
+  // Nothing to do
+}
+
+Verifier::Verifier(std::shared_ptr<const anch::jwt::KeySet> keys, VerifierOptions options):
   _keys(std::move(keys)),
   _options(std::move(options)) {
-  if(_keys.empty()) {
-    throw std::invalid_argument("JWT verifier without key");
+  if(!_keys) {
+    throw std::invalid_argument("JWT verifier without key set");
   }
 }
 
@@ -148,7 +153,8 @@ Verifier::check(std::string_view token) const {
   // Keys: the key named by the token, keys of its algorithm
   std::vector<const VerificationKey*> candidates;
   bool named = false;
-  for(const VerificationKey& key : _keys) {
+  const std::shared_ptr<const std::vector<VerificationKey>> keys = _keys->keys(header.keyId);
+  for(const VerificationKey& key : *keys) {
     if(header.keyId && key.getId() != header.keyId) {
       continue;
     }

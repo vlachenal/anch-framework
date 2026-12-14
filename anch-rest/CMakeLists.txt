@@ -20,18 +20,6 @@ if(ANCH_REST_SERVER_LIB)
     PUBLIC_DEPS anch::rest-common
     PRIVATE_DEPS anch::crypto) # Basic credentials erasure
 
-  # JWT Bearer authentication
-  if(TARGET anch::json-jwt)
-    set(ANCH_REST_JWT_ENABLED ON)
-    anch_rest_sources(jwt_sources jwt)
-    anch_add_library(anch-rest-jwt
-      INCLUDE_DIRS jwt/inc
-      SOURCES ${jwt_sources}
-      PUBLIC_DEPS anch::rest-server anch::json-jwt)
-  else()
-    message(STATUS "anch-json-jwt is not built (ANCH_JSON_JWT): anch-rest-jwt is not built")
-  endif()
-
   # nginx applications bridge (the nginx module itself is built with nginx, see nginx/config)
   if(ANCH_REST_NGINX)
     anch_rest_sources(nginx_sources nginx)
@@ -74,6 +62,17 @@ if(ANCH_REST_CLIENT_LIB)
       message(STATUS "libcurl not found: anch-rest-curl is not built")
     endif()
   endif()
+endif()
+# JWT Bearer authentication and JWK sets of issuers
+if(ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB AND TARGET anch::json-jwt)
+  set(ANCH_REST_JWT_ENABLED ON)
+  anch_rest_sources(jwt_sources jwt)
+  anch_add_library(anch-rest-jwt
+    INCLUDE_DIRS jwt/inc
+    SOURCES ${jwt_sources}
+    PUBLIC_DEPS anch::rest-server anch::rest-client anch::json-jwt)
+else()
+  message(STATUS "anch-rest-jwt needs anch-rest-server, anch-rest-client and anch-json-jwt (ANCH_JSON_JWT): it is not built")
 endif()
 set(ANCH_REST_CURL_ENABLED ${ANCH_REST_CURL_ENABLED} PARENT_SCOPE)
 set(ANCH_REST_JWT_ENABLED ${ANCH_REST_JWT_ENABLED} PARENT_SCOPE)

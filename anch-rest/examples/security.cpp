@@ -18,7 +18,10 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/api.hpp"
+#include "rest/client.hpp"
+#include "rest/jwks.hpp"
 #include "rest/jwtAuthenticator.hpp"
+#include "rest/transport.hpp"
 #include "rest/security.hpp"
 
 #include <chrono>
@@ -30,6 +33,7 @@
 
 #include "crypto/b2t/base64.hpp"
 #include "crypto/secretKey.hpp"
+#include "jwt/keySet.hpp"
 #include "jwt/signer.hpp"
 #include "jwt/verifier.hpp"
 
@@ -38,6 +42,15 @@ namespace {
   /*! User of the application, kept as principal details */
   struct User {
     int id;
+  };
+
+  /*! Identity provider of the example (no network): empty JWK set */
+  class IssuerTransport: public anch::rest::Transport {
+  public:
+    anch::rest::Response
+    send(const std::string&, const anch::rest::Request&) override {
+      return anch::rest::Response().contentType("application/json").body(R"({"keys":[]})");
+    }
   };
 
   std::optional<User>
@@ -107,6 +120,15 @@ main() {
   auto jwt = std::make_shared<const anch::rest::JwtAuthenticator>(std::move(verifier),
     anch::rest::JwtAuthenticatorOptions{.realm = "pets", .rolesClaim = "scope"}); // "scope": "read:pets write:pets"
   //! [jwt]
+
+  //! [jwks]
+  // Keys of the identity provider (jwks_uri), cached and rotated: anch::rest::CurlTransport in a real application
+  auto idp = std::make_shared<anch::rest::Client>(std::make_unique<IssuerTransport>(), "https://idp.example.com");
+  anch::jwt::Verifier idpVerifier(std::make_shared<const anch::jwt::RemoteKeySet>(
+    anch::rest::jwksFetcher(idp, "/.well-known/jwks.json")), {.issuer = "https://idp.example.com"});
+  auto oidc = std::make_shared<const anch::rest::JwtAuthenticator>(std::move(idpVerifier));
+  //! [jwks]
+  static_cast<void>(oidc);
 
   //! [api]
   anch::rest::Api api;

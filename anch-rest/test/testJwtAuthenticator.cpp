@@ -18,7 +18,11 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "rest/api.hpp"
+#include "rest/jwks.hpp"
 #include "rest/jwtAuthenticator.hpp"
+#include "rest/client.hpp"
+#include "rest/httpError.hpp"
+#include "rest/transport.hpp"
 
 #include <chrono>
 #include <memory>
@@ -29,6 +33,9 @@
 #include <utility>
 
 #include "crypto/secretKey.hpp"
+#include "crypto/keys.hpp"
+#include "jwt/jwk.hpp"
+#include "jwt/keySet.hpp"
 #include "jwt/signer.hpp"
 #include "jwt/verifier.hpp"
 
@@ -174,11 +181,71 @@ testRefused() {
 }
 
 void
+testJwks() {
+  // Issuer: JWK set published by an API
+  const SigningKey key = SigningKey::asymmetric(Algorithm::EDDSA, anch::crypto::PrivateKey<>::generate(anch::crypto::KeyType::ED25519), "k1");
+  std::string cacheControl = "public, max-age=600";
+  int reads = 0;
+  Api issuer;
+  issuer.get("/.well-known/jwks.json", [&]() {
+    ++reads;
+    return Response().contentType("application/jwk-set+json").header("Cache-Control", cacheControl)
+      .body(anch::jwt::writeJwks({key.verificationKey()}));
+  });
+  issuer.get("/missing", []() { return Response(Status::NOT_FOUND); });
+  /*! Transport which calls the issuer API directly */
+  class ApiTransport: public anch::rest::Transport {
+  public:
+    Api& api;
+    explicit ApiTransport(Api& target): api(target) {
+    }
+    Response send(const std::string& url, const Request& request) override {
+      Request copy(request.getMethod(), std::string_view(url).substr(std::string_view("http://issuer").size()));
+      copy.getHeaders() = request.getHeaders();
+      return api.handle(copy);
+    }
+  };
+  auto client = std::make_shared<anch::rest::Client>(std::make_unique<ApiTransport>(issuer), "http://issuer");
+  // Cache-Control max-age and no-store
+  anch::jwt::JwksFetcher fetcher = anch::rest::jwksFetcher(client, "/.well-known/jwks.json");
+  anch::jwt::JwksDocument document = fetcher();
+  anch::ut::assertThat(document.maxAge == std::chrono::seconds(600) && anch::jwt::readJwks(document.json).size() == 1,
+		       "Unexpected document");
+  cacheControl = "no-store";
+  anch::ut::assertTrue(fetcher().maxAge == std::chrono::seconds(0), "no-store expected");
+  cacheControl = "max-age=abc";
+  anch::ut::assertTrue(!fetcher().maxAge.has_value(), "Invalid max-age has to be ignored");
+  try {
+    anch::rest::jwksFetcher(client, "/missing")();
+    anch::ut::assertTrue(false, "404 has to be refused");
+  } catch(const anch::rest::HttpError& error) {
+    anch::ut::assertTrue(error.getStatus() == Status::NOT_FOUND, "404 expected");
+  }
+  // Bearer authentication with the JWK set of the issuer
+  cacheControl = "max-age=600";
+  reads = 0;
+  Api api;
+  api.security({.authenticators = {std::make_shared<const JwtAuthenticator>(
+	Verifier(std::make_shared<const anch::jwt::RemoteKeySet>(anch::rest::jwksFetcher(client, "/.well-known/jwks.json"))))}});
+  api.get("/me", []() { return Response().body(SecurityContext::principal().name); });
+  Claims claims;
+  claims.subject = "alice";
+  claims.expiration = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count() + 300;
+  const std::string jwt = Signer(key).sign(claims);
+  for(int i = 0 ; i < 3 ; ++i) {
+    Response response = call(api, "/me", jwt);
+    anch::ut::assertThat(bodyOf(response) == "alice", "Unexpected response {}", anch::rest::code(response.getStatus()));
+  }
+  anch::ut::assertThat(reads == 1, "JWK set has to be cached, found {} reads", reads);
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH REST JWT authentication unit tests")
     .description("Test AnCH REST JWT Bearer authenticator")
     .add("roles", testRoles)
     .add("refused", testRefused)
+    .add("jwks", testJwks)
     ;
 }
