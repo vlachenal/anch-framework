@@ -24,8 +24,20 @@ S4. anch-rest-client : filtres Basic et Bearer (en-tête Authorization) — peti
 Plus tard : jeux de clés distants (JWKS par URL, avec cache et rotation), anch-oas (securitySchemes http
 basic / bearer -> règles des routes générées), JWE (chiffrement), mTLS.
 
-S3. anch-rest-server : sécurité
--------------------------------
+S3. anch-rest-server : sécurité (fait, PR #81)
+--------------------------------------------
+Réalisé : rest/security.hpp (Access, Principal, SecurityContext + Scope RAII public (tests, threads lancés par un
+endpoint), Authenticator avec rejection() (défi des identifiants refusés), BasicAuthenticator (décodage base64 strict
+local, mémoire effacée par secureErase : anch-rest-server dépend en privé d'anch-crypto), BearerAuthenticator
+(syntaxe b64token, error="invalid_token"), SecurityOptions {authenticators, defaultAccess = AUTHENTICATED}) ;
+Route::getAccess / getRoles, Endpoint::anonymous / authenticated / roles ; Api::security, authenticate (avant les
+filtres ; schéma inconnu = anonyme ; plusieurs Authorization = 400), authorize (dans dispatch, après la route ; HEAD
+avec la règle de GET), error() ajoute les défis à tout 401 sans WWW-Authenticate ; Api::validate refuse les règles
+sans sécurité. HttpException::header (en-têtes des erreurs). Adaptateur Q4 : bibliothèque anch-rest-jwt
+(anch-rest/jwt, construite quand anch::json-jwt existe), JwtAuthenticator(Verifier, {realm, rolesClaim}) : rôles
+lus dans le payload (tableau, chaîne séparée par des espaces, membres imbriqués "a.b"), détails = jwt::Verified.
+Limite documentée : corps écrits après Api::handle (Response::stream) sans principal.
+Conception d'origine :
 Modèle (rest/security.hpp, anch::rest) :
   struct Principal {
     std::string name;                 // utilisateur (Basic) ou sub (JWT)

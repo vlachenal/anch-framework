@@ -26,6 +26,7 @@
 #include <istream>
 #include <optional>
 #include <ostream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -42,6 +43,7 @@
 #include "rest/paramConverter.hpp"
 #include "rest/request.hpp"
 #include "rest/response.hpp"
+#include "rest/security.hpp"
 
 /*! \cond INTERNAL */
 namespace anch::rest::detail {
@@ -215,6 +217,12 @@ namespace anch::rest {
 
     /*! Path parameter names, in pattern order */
     std::vector<std::string> _parameterNames;
+
+    /*! Access rule (default access of \ref Api when empty) */
+    std::optional<anch::rest::Access> _access;
+
+    /*! Roles: one of them is required (authenticated callers only when not empty) */
+    std::set<std::string, std::less<>> _roles;
     // Attributes -
 
     // Constructors +
@@ -294,6 +302,24 @@ namespace anch::rest {
      * \return the path parameter names
      */
     const std::vector<std::string>& getParameterNames() const noexcept;
+
+    /*!
+     * Access rule getter
+     *
+     * \return the access rule, empty for the default access of \ref Api
+     *
+     * \since 0.5
+     */
+    const std::optional<anch::rest::Access>& getAccess() const noexcept;
+
+    /*!
+     * Roles getter
+     *
+     * \return the roles: one of them is required
+     *
+     * \since 0.5
+     */
+    const std::set<std::string, std::less<>>& getRoles() const noexcept;
     // Accessors -
 
   };
@@ -425,6 +451,38 @@ namespace anch::rest {
      * \since 0.2
      */
     Endpoint& status(anch::rest::Status status);
+
+    /*!
+     * No authentication required: anonymous and authenticated callers (see \ref Api::security )
+     *
+     * \return \c this
+     *
+     * \since 0.5
+     */
+    Endpoint& anonymous();
+
+    /*!
+     * Authenticated callers only: \c 401 for anonymous callers (see \ref Api::security )
+     *
+     * \return \c this
+     *
+     * \since 0.5
+     */
+    Endpoint& authenticated();
+
+    /*!
+     * Authenticated callers with one of the roles: \c 401 for anonymous callers, \c 403 without the roles (see
+     * \ref Api::security )
+     *
+     * \param roles the roles
+     *
+     * \return \c this
+     *
+     * \throw std::invalid_argument no role
+     *
+     * \since 0.5
+     */
+    Endpoint& roles(std::set<std::string, std::less<>> roles);
 
     /*!
      * Execute endpoint

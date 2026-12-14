@@ -67,6 +67,13 @@
 
 #include "rest/api.hpp"
 #endif
+#ifdef ANCH_TEST_REST_JWT
+#include "crypto/secretKey.hpp"
+#include "jwt/signer.hpp"
+#include "rest/jwtAuthenticator.hpp"
+
+#include <memory>
+#endif
 
 #include <cstdlib>
 #include <iostream>
@@ -166,6 +173,26 @@ main() {
   anch::rest::Request request(anch::rest::Method::GET, "/pets/4a1b5c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d");
   const anch::rest::Response response = api.handle(request);
   check(anch::rest::code(response.getStatus()) == 200 && response.content() == json, "anch-rest-server: " + response.content());
+#endif
+#ifdef ANCH_TEST_REST_JWT
+  // anch-rest-jwt (anch-rest-server security, anch-json-jwt)
+  {
+    auto secret = std::make_shared<const anch::crypto::SecretKey>(std::size_t{32});
+    anch::jwt::VerifierOptions options;
+    options.requireExpiration = false;
+    anch::rest::Api secured;
+    secured.security({.authenticators = {std::make_shared<const anch::rest::JwtAuthenticator>(
+	  anch::jwt::Verifier({anch::jwt::VerificationKey::hmac(anch::jwt::Algorithm::HS256, secret)}, options))}});
+    secured.get("/me", []() { return anch::rest::Response().body(anch::rest::SecurityContext::principal().name); });
+    anch::jwt::Claims claims;
+    claims.subject = "install";
+    anch::rest::Request anonymous(anch::rest::Method::GET, "/me");
+    anch::rest::Request authenticated(anch::rest::Method::GET, "/me");
+    authenticated.getHeaders().set("Authorization", "Bearer "
+				   + anch::jwt::Signer(anch::jwt::SigningKey::hmac(anch::jwt::Algorithm::HS256, secret)).sign(claims));
+    check(anch::rest::code(secured.handle(anonymous).getStatus()) == 401
+	  && secured.handle(authenticated).content() == "install", "anch-rest-jwt");
+  }
 #endif
 #ifdef ANCH_TEST_CODEC_XML
   // anch-codec-xml (options of each side unique in the program)

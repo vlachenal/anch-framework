@@ -17,7 +17,10 @@
  *   \ref anch::rest::Headers "Headers", \ref anch::codec::MediaType "MediaType", \ref anch::rest::Request "Request",
  *   \ref anch::rest::Response "Response") and forms codecs (\ref anch::rest::FormUrlEncoded "FormUrlEncoded",
  *   \ref anch::rest::Multipart "Multipart") ; it depends on \c anch-codec-json .
- * - \c anch-rest-server : endpoints declaration and routing (\ref anch::rest::Api "Api").
+ * - \c anch-rest-server : endpoints declaration and routing (\ref anch::rest::Api "Api"), security (Basic and
+ *   Bearer authentication).
+ * - \c anch-rest-jwt : Bearer authentication with JSON Web Tokens (\ref anch::rest::JwtAuthenticator
+ *   "JwtAuthenticator"), built with \c anch-json-jwt (option \c ANCH_JSON_JWT , see \ref page_jwt ).
  * - \c anch-rest-client : HTTP client (\ref anch::rest::Client "Client") over a \ref anch::rest::Transport "Transport".
  * - \c anch-rest-curl : libcurl transport (\ref anch::rest::CurlTransport "CurlTransport"), option \c ANCH_REST_CURL
  *   (built when libcurl is found).
@@ -97,6 +100,36 @@
  *
  * A preflight with a not allowed origin, method or header is answered with \c 403 without CORS
  * headers. \c Vary: \c Origin is added when origins are listed.
+ *
+ * \section rest_security_sec Security
+ *
+ * \ref anch::rest::Api::security "Api::security()" enables authentication: the \c Authorization header of a request
+ * is checked by the authenticator of its scheme, before filters ; refused credentials are answered with \c 401 , even
+ * on anonymous routes. Requests without credentials are anonymous. Once security is enabled, routes are
+ * authenticated by default ( \ref anch::rest::SecurityOptions::defaultAccess "defaultAccess" ):
+ * \snippet{trimleft} anch-rest/examples/security.cpp api
+ *
+ * - anonymous callers of an authenticated route get \c 401 with a \c WWW-Authenticate challenge by authenticator ;
+ *   authenticated callers without one of the roles of the route get \c 403 ; these errors have no body ;
+ * - CORS preflight requests, unknown paths ( \c 404 ) and methods ( \c 405 ) need no authentication ;
+ * - \ref anch::rest::Api::validate "Api::validate()" refuses access rules when security is not enabled.
+ *
+ * Authenticators:
+ * - \ref anch::rest::BasicAuthenticator "BasicAuthenticator" (RFC 7617): user and password are checked by the
+ *   application. They are sent in clear text with each request: use Basic over TLS only.
+ *   \snippet{trimleft} anch-rest/examples/security.cpp basic
+ * - \ref anch::rest::BearerAuthenticator "BearerAuthenticator" (RFC 6750): the token is checked by the application ;
+ *   refused tokens get \c error="invalid_token" .
+ *   \snippet{trimleft} anch-rest/examples/security.cpp bearer
+ * - \ref anch::rest::JwtAuthenticator "JwtAuthenticator" (anch-rest-jwt): Bearer JSON Web Tokens checked by an
+ *   \ref anch::jwt::Verifier "anch::jwt::Verifier" ; roles are read from a claim (array of strings, or space
+ *   separated string such as OAuth 2.0 \c scope ) ; the verified token is the principal details.
+ *   \snippet{trimleft} anch-rest/examples/security.cpp jwt
+ * - other schemes implement \ref anch::rest::Authenticator "Authenticator".
+ *
+ * The principal of the request is in a \c thread_local context ( \ref anch::rest::SecurityContext "SecurityContext" )
+ * for filters and endpoints, cleared at the end of the call:
+ * \snippet{trimleft} anch-rest/examples/security.cpp context
  *
  * \section rest_client_sec Client
  *

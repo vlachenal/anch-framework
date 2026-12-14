@@ -35,6 +35,14 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (`Verifier`: keys bound to one algorithm, `exp` / `nbf` with clock skew tolerance, issuer, audience) and signing
   (`Signer`) with HMAC, RSA PKCS#1 and PSS, ECDSA and Ed25519 ; custom claims described by `anch::Mapping` ; JWK and
   JWK sets reading and writing.
+- anch-rest-server: endpoints security (`rest/security.hpp`): `Api::security(SecurityOptions)` with Basic
+  (`BasicAuthenticator`, RFC 7617) and Bearer (`BearerAuthenticator`, RFC 6750) authentication ; principal of the
+  request in a `thread_local` context (`SecurityContext`, `Principal`) ; access rules of routes (`.anonymous()`,
+  `.authenticated()`, `.roles(...)`), routes authenticated by default once security is enabled ; `401` with
+  `WWW-Authenticate` challenges, `403` without role.
+- anch-rest-jwt (built with anch-json-jwt): `JwtAuthenticator`, Bearer authentication with JSON Web Tokens (roles
+  read from a configurable claim: array or space separated string, nested members).
+- anch-rest: `HttpException::header` (response headers of an error, such as `Retry-After`).
 - anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly

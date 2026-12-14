@@ -19,16 +19,29 @@
 */
 #include "rest/httpException.hpp"
 
+using anch::rest::Headers;
 using anch::rest::HttpException;
 using anch::rest::Status;
 
 HttpException::HttpException(Status status, const std::string& message):
   std::runtime_error(message),
-  _status(status) {
+  _status(status),
+  _headers() {
   // Nothing to do
 }
 
 Status
 HttpException::getStatus() const noexcept {
   return _status;
+}
+
+const Headers&
+HttpException::getHeaders() const noexcept {
+  return _headers;
+}
+
+HttpException&
+HttpException::header(std::string_view name, std::string_view value) {
+  _headers.add(name, value);
+  return *this;
 }

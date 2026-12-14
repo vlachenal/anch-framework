@@ -84,6 +84,33 @@ namespace anch::rest {
   }
 
   template<typename F>
+  Endpoint<F>&
+  Endpoint<F>::anonymous() {
+    _access = anch::rest::Access::ANONYMOUS;
+    _roles.clear();
+    return *this;
+  }
+
+  template<typename F>
+  Endpoint<F>&
+  Endpoint<F>::authenticated() {
+    _access = anch::rest::Access::AUTHENTICATED;
+    _roles.clear();
+    return *this;
+  }
+
+  template<typename F>
+  Endpoint<F>&
+  Endpoint<F>::roles(std::set<std::string, std::less<>> roles) {
+    if(roles.empty()) {
+      throw std::invalid_argument("Route " + _pattern + ": at least one role is required");
+    }
+    _access = anch::rest::Access::AUTHENTICATED;
+    _roles = std::move(roles);
+    return *this;
+  }
+
+  template<typename F>
   template<typename C>
   Endpoint<F>&
   Endpoint<F>::produces() {

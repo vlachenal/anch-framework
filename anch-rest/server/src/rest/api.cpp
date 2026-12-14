@@ -32,12 +32,17 @@
 
 using anch::rest::Api;
 using anch::rest::CorsOptions;
+using anch::rest::Access;
 using anch::rest::Filter;
+using anch::rest::Headers;
 using anch::rest::HttpException;
 using anch::rest::Method;
+using anch::rest::Principal;
 using anch::rest::Request;
 using anch::rest::Response;
 using anch::rest::Route;
+using anch::rest::SecurityContext;
+using anch::rest::SecurityOptions;
 using anch::rest::Status;
 
 // Routing tree node +
@@ -173,12 +178,12 @@ namespace {
 }
 
 // Constructors +
-Api::Api(): _root(std::make_unique<Node>()), _filters(), _cors() {
+Api::Api(): _root(std::make_unique<Node>()), _filters(), _cors(), _security() {
   // Nothing to do
 }
 
 Api::Api(Api&& other) noexcept: _root(std::move(other._root)), _filters(std::move(other._filters)),
-				 _cors(std::move(other._cors)) {
+				 _cors(std::move(other._cors)), _security(std::move(other._security)) {
   // Nothing to do
 }
 // Constructors -
@@ -195,6 +200,7 @@ Api::operator=(Api&& other) noexcept {
   _root = std::move(other._root);
   _filters = std::move(other._filters);
   _cors = std::move(other._cors);
+  _security = std::move(other._security);
   return *this;
 }
 
@@ -269,6 +275,25 @@ Api::cors(CorsOptions options) {
   return *this;
 }
 
+Api&
+Api::security(SecurityOptions options) {
+  if(options.authenticators.empty()) {
+    throw std::invalid_argument("Security: at least one authenticator is required");
+  }
+  for(std::size_t i = 0 ; i < options.authenticators.size() ; ++i) {
+    if(!options.authenticators[i]) {
+      throw std::invalid_argument("Security: null authenticator");
+    }
+    for(std::size_t j = 0 ; j < i ; ++j) {
+      if(equalsIgnoreCase(options.authenticators[i]->scheme(), options.authenticators[j]->scheme())) {
+	throw std::invalid_argument("Security: two authenticators for scheme " + std::string(options.authenticators[i]->scheme()));
+      }
+    }
+  }
+  _security = std::move(options);
+  return *this;
+}
+
 void
 Api::validate() const {
   std::string errors;
@@ -278,6 +303,9 @@ Api::validate() const {
     nodes.pop_back();
     for(const auto& [method, route] : node->routes) {
       std::optional<std::string> error = route->check();
+      if(!error && !_security && route->getAccess() == Access::AUTHENTICATED) {
+	error = "authentication is required but security is not configured (Api::security)";
+      }
       if(error) {
 	errors += std::string(anch::rest::toString(method)) + ' ' + route->getPattern() + ": " + *error + '\n';
       }
@@ -302,22 +330,87 @@ Api::handle(Request& request) noexcept {
        && request.getHeaders().has(anch::rest::header::ACCESS_CONTROL_REQUEST_METHOD)) {
       return preflight(request);
     }
+    // Principal of the request for the whole call (current principal is kept without security)
+    const std::optional<Principal> principal = authenticate(request);
+    SecurityContext::Scope scope(_security ? (principal ? &*principal : nullptr) : SecurityContext::current());
     Response response = next(request, 0);
     addCorsHeaders(request, response);
     return response;
   } catch(const HttpException& e) {
-    return error(request, e.getStatus(), e.what());
+    return error(request, e.getStatus(), e.what(), e.getHeaders());
   } catch(...) {
-    return error(request, Status::INTERNAL_SERVER_ERROR, "");
+    return error(request, Status::INTERNAL_SERVER_ERROR, "", Headers());
+  }
+}
+
+std::optional<Principal>
+Api::authenticate(const Request& request) const {
+  if(!_security) {
+    return std::nullopt;
+  }
+  const std::vector<std::string>& values = request.getHeaders().getAll(anch::rest::header::AUTHORIZATION);
+  if(values.empty()) {
+    return std::nullopt;
+  }
+  if(values.size() > 1) {
+    throw HttpException(Status::BAD_REQUEST);
+  }
+  // credentials = auth-scheme [ 1*SP token68 ]
+  const std::string_view value = values.front();
+  const std::size_t space = value.find(' ');
+  const std::string_view scheme = value.substr(0, space);
+  std::string_view credentials;
+  if(space != std::string_view::npos) {
+    credentials = value.substr(space);
+    credentials.remove_prefix(std::min(credentials.find_first_not_of(' '), credentials.size()));
+  }
+  for(const std::shared_ptr<const anch::rest::Authenticator>& authenticator : _security->authenticators) {
+    if(!equalsIgnoreCase(authenticator->scheme(), scheme)) {
+      continue;
+    }
+    std::optional<Principal> principal = authenticator->authenticate(credentials);
+    if(!principal) {
+      throw HttpException(Status::UNAUTHORIZED).header(anch::rest::header::WWW_AUTHENTICATE, authenticator->rejection());
+    }
+    return principal;
+  }
+  return std::nullopt; // Unknown scheme: anonymous
+}
+
+void
+Api::authorize(const Route& route) const {
+  const Access access = route.getAccess().value_or(_security ? _security->defaultAccess : Access::ANONYMOUS);
+  if(access == Access::ANONYMOUS) {
+    return;
+  }
+  const Principal* principal = _security ? SecurityContext::current() : nullptr;
+  if(principal == nullptr) {
+    throw HttpException(Status::UNAUTHORIZED);
+  }
+  const std::set<std::string, std::less<>>& roles = route.getRoles();
+  if(!roles.empty() && std::none_of(roles.begin(), roles.end(), [principal](const std::string& role) {
+    return principal->hasRole(role);
+  })) {
+    throw HttpException(Status::FORBIDDEN);
   }
 }
 
 Response
-Api::error(const Request& request, Status status, const char* message) const noexcept {
+Api::error(const Request& request, Status status, const char* message, const Headers& headers) const noexcept {
   try {
     Response response(status);
     if(*message != '\0') {
       response.contentType(anch::codec::Text::mediaType()).body(message);
+    }
+    for(const auto& [name, values] : headers) {
+      for(const std::string& value : values) {
+	response.getHeaders().add(name, value);
+      }
+    }
+    if(status == Status::UNAUTHORIZED && _security && !response.getHeaders().has(anch::rest::header::WWW_AUTHENTICATE)) {
+      for(const std::shared_ptr<const anch::rest::Authenticator>& authenticator : _security->authenticators) {
+	response.getHeaders().add(anch::rest::header::WWW_AUTHENTICATE, authenticator->challenge());
+      }
     }
     addCorsHeaders(request, response);
     return response;
@@ -489,6 +582,7 @@ Api::dispatch(Request& request) {
 	continue;
       }
       Route& route = *iter->second;
+      authorize(route);
       std::map<std::string, std::string, std::less<>> named;
       for(std::size_t i = 0 ; i < match.parameters.size() ; ++i) {
 	named.emplace(route.getParameterNames()[i], match.parameters[i]);

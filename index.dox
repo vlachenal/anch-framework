@@ -39,7 +39,7 @@
  * | \ref page_codec "anch-codec" | Codecs (media types, negotiation) and format plugins: JSON, CSV, XML, Protocol Buffers, Thrift |
  * | \ref page_cache "anch-cache" | Cache API, local cache (segmented LRU, weights, expirations, single load of a key) and distributed caches: memcached, Redis |
  * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ, STOMP (RabbitMQ, ActiveMQ, Artemis), Kafka, Redis streams |
- * | \ref page_rest "anch-rest" | REST API declaration (nginx module), HTTP client (libcurl), Protobuf / gRPC / Connect and Thrift RPC |
+ * | \ref page_rest "anch-rest" | REST API declaration and security (nginx module), HTTP client (libcurl), Protobuf / gRPC / Connect and Thrift RPC |
  * | \ref page_oas "anch-oas" | OpenAPI 3.0 models generator (\c anch-oas-gen ) |
  *
  * \c anch-app (application bootstrap) is a work in progress and is not documented yet.
@@ -103,7 +103,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  *   anch-msg-redis: anch-msg, anch-network, hiredis
  * - anch-cache: anch-codec, anch-conf, anch-log ; anch-cache-memcached: anch-cache, anch-network, anch-crypto ;
  *   anch-cache-redis: anch-cache, anch-network, anch-crypto, hiredis
- * - anch-rest: anch-codec-json, anch-uuid
+ * - anch-rest: anch-codec-json, anch-uuid (anch-rest-server: anch-crypto ; anch-rest-jwt: anch-json-jwt)
  * - anch-oas: anch-json ; anch-xsd when it is built (XML schemas of the models)
  *
  * \section version_sec Versions
