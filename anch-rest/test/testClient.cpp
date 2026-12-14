@@ -25,6 +25,7 @@
 #include "rest/client.hpp"
 #include "rest/formCodec.hpp"
 #include "rest/multipartCodec.hpp"
+#include "rest/securityContext.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -380,10 +381,48 @@ testFilters() {
 }
 
 void
-testBase64() {
-  anch::ut::assertThat(anch::rest::base64Encode("Aladdin:open sesame") == "QWxhZGRpbjpvcGVuIHNlc2FtZQ==", "Unexpected encoding");
-  anch::ut::assertThat(anch::rest::base64Encode("") == "" && anch::rest::base64Encode("f") == "Zg==" && anch::rest::base64Encode("fo") == "Zm8="
-		       && anch::rest::base64Encode("foo") == "Zm9v" && anch::rest::base64Encode("\xff\xfe") == "//4=", "Unexpected padding");
+testPropagateAuth() {
+  auto authorization = [](Fixture& fixture) {
+    return std::string(fixture.transport->headers.get("Authorization").value_or("<none>"));
+  };
+  // Token of the request being served
+  Fixture fixture;
+  fixture.client.filter(anch::rest::propagateAuth([]() { return std::string("service-token"); }));
+  anch::rest::Principal caller{.name = "alice", .scheme = "Bearer", .token = "alice-token"};
+  {
+    anch::rest::SecurityContext::Scope scope(&caller);
+    fixture.client.get("/").send();
+    anch::ut::assertThat(authorization(fixture) == "Bearer alice-token", "Caller token expected: '{}'", authorization(fixture));
+    // Overridden by the call
+    fixture.client.get("/").header("Authorization", "Bearer other").send();
+    anch::ut::assertThat(authorization(fixture) == "Bearer other", "Call header expected: '{}'", authorization(fixture));
+  }
+  // Fallback without principal or without token (Basic)
+  fixture.client.get("/").send();
+  anch::ut::assertThat(authorization(fixture) == "Bearer service-token", "Fallback token expected: '{}'", authorization(fixture));
+  anch::rest::Principal basic{.name = "bob", .scheme = "Basic"};
+  {
+    anch::rest::SecurityContext::Scope scope(&basic);
+    fixture.client.get("/").send();
+    anch::ut::assertThat(authorization(fixture) == "Bearer service-token", "Basic credentials must not be propagated: '{}'", authorization(fixture));
+  }
+  // Without fallback: anonymous call
+  Fixture anonymous;
+  anonymous.client.filter(anch::rest::propagateAuth());
+  anonymous.client.get("/").send();
+  anch::ut::assertThat(authorization(anonymous) == "<none>", "No authorization expected: '{}'", authorization(anonymous));
+  // Overridden by a filter declared after
+  Fixture overridden;
+  overridden.client.filter(anch::rest::propagateAuth()).filter(anch::rest::bearerAuth("forced"));
+  {
+    anch::rest::SecurityContext::Scope scope(&caller);
+    overridden.client.get("/").send();
+  }
+  anch::ut::assertThat(authorization(overridden) == "Bearer forced", "Later filter has to override: '{}'", authorization(overridden));
+}
+
+void
+testBasicAuth() {
   Fixture fixture;
   fixture.client.filter(anch::rest::basicAuth("Aladdin", "open sesame"));
   fixture.client.get("/").send();
@@ -465,6 +504,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("http-error", testHttpError)
     .add("filters", testFilters)
     .add("auth-filters", testAuthFilters)
-    .add("base64", testBase64)
+    .add("propagate-auth", testPropagateAuth)
+    .add("basic-auth", testBasicAuth)
     ;
 }

@@ -221,8 +221,11 @@ namespace anch::rest {
     /*! Access rule (default access of \ref Api when empty) */
     std::optional<anch::rest::Access> _access;
 
-    /*! Roles: one of them is required (authenticated callers only when not empty) */
-    std::set<std::string, std::less<>> _roles;
+    /*! Role requirements: every role of one of them is required (authenticated callers only when not empty) */
+    std::vector<std::set<std::string, std::less<>>> _requirements;
+
+    /*! Accepted schemes (authenticated callers only when not empty), every scheme of \ref Api when empty */
+    std::set<std::string, std::less<>> _schemes;
     // Attributes -
 
     // Constructors +
@@ -313,13 +316,22 @@ namespace anch::rest {
     const std::optional<anch::rest::Access>& getAccess() const noexcept;
 
     /*!
-     * Roles getter
+     * Role requirements getter
      *
-     * \return the roles: one of them is required
+     * \return the role requirements: every role of one of them is required
      *
      * \since 0.5
      */
-    const std::set<std::string, std::less<>>& getRoles() const noexcept;
+    const std::vector<std::set<std::string, std::less<>>>& getRequirements() const noexcept;
+
+    /*!
+     * Accepted schemes getter
+     *
+     * \return the accepted schemes (every scheme when empty)
+     *
+     * \since 0.5
+     */
+    const std::set<std::string, std::less<>>& getSchemes() const noexcept;
     // Accessors -
 
   };
@@ -453,7 +465,8 @@ namespace anch::rest {
     Endpoint& status(anch::rest::Status status);
 
     /*!
-     * No authentication required: anonymous and authenticated callers (see \ref Api::security )
+     * No authentication required: anonymous and authenticated callers (see \ref Api::security ) ; role requirements and
+     * schemes are removed
      *
      * \return \c this
      *
@@ -462,7 +475,8 @@ namespace anch::rest {
     Endpoint& anonymous();
 
     /*!
-     * Authenticated callers only: \c 401 for anonymous callers (see \ref Api::security )
+     * Authenticated callers only: \c 401 for anonymous callers (see \ref Api::security ) ; role requirements are
+     * removed
      *
      * \return \c this
      *
@@ -483,6 +497,36 @@ namespace anch::rest {
      * \since 0.5
      */
     Endpoint& roles(std::set<std::string, std::less<>> roles);
+
+    /*!
+     * Authenticated callers with every role of one of the requirements ( \c {{"read", "write"}, {"admin"}} : \c read
+     * and \c write , or \c admin ; security requirements and scopes of OpenAPI): \c 401 for anonymous callers,
+     * \c 403 otherwise (see \ref Api::security )
+     *
+     * \param requirements the role requirements
+     *
+     * \return \c this
+     *
+     * \throw std::invalid_argument no requirement or empty requirement
+     *
+     * \since 0.5
+     */
+    Endpoint& requirements(std::vector<std::set<std::string, std::less<>>> requirements);
+
+    /*!
+     * Authenticated callers with one of the schemes ( \ref Authenticator::scheme , compared case insensitively):
+     * \c 401 with the challenges of these schemes otherwise (see \ref Api::security ). Other rules still apply
+     * ( \c .roles() , \c .requirements() ).
+     *
+     * \param schemes the accepted schemes
+     *
+     * \return \c this
+     *
+     * \throw std::invalid_argument no scheme
+     *
+     * \since 0.5
+     */
+    Endpoint& schemes(std::set<std::string, std::less<>> schemes);
 
     /*!
      * Execute endpoint

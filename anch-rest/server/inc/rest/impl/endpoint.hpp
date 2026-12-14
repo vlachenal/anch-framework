@@ -19,6 +19,7 @@
 */
 #pragma once
 
+#include <algorithm>
 #include <exception>
 #include <memory>
 #include <stdexcept>
@@ -87,7 +88,8 @@ namespace anch::rest {
   Endpoint<F>&
   Endpoint<F>::anonymous() {
     _access = anch::rest::Access::ANONYMOUS;
-    _roles.clear();
+    _requirements.clear();
+    _schemes.clear();
     return *this;
   }
 
@@ -95,7 +97,7 @@ namespace anch::rest {
   Endpoint<F>&
   Endpoint<F>::authenticated() {
     _access = anch::rest::Access::AUTHENTICATED;
-    _roles.clear();
+    _requirements.clear();
     return *this;
   }
 
@@ -106,7 +108,32 @@ namespace anch::rest {
       throw std::invalid_argument("Route " + _pattern + ": at least one role is required");
     }
     _access = anch::rest::Access::AUTHENTICATED;
-    _roles = std::move(roles);
+    _requirements.clear();
+    for(const std::string& role : roles) {
+      _requirements.push_back({role});
+    }
+    return *this;
+  }
+
+  template<typename F>
+  Endpoint<F>&
+  Endpoint<F>::requirements(std::vector<std::set<std::string, std::less<>>> requirements) {
+    if(requirements.empty() || std::ranges::any_of(requirements, [](const auto& roles) { return roles.empty(); })) {
+      throw std::invalid_argument("Route " + _pattern + ": empty role requirement");
+    }
+    _access = anch::rest::Access::AUTHENTICATED;
+    _requirements = std::move(requirements);
+    return *this;
+  }
+
+  template<typename F>
+  Endpoint<F>&
+  Endpoint<F>::schemes(std::set<std::string, std::less<>> schemes) {
+    if(schemes.empty()) {
+      throw std::invalid_argument("Route " + _pattern + ": at least one scheme is required");
+    }
+    _access = anch::rest::Access::AUTHENTICATED;
+    _schemes = std::move(schemes);
     return *this;
   }
 

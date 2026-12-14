@@ -57,7 +57,8 @@ if(ANCH_REST_CLIENT_LIB)
   anch_add_library(anch-rest-client
     INCLUDE_DIRS client/inc
     SOURCES ${client_sources}
-    PUBLIC_DEPS anch::rest-common)
+    PUBLIC_DEPS anch::rest-common
+    PRIVATE_DEPS anch::crypto) # Basic credentials (base64)
 
   if(ANCH_REST_CURL)
     find_package(CURL QUIET)

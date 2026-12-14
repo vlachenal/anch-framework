@@ -24,11 +24,15 @@
 #include <span>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "crypto/bytes.hpp"
 
 #include "rest/httpException.hpp"
 
+using anch::rest::ApiKeyAuthenticator;
+using anch::rest::ApiKeyCheck;
+using anch::rest::ApiKeyLocation;
 using anch::rest::Authenticator;
 using anch::rest::BasicAuthenticator;
 using anch::rest::BasicCheck;
@@ -36,13 +40,10 @@ using anch::rest::BearerAuthenticator;
 using anch::rest::BearerCheck;
 using anch::rest::HttpException;
 using anch::rest::Principal;
-using anch::rest::SecurityContext;
+using anch::rest::Request;
 using anch::rest::Status;
 
 namespace {
-
-  /*! Principal of the current thread */
-  thread_local const Principal* currentPrincipal = nullptr;
 
   /*!
    * Quote a realm (quoted-string of RFC 9110)
@@ -68,6 +69,54 @@ namespace {
     }
     quoted.push_back('"');
     return quoted;
+  }
+
+  /*!
+   * Compare strings case insensitively (ASCII)
+   *
+   * \param left the first string
+   * \param right the second string
+   *
+   * \return \c true when they are equal
+   */
+  bool
+  equalsIgnoreCase(std::string_view left, std::string_view right) noexcept {
+    return std::ranges::equal(left, right, [](char l, char r) {
+      auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; };
+      return lower(l) == lower(r);
+    });
+  }
+
+  /*!
+   * Check if a string is a token (RFC 9110 tchar)
+   *
+   * \param value the string
+   *
+   * \return \c true when it is a non empty token
+   */
+  bool
+  isToken(std::string_view value) noexcept {
+    static constexpr std::string_view SPECIALS = "!#$%&'*+-.^_`|~";
+    return !value.empty() && std::all_of(value.begin(), value.end(), [](char c) {
+      return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+	|| SPECIALS.find(c) != std::string_view::npos;
+    });
+  }
+
+  /*!
+   * Trim spaces and tabulations
+   *
+   * \param value the string
+   *
+   * \return the trimmed string
+   */
+  std::string_view
+  trim(std::string_view value) noexcept {
+    const std::size_t start = value.find_first_not_of(" \t");
+    if(start == std::string_view::npos) {
+      return {};
+    }
+    return value.substr(start, value.find_last_not_of(" \t") - start + 1);
   }
 
   /*!
@@ -160,39 +209,32 @@ namespace {
 
 }
 
-// Principal +
-bool
-Principal::hasRole(std::string_view role) const {
-  return roles.contains(role);
-}
-// Principal -
-
-// Security context +
-SecurityContext::Scope::Scope(const Principal* principal) noexcept: _previous(currentPrincipal) {
-  currentPrincipal = principal;
-}
-
-SecurityContext::Scope::~Scope() noexcept {
-  currentPrincipal = _previous;
-}
-
-const Principal*
-SecurityContext::current() noexcept {
-  return currentPrincipal;
-}
-
-const Principal&
-SecurityContext::principal() {
-  if(currentPrincipal == nullptr) {
-    throw HttpException(Status::UNAUTHORIZED);
-  }
-  return *currentPrincipal;
-}
-// Security context -
-
 // Authenticator +
 Authenticator::~Authenticator() {
   // Nothing to do
+}
+
+std::optional<std::string>
+Authenticator::credentials(const Request& request) const {
+  const std::vector<std::string>& values = request.getHeaders().getAll(anch::rest::header::AUTHORIZATION);
+  if(values.empty()) {
+    return std::nullopt;
+  }
+  if(values.size() > 1) {
+    throw HttpException(Status::BAD_REQUEST);
+  }
+  // credentials = auth-scheme [ 1*SP token68 ]
+  const std::string_view value = values.front();
+  const std::size_t space = value.find(' ');
+  if(!equalsIgnoreCase(value.substr(0, space), scheme())) {
+    return std::nullopt;
+  }
+  if(space == std::string_view::npos) {
+    return std::string();
+  }
+  std::string_view credentials = value.substr(space);
+  credentials.remove_prefix(std::min(credentials.find_first_not_of(' '), credentials.size()));
+  return std::string(credentials);
 }
 
 std::string
@@ -270,6 +312,7 @@ BearerAuthenticator::authenticate(std::string_view credentials) const {
   std::optional<Principal> principal = _check(credentials);
   if(principal) {
     principal->scheme = scheme();
+    principal->token = std::string(credentials);
   }
   return principal;
 }
@@ -284,3 +327,85 @@ BearerAuthenticator::rejection() const {
   return "Bearer " + _realm + ", error=\"invalid_token\"";
 }
 // Bearer -
+
+// API key +
+ApiKeyAuthenticator::ApiKeyAuthenticator(std::string_view scheme, std::string_view name, ApiKeyLocation location,
+					 ApiKeyCheck check):
+  _scheme(scheme),
+  _name(name),
+  _location(location),
+  _check(std::move(check)) {
+  if(!isToken(_scheme) || !isToken(_name)) {
+    throw std::invalid_argument("API key authentication: invalid scheme or name");
+  }
+  if(!_check) {
+    throw std::invalid_argument("API key authentication: no key check");
+  }
+}
+
+std::string_view
+ApiKeyAuthenticator::scheme() const noexcept {
+  return _scheme;
+}
+
+std::optional<std::string>
+ApiKeyAuthenticator::credentials(const Request& request) const {
+  switch(_location) {
+  case ApiKeyLocation::HEADER: {
+    const std::vector<std::string>& values = request.getHeaders().getAll(_name);
+    if(values.empty()) {
+      return std::nullopt;
+    }
+    if(values.size() > 1) {
+      throw HttpException(Status::BAD_REQUEST);
+    }
+    return std::string(trim(values.front()));
+  }
+  case ApiKeyLocation::QUERY: {
+    std::optional<std::string_view> value = request.getQueryParameter(_name);
+    if(!value) {
+      return std::nullopt;
+    }
+    return std::string(*value);
+  }
+  case ApiKeyLocation::COOKIE:
+    // cookie-string = cookie-pair *( ";" SP cookie-pair ), cookie-pair = name "=" ["] value ["]
+    for(std::string_view header : request.getHeaders().getAll(anch::rest::header::COOKIE)) {
+      while(!header.empty()) {
+	const std::size_t end = std::min(header.find(';'), header.size());
+	const std::string_view pair = trim(header.substr(0, end));
+	header.remove_prefix(std::min(end + 1, header.size()));
+	const std::size_t equal = pair.find('=');
+	if(equal == std::string_view::npos || pair.substr(0, equal) != _name) {
+	  continue;
+	}
+	std::string_view value = pair.substr(equal + 1);
+	if(value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+	  value = value.substr(1, value.size() - 2);
+	}
+	return std::string(value);
+      }
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+std::optional<Principal>
+ApiKeyAuthenticator::authenticate(std::string_view credentials) const {
+  if(credentials.empty()) {
+    return std::nullopt;
+  }
+  std::optional<Principal> principal = _check(credentials);
+  if(principal) {
+    principal->scheme = _scheme;
+  }
+  return principal;
+}
+
+std::string
+ApiKeyAuthenticator::challenge() const {
+  static constexpr std::string_view LOCATIONS[] = {"header", "query", "cookie"};
+  return "ApiKey name=\"" + _name + "\", in=\"" + std::string(LOCATIONS[static_cast<std::size_t>(_location)]) + '"';
+}
+// API key -

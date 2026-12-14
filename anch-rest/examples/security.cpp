@@ -90,6 +90,16 @@ main() {
   //! [bearer]
   static_cast<void>(apiKeys);
 
+  //! [apikey]
+  auto partners = std::make_shared<const anch::rest::ApiKeyAuthenticator>("partner_key", "X-API-Key",
+    anch::rest::ApiKeyLocation::HEADER, [](std::string_view key) -> std::optional<anch::rest::Principal> {
+      if(key == "partner-1-key") { // Example only: compare key hashes in constant time
+	return anch::rest::Principal{.name = "partner-1", .roles = {"read:pets"}};
+      }
+      return std::nullopt;
+    });
+  //! [apikey]
+
   //! [jwt]
   auto secret = std::make_shared<const anch::crypto::SecretKey>(std::size_t{32});
   anch::jwt::Verifier verifier({anch::jwt::VerificationKey::hmac(anch::jwt::Algorithm::HS256, secret)},
@@ -100,12 +110,14 @@ main() {
 
   //! [api]
   anch::rest::Api api;
-  api.security({.authenticators = {basic, jwt}}); // routes are authenticated by default
+  api.security({.authenticators = {basic, jwt, partners}}); // routes are authenticated by default
   api.get("/health", []() { return anch::rest::Response().body("UP"); }).anonymous();
   api.get("/me", []() {
     return anch::rest::Response().body(anch::rest::SecurityContext::principal().name);
   });
   api.get("/pets", []() { return anch::rest::Response().body("[]"); }).roles({"admin", "read:pets"});
+  api.put("/pets/{id}", [](const std::string&) {}).requirements({{"read:pets", "write:pets"}, {"admin"}}); // OpenAPI scopes
+  api.get("/partners/pets", []() { return anch::rest::Response().body("[]"); }).schemes({"partner_key"});
   api.del("/pets/{id}", [](const std::string& id) {
     //! [context]
     const User* user = anch::rest::SecurityContext::details<User>(); // nullptr: not authenticated by Basic

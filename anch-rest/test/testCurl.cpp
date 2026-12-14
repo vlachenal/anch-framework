@@ -333,6 +333,22 @@ testSecurity() {
   Response anonymous = call(nullptr);
   anch::ut::assertThat(anonymous.getStatus() == Status::UNAUTHORIZED
 		       && anonymous.getHeaders().getAll("WWW-Authenticate").size() == 2, "Anonymous: {}", anch::rest::code(anonymous.getStatus()));
+
+  // Propagation: a front service calls the secured service with the token of its caller
+  Client backend(std::make_unique<CurlTransport>(TransportConfig()), securedServer.url());
+  backend.filter(anch::rest::propagateAuth());
+  Api front;
+  front.security({.authenticators = {std::make_shared<const anch::rest::BearerAuthenticator>("front", [](std::string_view token)
+    -> std::optional<anch::rest::Principal> {
+    return anch::rest::Principal{.name = "front:" + std::string(token)};
+  })}});
+  front.get("/relay", [&backend]() { return backend.get("/me").accept<Text>().as<std::string>(); }).produces<Text>();
+  front.validate();
+  HttpTestServer frontServer(front);
+  Client caller(std::make_unique<CurlTransport>(TransportConfig()), frontServer.url());
+  caller.filter(anch::rest::bearerAuth("token"));
+  const std::string relayed = caller.get("/relay").accept<Text>().as<std::string>();
+  anch::ut::assertThat(relayed == "service", "Token of the caller has to be propagated: '{}'", relayed);
 }
 
 // R3: streamed body (with Content-Length) is rewound to follow a 307 redirection

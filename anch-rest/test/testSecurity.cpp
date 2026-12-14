@@ -21,6 +21,7 @@
 #include "rest/httpException.hpp"
 #include "rest/security.hpp"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -308,6 +309,76 @@ testConfiguration() {
 }
 
 void
+testRequirements() {
+  Api api;
+  auto key = std::make_shared<const anch::rest::ApiKeyAuthenticator>("api_key", "X-API-Key", anch::rest::ApiKeyLocation::HEADER,
+    [](std::string_view value) -> std::optional<Principal> {
+      if(value == "key-1") {
+	return Principal{.name = "key-1", .roles = {"read"}};
+      }
+      return std::nullopt;
+    });
+  api.security({.authenticators = {basicAuthenticator(), bearerAuthenticator(), key}});
+  api.get("/stock", []() { return Response().body(SecurityContext::principal().scheme); })
+    .requirements({{"read", "write"}, {"admin"}});
+  api.get("/bearer", []() { return Response(); }).schemes({"bearer"});
+  api.get("/key", []() { return Response(); }).schemes({"api_key"}).roles({"read"});
+  api.validate();
+  // Every role of one requirement
+  expectStatus(call(api, Method::GET, "/stock", {{"Authorization", basic("alice:secret:with:colons")}}), Status::OK, "admin");
+  expectStatus(call(api, Method::GET, "/stock", {{"Authorization", basic("bob:pwd")}}), Status::FORBIDDEN, "user only");
+  expectStatus(call(api, Method::GET, "/stock", {{"X-API-Key", "key-1"}}), Status::FORBIDDEN, "read without write");
+  // Schemes
+  expectStatus(call(api, Method::GET, "/bearer", {{"Authorization", "Bearer valid-token"}}), Status::OK, "accepted scheme");
+  Response other = call(api, Method::GET, "/bearer", {{"Authorization", basic("alice:secret:with:colons")}});
+  expectStatus(other, Status::UNAUTHORIZED, "other scheme");
+  anch::ut::assertThat(challenges(other) == std::vector<std::string>{"Bearer realm=\"pets\""}, "Challenge of the accepted scheme only");
+  Response anonymous = call(api, Method::GET, "/key");
+  anch::ut::assertThat(challenges(anonymous) == std::vector<std::string>{"ApiKey name=\"X-API-Key\", in=\"header\""},
+		       "API key challenge expected");
+  expectStatus(call(api, Method::GET, "/key", {{"x-api-key", " key-1 "}}), Status::OK, "API key");
+  Response refused = call(api, Method::GET, "/key", {{"X-API-Key", "key-2"}});
+  expectStatus(refused, Status::UNAUTHORIZED, "refused key");
+  expectStatus(call(api, Method::GET, "/key", {{"X-API-Key", "key-1"}, {"X-API-Key", "key-1"}}), Status::BAD_REQUEST, "two keys");
+  // Query and cookie keys
+  for(const auto location : {anch::rest::ApiKeyLocation::QUERY, anch::rest::ApiKeyLocation::COOKIE}) {
+    Api other;
+    other.security({.authenticators = {std::make_shared<const anch::rest::ApiKeyAuthenticator>("api_key", "key", location,
+      [](std::string_view value) -> std::optional<Principal> {
+	return value == "k 1" ? std::optional<Principal>(Principal{.name = "k"}) : std::nullopt;
+      })}});
+    other.get("/", []() { return Response().body(SecurityContext::principal().name); });
+    const bool query = location == anch::rest::ApiKeyLocation::QUERY;
+    Response ok = query ? call(other, Method::GET, "/?key=k%201")
+      : call(other, Method::GET, "/", {{"Cookie", "a=b; key=\"k 1\"; c=d"}});
+    anch::ut::assertThat(bodyOf(ok) == "k", "{}: key expected, found {}", query ? "query" : "cookie", anch::rest::code(ok.getStatus()));
+    expectStatus(query ? call(other, Method::GET, "/?other=1") : call(other, Method::GET, "/", {{"Cookie", "keys=1"}}),
+		 Status::UNAUTHORIZED, "no key");
+  }
+  // Invalid configurations
+  Api unknown;
+  unknown.security({.authenticators = {basicAuthenticator()}});
+  unknown.get("/", []() { return Response(); }).schemes({"Bearer"});
+  try {
+    unknown.validate();
+    anch::ut::assertTrue(false, "Scheme without authenticator has to be refused");
+  } catch(const std::logic_error&) {
+    // Expected
+  }
+  for(auto invalid : {std::function<void()>([]() { Api a; a.get("/", []() { return Response(); }).requirements({{"a"}, {}}); }),
+		      std::function<void()>([]() { Api a; a.get("/", []() { return Response(); }).schemes({}); }),
+		      std::function<void()>([]() { anch::rest::ApiKeyAuthenticator("api key", "X", anch::rest::ApiKeyLocation::HEADER,
+										  [](std::string_view) { return std::optional<Principal>(); }); })}) {
+    try {
+      invalid();
+      anch::ut::assertTrue(false, "Invalid configuration has to be refused");
+    } catch(const std::invalid_argument&) {
+      // Expected
+    }
+  }
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH REST security unit tests")
@@ -317,5 +388,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("access-rules", testAccessRules)
     .add("context", testContext)
     .add("configuration", testConfiguration)
+    .add("requirements", testRequirements)
     ;
 }

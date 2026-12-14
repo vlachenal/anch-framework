@@ -39,6 +39,9 @@ using anch::oas::ResponseObject;
 using anch::oas::OpenAPI;
 using anch::oas::Scalar;
 using anch::oas::Schema;
+using anch::oas::SecurityRequirement;
+using anch::oas::SecurityRequirements;
+using anch::oas::SecurityScheme;
 using anch::oas::XmlObject;
 
 
@@ -294,6 +297,105 @@ struct anch::Mapping<ResponseObject> {
   }
 };
 
+// Security requirement: object of arrays of strings +
+namespace {
+
+  /*!
+   * Security requirements mapper: array of objects whose members are arrays of scopes
+   */
+  class SecurityRequirementsMapper: public anch::json::GenericMapper<SecurityRequirementsMapper, SecurityRequirements> {
+  public:
+    /*! \ref SecurityRequirementsMapper constructor */
+    SecurityRequirementsMapper(): anch::json::GenericMapper<SecurityRequirementsMapper, SecurityRequirements>() {
+      // Nothing to do
+    }
+
+    /*!
+     * Write security requirements (not used: documents are read only)
+     *
+     * \param value the security requirements
+     * \param context the writer context
+     */
+    void
+    serializeValue(const SecurityRequirements& value, anch::json::WriterContext& context) const {
+      context.beginArray();
+      for(const SecurityRequirement& requirement : value.requirements) {
+	context.next();
+	context.beginObject();
+	for(const auto& [name, scopes] : requirement.schemes) {
+	  context.next();
+	  context.writeField(name);
+	  context.beginArray();
+	  for(const std::string& scope : scopes) {
+	    context.next();
+	    context.writeString(scope);
+	  }
+	  context.endArray();
+	}
+	context.endObject();
+      }
+      context.endArray();
+    }
+
+    /*!
+     * Read security requirements
+     *
+     * \param value the security requirements
+     * \param context the reader context
+     *
+     * \return \c false when the value is \c null
+     */
+    bool
+    deserializeValue(SecurityRequirements& value, anch::json::ReaderContext& context) const {
+      value.requirements.clear();
+      return anch::json::lexArray([&value](anch::json::ReaderContext& ctx) {
+	SecurityRequirement& requirement = value.requirements.emplace_back();
+	if(!anch::json::lexMap([&requirement](const std::string& name, anch::json::ReaderContext& member) {
+	  std::vector<std::string>& scopes = requirement.schemes[name];
+	  anch::json::lexArray([&scopes](anch::json::ReaderContext& item) {
+	    std::string scope;
+	    if(!anch::json::lexString(scope, item)) {
+	      throw anch::json::MappingError(anch::json::ErrorCode::INVALID_FORMAT, item, "Scope can not be null");
+	    }
+	    scopes.push_back(std::move(scope));
+	    return true;
+	  }, member);
+	}, ctx)) {
+	  throw anch::json::MappingError(anch::json::ErrorCode::INVALID_FORMAT, ctx, "Security requirement can not be null");
+	}
+	return true;
+      }, context);
+    }
+  };
+
+}
+
+template<>
+class anch::json::Factory<SecurityRequirements> {
+public:
+  static const auto&
+  getInstance() {
+    static SecurityRequirementsMapper instance;
+    return instance;
+  }
+};
+// Security requirement -
+
+template<>
+struct anch::Mapping<SecurityScheme> {
+  static void
+  registerObject(anch::ObjectMapper<SecurityScheme> auto& mapper) {
+    mapper
+      .registerField("type", &SecurityScheme::type)
+      .registerField("scheme", &SecurityScheme::scheme)
+      .registerField("bearerFormat", &SecurityScheme::bearerFormat)
+      .registerField("name", &SecurityScheme::name)
+      .registerField("in", &SecurityScheme::in)
+      .registerField("description", &SecurityScheme::description)
+      ;
+  }
+};
+
 template<>
 struct anch::Mapping<Operation> {
   static void
@@ -306,6 +408,7 @@ struct anch::Mapping<Operation> {
       .registerField("parameters", &Operation::parameters)
       .registerField("requestBody", &Operation::requestBody)
       .registerField("responses", &Operation::responses)
+      .registerField("security", &Operation::security)
       ;
   }
 };
@@ -348,6 +451,7 @@ struct anch::Mapping<Components> {
       .registerField("parameters", &Components::parameters)
       .registerField("requestBodies", &Components::requestBodies)
       .registerField("responses", &Components::responses)
+      .registerField("securitySchemes", &Components::securitySchemes)
       ;
   }
 };
@@ -361,6 +465,7 @@ struct anch::Mapping<OpenAPI> {
       .registerField("info", &OpenAPI::info)
       .registerField("paths", &OpenAPI::paths)
       .registerField("components", &OpenAPI::components)
+      .registerField("security", &OpenAPI::security)
       ;
   }
 };

@@ -306,6 +306,14 @@ Api::validate() const {
       if(!error && !_security && route->getAccess() == Access::AUTHENTICATED) {
 	error = "authentication is required but security is not configured (Api::security)";
       }
+      for(const std::string& scheme : route->getSchemes()) {
+	if(!error && _security && std::none_of(_security->authenticators.begin(), _security->authenticators.end(),
+					      [&scheme](const auto& authenticator) {
+						return equalsIgnoreCase(scheme, authenticator->scheme());
+					      })) {
+	  error = "no authenticator for scheme " + scheme;
+	}
+      }
       if(error) {
 	errors += std::string(anch::rest::toString(method)) + ' ' + route->getPattern() + ": " + *error + '\n';
       }
@@ -348,33 +356,19 @@ Api::authenticate(const Request& request) const {
   if(!_security) {
     return std::nullopt;
   }
-  const std::vector<std::string>& values = request.getHeaders().getAll(anch::rest::header::AUTHORIZATION);
-  if(values.empty()) {
-    return std::nullopt;
-  }
-  if(values.size() > 1) {
-    throw HttpException(Status::BAD_REQUEST);
-  }
-  // credentials = auth-scheme [ 1*SP token68 ]
-  const std::string_view value = values.front();
-  const std::size_t space = value.find(' ');
-  const std::string_view scheme = value.substr(0, space);
-  std::string_view credentials;
-  if(space != std::string_view::npos) {
-    credentials = value.substr(space);
-    credentials.remove_prefix(std::min(credentials.find_first_not_of(' '), credentials.size()));
-  }
+  // First authenticator which finds credentials in the request
   for(const std::shared_ptr<const anch::rest::Authenticator>& authenticator : _security->authenticators) {
-    if(!equalsIgnoreCase(authenticator->scheme(), scheme)) {
+    const std::optional<std::string> credentials = authenticator->credentials(request);
+    if(!credentials) {
       continue;
     }
-    std::optional<Principal> principal = authenticator->authenticate(credentials);
+    std::optional<Principal> principal = authenticator->authenticate(*credentials);
     if(!principal) {
       throw HttpException(Status::UNAUTHORIZED).header(anch::rest::header::WWW_AUTHENTICATE, authenticator->rejection());
     }
     return principal;
   }
-  return std::nullopt; // Unknown scheme: anonymous
+  return std::nullopt; // No credentials or unknown scheme: anonymous
 }
 
 void
@@ -384,12 +378,29 @@ Api::authorize(const Route& route) const {
     return;
   }
   const Principal* principal = _security ? SecurityContext::current() : nullptr;
+  // Accepted schemes: challenges of these schemes only
+  const std::set<std::string, std::less<>>& schemes = route.getSchemes();
+  if(!schemes.empty() && _security
+     && (principal == nullptr || std::none_of(schemes.begin(), schemes.end(), [principal](const std::string& scheme) {
+       return equalsIgnoreCase(scheme, principal->scheme);
+     }))) {
+    HttpException error(Status::UNAUTHORIZED);
+    for(const std::shared_ptr<const anch::rest::Authenticator>& authenticator : _security->authenticators) {
+      if(std::any_of(schemes.begin(), schemes.end(), [&authenticator](const std::string& scheme) {
+	return equalsIgnoreCase(scheme, authenticator->scheme());
+      })) {
+	error.header(anch::rest::header::WWW_AUTHENTICATE, authenticator->challenge());
+      }
+    }
+    throw error;
+  }
   if(principal == nullptr) {
     throw HttpException(Status::UNAUTHORIZED);
   }
-  const std::set<std::string, std::less<>>& roles = route.getRoles();
-  if(!roles.empty() && std::none_of(roles.begin(), roles.end(), [principal](const std::string& role) {
-    return principal->hasRole(role);
+  // Every role of one of the requirements
+  const std::vector<std::set<std::string, std::less<>>>& requirements = route.getRequirements();
+  if(!requirements.empty() && std::none_of(requirements.begin(), requirements.end(), [principal](const auto& roles) {
+    return std::all_of(roles.begin(), roles.end(), [principal](const std::string& role) { return principal->hasRole(role); });
   })) {
     throw HttpException(Status::FORBIDDEN);
   }

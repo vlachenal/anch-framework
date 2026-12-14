@@ -20,6 +20,9 @@
 #include "rest/auth.hpp"
 
 #include "rest/headers.hpp"
+#include "rest/securityContext.hpp"
+
+#include "crypto/b2t/base64.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -70,35 +73,6 @@ namespace {
 
 }
 
-std::string
-anch::rest::base64Encode(std::string_view value) {
-  static constexpr std::string_view ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string res;
-  res.reserve((value.size() + 2) / 3 * 4);
-  std::size_t i = 0;
-  for(; i + 2 < value.size() ; i += 3) {
-    const uint32_t block = (static_cast<uint32_t>(static_cast<unsigned char>(value[i])) << 16)
-      | (static_cast<uint32_t>(static_cast<unsigned char>(value[i + 1])) << 8)
-      | static_cast<uint32_t>(static_cast<unsigned char>(value[i + 2]));
-    res += ALPHABET[(block >> 18) & 0x3F];
-    res += ALPHABET[(block >> 12) & 0x3F];
-    res += ALPHABET[(block >> 6) & 0x3F];
-    res += ALPHABET[block & 0x3F];
-  }
-  const std::size_t rest = value.size() - i;
-  if(rest > 0) {
-    uint32_t block = static_cast<uint32_t>(static_cast<unsigned char>(value[i])) << 16;
-    if(rest == 2) {
-      block |= static_cast<uint32_t>(static_cast<unsigned char>(value[i + 1])) << 8;
-    }
-    res += ALPHABET[(block >> 18) & 0x3F];
-    res += ALPHABET[(block >> 12) & 0x3F];
-    res += (rest == 2) ? ALPHABET[(block >> 6) & 0x3F] : '=';
-    res += '=';
-  }
-  return res;
-}
-
 Filter
 anch::rest::basicAuth(std::string_view user, std::string_view password) {
   if(user.find(':') != std::string_view::npos || hasControl(user) || hasControl(password)) {
@@ -107,7 +81,7 @@ anch::rest::basicAuth(std::string_view user, std::string_view password) {
   std::string credentials(user);
   credentials += ':';
   credentials += password;
-  return authorization("Basic " + anch::rest::base64Encode(credentials));
+  return authorization("Basic " + anch::crypto::Base64::encode(credentials));
 }
 
 Filter
@@ -125,6 +99,24 @@ anch::rest::bearerAuth(TokenProvider provider) {
     const std::string token = provider();
     checkToken(token);
     request.getHeaders().set(anch::rest::header::AUTHORIZATION, "Bearer " + token);
+    return next(request);
+  };
+}
+
+Filter
+anch::rest::propagateAuth(TokenProvider fallback) {
+  return [fallback = std::move(fallback)](Request& request, const Next& next) -> Response {
+    if(!request.getHeaders().has(anch::rest::header::AUTHORIZATION)) {
+      const anch::rest::Principal* principal = anch::rest::SecurityContext::current();
+      std::string token = principal == nullptr ? std::string() : principal->token;
+      if(token.empty() && fallback) {
+	token = fallback();
+      }
+      if(!token.empty()) {
+	checkToken(token);
+	request.getHeaders().set(anch::rest::header::AUTHORIZATION, "Bearer " + token);
+      }
+    }
     return next(request);
   };
 }

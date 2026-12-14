@@ -16,6 +16,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 - anch-sql: the SQLite3 driver creates the database file when it does not exist (SQLite default behavior ; the
   `?mode=rw` URI parameter refuses to create it).
+- anch-rest-client: `base64Encode` removed (use `anch::crypto::Base64::encode`): anch-rest-client depends on
+  anch-crypto.
 - anch-json: `WriterContext` buffers the characters it writes (blocks of `WriterContext::BUFFER_SIZE`): code which
   writes directly in `WriterContext::output` while the context is used has to call the new `flush()` first. Output
   stream errors are reported when the buffer is written. `serialize` of an `anch::Flux` still writes each value as
@@ -37,12 +39,21 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   JWK sets reading and writing.
 - anch-rest-server: endpoints security (`rest/security.hpp`): `Api::security(SecurityOptions)` with Basic
   (`BasicAuthenticator`, RFC 7617) and Bearer (`BearerAuthenticator`, RFC 6750) authentication ; principal of the
-  request in a `thread_local` context (`SecurityContext`, `Principal`) ; access rules of routes (`.anonymous()`,
-  `.authenticated()`, `.roles(...)`), routes authenticated by default once security is enabled ; `401` with
-  `WWW-Authenticate` challenges, `403` without role.
+  request in a `thread_local` context (`SecurityContext`, `Principal`: anch-rest-common, `rest/securityContext.hpp`) ;
+  access rules of routes (`.anonymous()`, `.authenticated()`, `.roles(...)`), routes authenticated by default once
+  security is enabled ; `401` with `WWW-Authenticate` challenges, `403` without role.
 - anch-rest-jwt (built with anch-json-jwt): `JwtAuthenticator`, Bearer authentication with JSON Web Tokens (roles
   read from a configurable claim: array or space separated string, nested members).
+- anch-rest-server: `ApiKeyAuthenticator` (key in a header, a query parameter or a cookie),
+  `Authenticator::credentials(request)` (credentials read by each authenticator) ; route rules `.requirements()`
+  (every role of one of the requirements: OpenAPI scopes) and `.schemes()` (accepted schemes).
+- anch-oas: security generation: access rules of the routes from the security requirements and schemes
+  (`.anonymous()`, `.schemes()`, `.requirements()`), client filters of the API key schemes, security of each operation
+  in the documentation.
 - anch-rest: `HttpException::header` (response headers of an error, such as `Retry-After`).
+- anch-rest-client: `propagateAuth(fallback)`, filter which sends the Bearer token of the request being served
+  (`Principal::token`) to keep the identity of the caller when a service calls another one, or the token of a
+  provider without token to propagate ; overridden by an `Authorization` header of the call.
 - anch-rest-client: `bearerAuth(TokenProvider)`, Bearer authentication filter with a token provider called for each
   request (renewed tokens).
 - anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):

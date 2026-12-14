@@ -60,6 +60,29 @@ if(TARGET anch::rest-server AND TARGET anch::rest-client)
 endif()
 # Form bodies generated from forms.json (anch-rest server and client) -
 
+# Security generated from secured.json (anch-rest server and client) +
+if(TARGET anch::rest-server AND TARGET anch::rest-client)
+  add_custom_command(
+    OUTPUT ${models_dir}/secured.stamp
+    BYPRODUCTS ${models_dir}/secured.hpp ${models_dir}/secured.cpp
+      ${models_dir}/secured-server.hpp ${models_dir}/secured-server.cpp
+      ${models_dir}/secured-client.hpp ${models_dir}/secured-client.cpp
+      ${models_dir}/secured-forms.hpp ${models_dir}/secured-forms.cpp
+    COMMAND anch-oas-gen -i ${CMAKE_CURRENT_SOURCE_DIR}/secured.json -o ${models_dir} -n secured::model -f secured --server --client
+    COMMAND ${CMAKE_COMMAND} -E touch ${models_dir}/secured.stamp
+    DEPENDS anch-oas-gen ${CMAKE_CURRENT_SOURCE_DIR}/secured.json
+    COMMENT "Generating secured pets endpoints")
+  add_custom_target(anch-oas-secured-models DEPENDS ${models_dir}/secured.stamp)
+  anch_add_executable(anch-oas-security-test SOURCES testSecurity.cpp ${models_dir}/secured.cpp
+    ${models_dir}/secured-server.cpp ${models_dir}/secured-client.cpp ${models_dir}/secured-forms.cpp
+    LIBS anch::rest-server anch::rest-client anch::crypto anch::ut)
+  add_dependencies(anch-oas-security-test anch-oas-secured-models)
+  target_include_directories(anch-oas-security-test PRIVATE ${models_dir})
+  add_test(NAME oas-security-server COMMAND anch-oas-security-test -t security-server)
+  add_test(NAME oas-security-client COMMAND anch-oas-security-test -t security-client)
+endif()
+# Security generated from secured.json -
+
 # XML models and endpoints generated from library.json (anch-xml, anch-codec-xml, anch-rest server and client) +
 if(TARGET anch::rest-server AND TARGET anch::rest-client AND TARGET anch::codec-xml)
   # XML schemas of the models (anch-xsd): compared with anch::xsd::generate on the compiled models
@@ -118,6 +141,7 @@ add_test(NAME oas-gen-constraints-inconsistent COMMAND anch-oas-generator-test -
 add_test(NAME oas-gen-trigraphs COMMAND anch-oas-generator-test -t gen-trigraphs)
 add_test(NAME oas-gen-endpoints COMMAND anch-oas-generator-test -t gen-endpoints)
 add_test(NAME oas-gen-endpoints-warnings COMMAND anch-oas-generator-test -t gen-endpoints-warnings)
+add_test(NAME oas-gen-security-warnings COMMAND anch-oas-generator-test -t gen-security-warnings)
 add_test(NAME oas-gen-forms COMMAND anch-oas-generator-test -t gen-forms)
 add_test(NAME oas-gen-raw-body COMMAND anch-oas-generator-test -t gen-raw-body)
 add_test(NAME oas-gen-xml COMMAND anch-oas-generator-test -t gen-xml)

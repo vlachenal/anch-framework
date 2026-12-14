@@ -16,7 +16,8 @@
  * - \c anch-rest-common : HTTP model (\ref anch::rest::Method "Method", \ref anch::rest::Status "Status",
  *   \ref anch::rest::Headers "Headers", \ref anch::codec::MediaType "MediaType", \ref anch::rest::Request "Request",
  *   \ref anch::rest::Response "Response") and forms codecs (\ref anch::rest::FormUrlEncoded "FormUrlEncoded",
- *   \ref anch::rest::Multipart "Multipart") ; it depends on \c anch-codec-json .
+ *   \ref anch::rest::Multipart "Multipart"), security context of requests
+ *   (\ref anch::rest::SecurityContext "SecurityContext") ; it depends on \c anch-codec-json .
  * - \c anch-rest-server : endpoints declaration and routing (\ref anch::rest::Api "Api"), security (Basic and
  *   Bearer authentication).
  * - \c anch-rest-jwt : Bearer authentication with JSON Web Tokens (\ref anch::rest::JwtAuthenticator
@@ -104,13 +105,16 @@
  * \section rest_security_sec Security
  *
  * \ref anch::rest::Api::security "Api::security()" enables authentication: the \c Authorization header of a request
- * is checked by the authenticator of its scheme, before filters ; refused credentials are answered with \c 401 , even
+ * is checked by the authenticator of its scheme (or an API key by its authenticator), before filters ; refused credentials are answered with \c 401 , even
  * on anonymous routes. Requests without credentials are anonymous. Once security is enabled, routes are
  * authenticated by default ( \ref anch::rest::SecurityOptions::defaultAccess "defaultAccess" ):
  * \snippet{trimleft} anch-rest/examples/security.cpp api
  *
  * - anonymous callers of an authenticated route get \c 401 with a \c WWW-Authenticate challenge by authenticator ;
- *   authenticated callers without one of the roles of the route get \c 403 ; these errors have no body ;
+ *   authenticated callers without the roles of the route get \c 403 : \c .roles() requires one of the roles,
+ *   \c .requirements() every role of one of the requirements (OpenAPI scopes) ; these errors have no body ;
+ * - \c .schemes() accepts the callers authenticated by some schemes only: other callers get \c 401 with the
+ *   challenges of these schemes ;
  * - CORS preflight requests, unknown paths ( \c 404 ) and methods ( \c 405 ) need no authentication ;
  * - \ref anch::rest::Api::validate "Api::validate()" refuses access rules when security is not enabled.
  *
@@ -125,7 +129,12 @@
  *   \ref anch::jwt::Verifier "anch::jwt::Verifier" ; roles are read from a claim (array of strings, or space
  *   separated string such as OAuth 2.0 \c scope ) ; the verified token is the principal details.
  *   \snippet{trimleft} anch-rest/examples/security.cpp jwt
- * - other schemes implement \ref anch::rest::Authenticator "Authenticator".
+ * - \ref anch::rest::ApiKeyAuthenticator "ApiKeyAuthenticator": API key read from a header, a query parameter or a
+ *   cookie (OpenAPI \c apiKey security scheme).
+ *   \snippet{trimleft} anch-rest/examples/security.cpp apikey
+ * - other schemes implement \ref anch::rest::Authenticator "Authenticator" (credentials read from the request by
+ *   \ref anch::rest::Authenticator::credentials "credentials()" , checked by
+ *   \ref anch::rest::Authenticator::authenticate "authenticate()" ).
  *
  * The principal of the request is in a \c thread_local context ( \ref anch::rest::SecurityContext "SecurityContext" )
  * for filters and endpoints, cleared at the end of the call:
@@ -144,6 +153,12 @@
  * TLS only), \ref anch::rest::bearerAuth "bearerAuth()" with a token or with a token provider called for each request
  * (it caches and renews the token):
  * \snippet{trimleft} anch-rest/examples/client.cpp bearer
+ *
+ * \ref anch::rest::propagateAuth "propagateAuth()" sends the Bearer token of the request being served
+ * ( \ref anch::rest::SecurityContext "SecurityContext" ) to keep the identity of the caller when a service calls
+ * another one, with the token of a provider when there is no token to propagate ; an \c Authorization header of the
+ * call overrides it:
+ * \snippet{trimleft} anch-rest/examples/client.cpp propagate
  *
  * \section rest_constraints_sec Fields constraints
  *

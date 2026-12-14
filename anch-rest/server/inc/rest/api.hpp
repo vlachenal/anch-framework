@@ -216,12 +216,14 @@ namespace anch::rest {
 
     /*!
      * Enable authentication, see \ref SecurityOptions .\n
-     * The \c Authorization header is checked by the authenticator of its scheme before filters: accepted
-     * credentials give the principal of the request ( \ref SecurityContext ), refused credentials are answered with
-     * \c 401 (even on anonymous routes) ; requests without credentials, or with credentials of an unknown scheme,
-     * are anonymous. After routing, the access rule of the route ( \c .anonymous() , \c .authenticated() ,
-     * \c .roles() , or \ref SecurityOptions::defaultAccess ) is checked: \c 401 for anonymous callers (with a
-     * \c WWW-Authenticate header by authenticator), \c 403 without one of the roles. Errors have no body. CORS
+     * Credentials are checked before filters by the first authenticator which finds some in the request
+     * ( \c Authorization header of its scheme, API key, ...): accepted credentials give the principal of the request
+     * ( \ref SecurityContext ), refused credentials are answered with \c 401 (even on anonymous routes) ; requests
+     * without credentials, or with credentials of an unknown scheme, are anonymous. After routing, the access rule of
+     * the route ( \c .anonymous() , \c .authenticated() , \c .roles() , \c .requirements() , \c .schemes() , or
+     * \ref SecurityOptions::defaultAccess ) is checked: \c 401 for anonymous callers (with a \c WWW-Authenticate
+     * header by authenticator, or by accepted scheme) and for callers authenticated with another scheme, \c 403
+     * without the roles. Errors have no body. CORS
      * preflight requests, \c 404 and \c 405 responses never require authentication.
      * \snippet{trimleft} anch-rest/examples/security.cpp api
      *
@@ -236,7 +238,8 @@ namespace anch::rest {
     Api& security(anch::rest::SecurityOptions options);
 
     /*!
-     * Check every endpoint configuration (codecs, access rules which need \ref security ). Server adapters call it
+     * Check every endpoint configuration (codecs, access rules which need \ref security , schemes without
+     * authenticator). Server adapters call it
      * at startup.
      *
      * \throw std::logic_error listing invalid endpoints
@@ -339,7 +342,7 @@ namespace anch::rest {
 			       const anch::rest::Headers& headers) const noexcept;
 
     /*!
-     * Authenticate request with the authenticator of its \c Authorization scheme
+     * Authenticate request with the first authenticator which finds credentials in it
      *
      * \param request the request
      *

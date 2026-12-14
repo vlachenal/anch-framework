@@ -27,6 +27,65 @@ S4. anch-rest-client : filtres Basic et Bearer (en-tête Authorization) — fait
 Plus tard : jeux de clés distants (JWKS par URL, avec cache et rotation), anch-oas (securitySchemes http
 basic / bearer -> règles des routes générées), JWE (chiffrement), mTLS.
 
+Compléments demandés avant de passer la PR #81 en prête (2026-12-15)
+--------------------------------------------------------------------
+C1. base64Encode supprimée (fait) : anch-rest-client dépend en privé d'anch-crypto (Base64::encode).
+C2. Propagation du jeton côté client (fait) : Principal et SecurityContext déplacés dans anch-rest-common
+    (rest/securityContext.hpp) pour que le client les lise sans dépendre du serveur ; Principal::token (jeton Bearer de
+    la requête, posé par BearerAuthenticator, vide pour Basic : un mot de passe n'est jamais propagé) ; filtre client
+    propagateAuth(TokenProvider fallback = {}) : Authorization déjà présent (en-tête de l'appel, en-tête par défaut du
+    client, filtre précédent) gardé = surcharge ; sinon jeton du principal courant ; sinon jeton du fallback (jeton
+    propre du service) ; sinon appel anonyme. Un filtre déclaré après le remplace. Test de bout en bout curl : service
+    frontal sécurisé qui appelle le service sécurisé avec le jeton de son appelant.
+C3 = S5 ci-dessous (anch-oas), fait.
+
+S5. anch-oas : génération de la sécurité (fait ; décisions Q7 à Q10 du 2026-12-15)
+-----------------------------------------------------------------------------------
+Réalisé : anch-rest-server : Endpoint::requirements (requires est un mot-clé C++20) remplace la liste de rôles de Route
+(roles({a, b}) = requirements({{a}, {b}})), Endpoint::schemes (401 avec les défis des schémas acceptés ; validate refuse
+un schéma sans authentificateur), Authenticator::credentials(const Request&) (par défaut : Authorization du schéma ;
+plusieurs Authorization = 400), ApiKeyAuthenticator(scheme, name, ApiKeyLocation HEADER / QUERY / COOKIE, check),
+header::COOKIE. anch-oas : SecurityScheme, SecurityRequirement (lu par un mapper dédié : anch-json ne lit ni
+vector<map> ni optional<vector>), SecurityRequirements, Components::securitySchemes, OpenAPI::security,
+Operation::security ; génération .anonymous() / .schemes() / .requirements(), opération non générée si un schéma
+n'est pas pris en charge ou si une exigence combine plusieurs schémas (jamais sans sa sécurité) ; filtres client des
+schémas apiKey (<API>Client::<schéma>Auth(key)), documentation des schémas et de la sécurité de chaque opération.
+Tests : secured.json (serveur et client générés), gen-security-warnings.
+Conception :
+Lecture du document :
+  components.securitySchemes : SecurityScheme { type (http, apiKey, oauth2, openIdConnect, mutualTLS), scheme
+  (basic, bearer), bearerFormat, name, in (header, query, cookie) } ; flows et URLs ignorés.
+  security (document) et Operation::security : std::optional<std::vector<std::map<std::string,
+  std::vector<std::string>>>> : absent (hérite du document) / [] (anonyme) / liste d'exigences (OU) dont chacune est
+  un ET de schémas avec leurs scopes ; {} dans la liste = authentification facultative.
+Serveur (registerEndpoints) :
+  - exigence vide ou facultative -> .anonymous() ; exigences -> .authenticated() ou .roles(...) selon les scopes (Q7) ;
+    pas de sécurité dans le document -> rien (routes anonymes comme aujourd'hui).
+  - les authentificateurs restent configurés par l'application (api.security) : le code généré ne sait pas vérifier
+    un mot de passe ou un jeton ; Api::validate refuse déjà les règles sans api.security.
+  - commentaire Doxygen de chaque méthode du service : schémas et scopes exigés.
+  - http basic / bearer, oauth2 et openIdConnect (jetons Bearer : scopes = rôles, JwtAuthenticator avec
+    rolesClaim = "scope") pris en charge ; apiKey : Q9 ; mutualTLS : non généré (avertissement, erreur avec --strict).
+  - schémas restreints par opération (opération qui n'accepte que l'un des schémas du document) : Q8.
+Client (<API>Client) : Q10.
+Tests : document de test avec basic, bearer (JWT), oauth2 (scopes), exigences par opération, [] et {} ; code
+généré compilé et exécuté (Api sécurisée + client) comme les tests existants.
+
+Q7. Scopes OpenAPI -> rôles : une exigence {oauth2: [read, write]} exige les DEUX scopes ; .roles() d'anch-rest en
+    exige UN. Proposition : étendre anch-rest pour exprimer exactement OpenAPI : Endpoint::roles garde « un des rôles »
+    et une nouvelle forme .requires({{"read", "write"}, {"admin"}}) (OU d'ensembles de rôles tous exigés) est générée ;
+    alternative plus petite : .roles() quand chaque exigence a au plus un scope, sinon .authenticated() + avertissement
+    (le service vérifie lui-même).
+Q8. Schéma imposé par route : proposition : ne pas restreindre (tout authentificateur configuré est accepté) et
+    avertir quand une opération restreint les schémas du document ; option : règle .schemes({"Bearer"}) dans anch-rest.
+Q9. apiKey (en-tête, query, cookie) : l'interface Authenticator ne reçoit que la valeur de Authorization.
+    Proposition : ApiKeyAuthenticator(name, in, check) dans anch-rest-server, avec une interface Authenticator
+    élargie (authenticate(const Request&) en plus de authenticate(credentials)) ; sinon apiKey non généré (avertissement).
+Q10. Client : proposition : pas de code par opération (les filtres du client s'appliquent à tous les appels :
+    basicAuth, bearerAuth, propagateAuth) ; générer seulement, pour les schémas apiKey, un filtre
+    <API>Client::<scheme>Auth(std::string key) qui pose l'en-tête ou le paramètre de requête, et documenter les
+    schémas dans la classe client.
+
 S3. anch-rest-server : sécurité (fait, PR #81)
 --------------------------------------------
 Réalisé : rest/security.hpp (Access, Principal, SecurityContext + Scope RAII public (tests, threads lancés par un

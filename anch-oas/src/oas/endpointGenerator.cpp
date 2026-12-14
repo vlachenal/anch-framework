@@ -19,6 +19,8 @@
 */
 #include "generator.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <initializer_list>
 #include <optional>
 #include <utility>
@@ -28,6 +30,8 @@ using anch::oas::Operation;
 using anch::oas::Parameter;
 using anch::oas::PathItem;
 using anch::oas::RequestBody;
+using anch::oas::SecurityRequirement;
+using anch::oas::SecurityScheme;
 using anch::oas::ResponseObject;
 using anch::oas::Schema;
 using anch::oas::detail::Container;
@@ -39,6 +43,7 @@ using anch::oas::detail::Model;
 using anch::oas::detail::Generator;
 using anch::oas::detail::Op;
 using anch::oas::detail::OpParameter;
+using anch::oas::detail::OpSecurity;
 using anch::oas::detail::ResultKind;
 using anch::oas::detail::Type;
 using anch::oas::detail::Unsupported;
@@ -243,6 +248,7 @@ Generator::buildOperation(const std::string& method, const std::string& path, co
     _warnings.push_back("paths." + path + "." + method + ": operationId is missing, method is named " + name);
   }
   op.description = document(operation.summary.value_or(""), operation.description.value_or(""));
+  op.security = buildSecurity("paths." + path + "." + method, operation);
   // Name and documentation -
   // Parameters (operation parameters override path item parameters) +
   std::vector<const Parameter*> parameters;
@@ -581,4 +587,65 @@ Generator::xmlBody(const Schema& schema) const {
   }
   return schema.additionalProperties.has_value() && schema.additionalProperties->schema
     && schema.properties.empty() && xmlBody(*schema.additionalProperties->schema);
+}
+
+std::optional<OpSecurity>
+Generator::buildSecurity(const std::string& where, const Operation& operation) {
+  const std::optional<anch::oas::SecurityRequirements>& security = operation.security.has_value() ? operation.security : _api.security;
+  if(!security.has_value()) {
+    return std::nullopt;
+  }
+  const std::vector<SecurityRequirement>* requirements = &security->requirements;
+  OpSecurity result;
+  // No requirement or empty requirement ( {} ): authentication is optional
+  if(requirements->empty() || std::any_of(requirements->begin(), requirements->end(), [](const SecurityRequirement& requirement) {
+    return requirement.schemes.empty();
+  })) {
+    result.anonymous = true;
+    result.description = "Security: anonymous callers accepted";
+    return result;
+  }
+  std::vector<std::string> alternatives;
+  bool withoutScope = false;
+  for(const SecurityRequirement& requirement : *requirements) {
+    if(requirement.schemes.size() > 1) {
+      throw Unsupported{"security requirement with several schemes (every scheme required at once)"};
+    }
+    const auto& [name, scopes] = *requirement.schemes.begin();
+    auto iter = _api.components.securitySchemes.find(name);
+    if(iter == _api.components.securitySchemes.end()) {
+      throw GeneratorError("security scheme '" + name + "' is not declared in components.securitySchemes");
+    }
+    const SecurityScheme& scheme = iter->second;
+    std::string httpScheme = scheme.scheme.value_or("");
+    std::transform(httpScheme.begin(), httpScheme.end(), httpScheme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if(scheme.type == "http" && httpScheme == "basic") {
+      result.schemes.insert("Basic");
+    } else if((scheme.type == "http" && httpScheme == "bearer") || scheme.type == "oauth2" || scheme.type == "openIdConnect") {
+      result.schemes.insert("Bearer");
+    } else if(scheme.type == "apiKey") {
+      const std::string in = scheme.in.value_or("");
+      if(!scheme.name.has_value() || (in != "header" && in != "query" && in != "cookie")) {
+	throw GeneratorError("security scheme '" + name + "': apiKey without name or with invalid location '" + in + "'");
+      }
+      result.schemes.insert(name);
+    } else {
+      throw Unsupported{"security scheme '" + name + "' of type " + scheme.type + (httpScheme.empty() ? "" : " " + httpScheme)};
+    }
+    result.requirements.emplace_back(scopes.begin(), scopes.end());
+    withoutScope = withoutScope || scopes.empty();
+    alternatives.push_back(commentSafe(name) + (scopes.empty() ? std::string() : " (" + commentSafe(join(scopes, ", ")) + ")"));
+  }
+  // A requirement without scope accepts every authenticated caller of the accepted schemes
+  if(withoutScope) {
+    if(std::any_of(result.requirements.begin(), result.requirements.end(), [](const auto& roles) { return !roles.empty(); })) {
+      if(_options.strict) {
+	throw GeneratorError(where + ": scopes are not checked (another security requirement has no scope)");
+      }
+      _warnings.push_back(where + ": scopes are not checked (another security requirement has no scope)");
+    }
+    result.requirements.clear();
+  }
+  result.description = "Security: " + join(alternatives, " or ");
+  return result;
 }

@@ -21,7 +21,6 @@
 
 #include "anch-rest-server-export.hpp"
 
-#include <any>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -29,6 +28,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "rest/request.hpp"
+#include "rest/securityContext.hpp"
 
 namespace anch::rest {
 
@@ -48,140 +50,11 @@ namespace anch::rest {
   };
 
   /*!
-   * \brief Authenticated caller
-   *
-   * \author Vincent Lachenal
-   *
-   * \since 0.5
-   */
-  struct ANCH_REST_SERVER_EXPORT Principal {
-    /*! Name: user of Basic authentication, subject of a JWT, ... */
-    std::string name = {};
-
-    /*! Authentication scheme ( \c Basic , \c Bearer , ...) */
-    std::string scheme = {};
-
-    /*! Roles (or scopes) */
-    std::set<std::string, std::less<>> roles = {};
-
-    /*! Data of the authentication scheme (verified JWT, user of the application, ...), read with
-     *  \ref SecurityContext::details */
-    std::any details = {};
-
-    /*!
-     * Check if principal has a role
-     *
-     * \param role the role
-     *
-     * \return \c true when principal has role
-     */
-    bool hasRole(std::string_view role) const;
-  };
-
-  /*!
-   * \brief Principal of the current request
-   *
-   * \ref Api::handle sets the principal of the request in a \c thread_local context for the whole call (filters,
-   * endpoint) and clears it at the end: a thread never sees the principal of a previous request. Threads started by
-   * an endpoint and bodies written after the end of \ref Api::handle ( \ref Response::stream ) do not see it: give
-   * them the principal and open a \ref SecurityContext::Scope .
-   * \snippet{trimleft} anch-rest/examples/security.cpp context
-   *
-   * \author Vincent Lachenal
-   *
-   * \since 0.5
-   */
-  class ANCH_REST_SERVER_EXPORT SecurityContext {
-  public:
-    /*!
-     * \brief Principal of the current thread while this scope exists: previous principal is restored at its end
-     *
-     * \author Vincent Lachenal
-     *
-     * \since 0.5
-     */
-    class ANCH_REST_SERVER_EXPORT Scope {
-      // Attributes +
-    private:
-      /*! Previous principal */
-      const anch::rest::Principal* _previous;
-      // Attributes -
-
-      // Constructors +
-    public:
-      /*!
-       * \ref Scope constructor
-       *
-       * \param principal the principal ( \c nullptr : anonymous ; it has to live as long as this scope)
-       */
-      explicit Scope(const anch::rest::Principal* principal) noexcept;
-
-      /*!
-       * Forbidden \ref Scope copy constructor
-       */
-      Scope(const Scope&) = delete;
-      // Constructors -
-
-      // Destructor +
-    public:
-      /*!
-       * \ref Scope destructor: restore previous principal
-       */
-      ~Scope() noexcept;
-      // Destructor -
-
-      // Methods +
-    public:
-      /*!
-       * Forbidden copy assignment
-       */
-      Scope& operator=(const Scope&) = delete;
-      // Methods -
-    };
-
-    // Constructors +
-  public:
-    /*!
-     * \ref SecurityContext private constructor: static functions only
-     */
-    SecurityContext() = delete;
-    // Constructors -
-
-    // Methods +
-  public:
-    /*!
-     * Get the principal of the current thread
-     *
-     * \return the principal, \c nullptr for anonymous callers
-     */
-    static const anch::rest::Principal* current() noexcept;
-
-    /*!
-     * Get the principal of the current thread
-     *
-     * \return the principal
-     *
-     * \throw anch::rest::HttpException \c 401 for anonymous callers
-     */
-    static const anch::rest::Principal& principal();
-
-    /*!
-     * Get the details of the principal of the current thread
-     *
-     * \tparam T the details type
-     *
-     * \return the details, \c nullptr for anonymous callers or when details are not a \c T
-     */
-    template<typename T>
-    static const T* details() noexcept;
-    // Methods -
-  };
-
-  /*!
    * \brief Authentication scheme: checks the credentials of the \c Authorization header
    *
-   * One authenticator by scheme. Authenticators are shared by the threads of the server: \ref authenticate is called
-   * concurrently. It can throw \ref HttpException to give the response ( \c 401 with its \c WWW-Authenticate
+   * One authenticator by scheme. \ref credentials reads the credentials of the request (by default: \c Authorization
+   * header of the scheme), \ref authenticate checks them. Authenticators are shared by the threads of the server:
+   * they are called concurrently. It can throw \ref HttpException to give the response ( \c 401 with its \c WWW-Authenticate
    * header, \c 403 ).
    *
    * \author Vincent Lachenal
@@ -209,16 +82,29 @@ namespace anch::rest {
     // Methods +
   public:
     /*!
-     * Authentication scheme, compared case insensitively with the scheme of the \c Authorization header
+     * Authentication scheme: scheme of the \c Authorization header (compared case insensitively), name of the scheme
+     * for others (route rule \c .schemes() , \ref Principal::scheme )
      *
      * \return the scheme
      */
     virtual std::string_view scheme() const noexcept = 0;
 
     /*!
+     * Read the credentials of a request: by default, the credentials of the \c Authorization header when its scheme is
+     * \ref scheme (spaces after the scheme are skipped)
+     *
+     * \param request the request
+     *
+     * \return the credentials, \c std::nullopt when the request has none for this scheme
+     *
+     * \since 0.5
+     */
+    virtual std::optional<std::string> credentials(const anch::rest::Request& request) const;
+
+    /*!
      * Authenticate credentials
      *
-     * \param credentials the credentials of the \c Authorization header (after the scheme)
+     * \param credentials the credentials of the request ( \ref credentials )
      *
      * \return the principal, \c std::nullopt for refused credentials ( \c 401 with \ref rejection )
      */
@@ -391,6 +277,111 @@ namespace anch::rest {
   };
 
   /*!
+   * \brief Location of an API key
+   *
+   * \since 0.5
+   */
+  enum class ApiKeyLocation {
+    /*! Request header */
+    HEADER,
+
+    /*! Query parameter (keys are written in access logs: prefer headers) */
+    QUERY,
+
+    /*! Cookie */
+    COOKIE
+  };
+
+  /*!
+   * API key check: principal of key, \c std::nullopt for refused key
+   *
+   * \since 0.5
+   */
+  using ApiKeyCheck = std::function<std::optional<anch::rest::Principal>(std::string_view key)>;
+
+  /*!
+   * \brief API key authentication (OpenAPI \c apiKey security scheme): key read from a header, a query parameter or a
+   * cookie
+   *
+   * Keys are checked by the application (compare them, or their hashes, in constant time). Refused keys are answered
+   * with \c 401 and the challenge \c ApiKey \c name="...", \c in="..." .
+   * \snippet{trimleft} anch-rest/examples/security.cpp apikey
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.5
+   */
+  class ANCH_REST_SERVER_EXPORT ApiKeyAuthenticator: public anch::rest::Authenticator {
+
+    // Attributes +
+  private:
+    /*! Scheme name */
+    std::string _scheme;
+
+    /*! Header, parameter or cookie name */
+    std::string _name;
+
+    /*! Key location */
+    anch::rest::ApiKeyLocation _location;
+
+    /*! Key check */
+    anch::rest::ApiKeyCheck _check;
+    // Attributes -
+
+    // Constructors +
+  public:
+    /*!
+     * \ref ApiKeyAuthenticator constructor
+     *
+     * \param scheme the scheme name (security scheme name of the OpenAPI document)
+     * \param name the header, query parameter or cookie name
+     * \param location the key location
+     * \param check the key check
+     *
+     * \throw std::invalid_argument empty scheme or name, invalid name (not a token) or empty check
+     */
+    ApiKeyAuthenticator(std::string_view scheme, std::string_view name, anch::rest::ApiKeyLocation location,
+			anch::rest::ApiKeyCheck check);
+    // Constructors -
+
+    // Methods +
+  public:
+    /*!
+     * Scheme name
+     *
+     * \return the scheme
+     */
+    virtual std::string_view scheme() const noexcept override;
+
+    /*!
+     * Read the key: header (several headers refused: \c 400 ), query parameter or cookie
+     *
+     * \param request the request
+     *
+     * \return the key, \c std::nullopt without key
+     */
+    virtual std::optional<std::string> credentials(const anch::rest::Request& request) const override;
+
+    /*!
+     * Check key
+     *
+     * \param credentials the key
+     *
+     * \return the principal (scheme of this authenticator), \c std::nullopt for empty or refused key
+     */
+    virtual std::optional<anch::rest::Principal> authenticate(std::string_view credentials) const override;
+
+    /*!
+     * Challenge: \c ApiKey \c name="...", \c in="header" (or \c query , \c cookie )
+     *
+     * \return the challenge
+     */
+    virtual std::string challenge() const override;
+    // Methods -
+
+  };
+
+  /*!
    * \brief Security of an API ( \ref Api::security )
    *
    * \author Vincent Lachenal
@@ -408,4 +399,3 @@ namespace anch::rest {
 
 }  // anch::rest
 
-#include "rest/impl/security.hpp"

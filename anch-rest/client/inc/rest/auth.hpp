@@ -82,14 +82,23 @@ namespace anch::rest {
   ANCH_REST_CLIENT_EXPORT anch::rest::Filter bearerAuth(anch::rest::TokenProvider provider);
 
   /*!
-   * Base64 encoding (RFC 4648, with padding)
+   * Authentication propagation filter: sets \c Authorization header with the Bearer token of the request being
+   * served ( \ref Principal::token of \ref SecurityContext ), to keep the identity of the caller when a service calls
+   * another one (it is sent to the services of the client: they have to trust the issuer and accept the audience of
+   * the token).\n
+   * Without token (anonymous request, other scheme, thread without principal), the token of \c fallback (credentials
+   * of the service itself) is sent when it is not empty, otherwise the request is sent without \c Authorization .
+   * Authentication is overridden by an \c Authorization header set before this filter: header of the call
+   * ( \c Call::header ), default header of the client, or a previous filter ; a filter declared after this one replaces
+   * it.
+   * \snippet{trimleft} anch-rest/examples/client.cpp propagate
    *
-   * \param value the value to encode
+   * \param fallback the token provider used without token to propagate (none by default)
    *
-   * \return the encoded value
+   * \return the filter
    *
-   * \since 0.2
+   * \since 0.5
    */
-  ANCH_REST_CLIENT_EXPORT std::string base64Encode(std::string_view value);
+  ANCH_REST_CLIENT_EXPORT anch::rest::Filter propagateAuth(anch::rest::TokenProvider fallback = {});
 
 }

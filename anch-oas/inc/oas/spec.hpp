@@ -396,6 +396,52 @@ namespace anch::oas {
   };
 
   /*!
+   * \brief OpenAPI 3.0 security requirement object
+   *
+   * \since 0.5
+   *
+   * \author Vincent Lachenal
+   */
+  struct ANCH_OAS_EXPORT SecurityRequirement {
+    /*! Scopes by security scheme name (every scheme is required ; no scheme: authentication is optional) */
+    std::map<std::string,std::vector<std::string>> schemes;
+  };
+
+  /*!
+   * \brief OpenAPI 3.0 security requirements: one of them is required (array of security requirement objects)
+   *
+   * \since 0.5
+   *
+   * \author Vincent Lachenal
+   */
+  struct ANCH_OAS_EXPORT SecurityRequirements {
+    /*! Security requirements (no requirement: anonymous callers are accepted) */
+    std::vector<anch::oas::SecurityRequirement> requirements;
+  };
+
+  /*!
+   * \brief OpenAPI 3.0 security scheme object (flows and URLs are not read)
+   *
+   * \since 0.5
+   *
+   * \author Vincent Lachenal
+   */
+  struct ANCH_OAS_EXPORT SecurityScheme {
+    /*! Type: \c http , \c apiKey , \c oauth2 , \c openIdConnect ( \c mutualTLS is not supported) */
+    std::string type;
+    /*! HTTP scheme ( \c basic , \c bearer ) of \c http type */
+    std::optional<std::string> scheme;
+    /*! Bearer token format ( \c JWT , ...) */
+    std::optional<std::string> bearerFormat;
+    /*! Header, query parameter or cookie name of \c apiKey type */
+    std::optional<std::string> name;
+    /*! Location of \c apiKey type: \c header , \c query or \c cookie */
+    std::optional<std::string> in;
+    /*! Description */
+    std::optional<std::string> description;
+  };
+
+  /*!
    * \brief OpenAPI 3.0 operation object
    *
    * \since 0.2
@@ -423,6 +469,11 @@ namespace anch::oas {
 
     /*! Responses by status code ( \c 200 , \c 2XX , \c default , ...) */
     std::map<std::string,anch::oas::ResponseObject> responses;
+    /*! Security requirements (document requirements when absent, anonymous when empty)
+     *
+     * \since 0.5
+     */
+    std::optional<anch::oas::SecurityRequirements> security;
   };
 
   /*!
@@ -489,6 +540,11 @@ namespace anch::oas {
      * \since 0.2
      */
     std::map<std::string,anch::oas::ResponseObject> responses;
+    /*! Security schemes indexed by their names
+     *
+     * \since 0.5
+     */
+    std::map<std::string,anch::oas::SecurityScheme> securitySchemes;
   };
 
   /*!
@@ -513,6 +569,11 @@ namespace anch::oas {
 
     /*! Components */
     anch::oas::Components components;
+    /*! Security requirements of operations (one of them is required ; no security when absent)
+     *
+     * \since 0.5
+     */
+    std::optional<anch::oas::SecurityRequirements> security;
   };
 
   /*!

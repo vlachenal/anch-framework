@@ -92,6 +92,16 @@ bearer(anch::rest::Client& client) {
 }
 
 void
+propagate(anch::rest::Client& inventory) {
+  //! [propagate]
+  // Service which calls the inventory service while serving a request: the inventory service sees the caller
+  inventory.filter(anch::rest::propagateAuth(fetchAccessToken)); // own token without caller token (batch, Basic caller)
+  inventory.get("/stock/{id}", 42).execute();
+  inventory.get("/stock").header("Authorization", "Bearer admin-token").execute(); // overridden for this call
+  //! [propagate]
+}
+
+void
 bodies(anch::rest::Client& client, std::uint64_t size, const std::string& pwd, const std::string& content) {
   //! [stream client]
   client.put("/pets/{id}/image", 42).body(std::make_unique<std::ifstream>("rex.png", std::ios::binary), "image/png", size).execute();

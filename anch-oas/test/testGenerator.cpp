@@ -730,6 +730,42 @@ testXsd() {
 }
 
 void
+testSecurityWarnings() {
+  auto document = [](const std::string& security) {
+    return R"({"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{"/a":{"get":{"operationId":"a","security":)" + security
+      + R"(,"responses":{}}}},"components":{"securitySchemes":{"basic":{"type":"http","scheme":"basic"},
+	"oauth":{"type":"oauth2","flows":{}},"digest":{"type":"http","scheme":"digest"},"key":{"type":"apiKey","name":"k","in":"body"}}}})";
+  };
+  ModelOptions options;
+  options.server = true;
+  options.client = true;
+  // Unknown scheme and invalid API key
+  checkError<GeneratorError>([&]() { generate(document(R"([{"missing":[]}])"), options); }, "paths./a.get: security scheme 'missing' is not declared");
+  checkError<GeneratorError>([&]() { generate(document(R"([{"key":[]}])"), options); }, "apiKey without name or with invalid location 'body'");
+  // Unsupported schemes and requirements: operation not generated
+  for(const auto& [security, warning] : {std::pair<std::string, std::string>{R"([{"digest":[]}])", "paths./a.get: security scheme 'digest' of type http digest: not generated"},
+					 {R"([{"basic":[],"oauth":[]}])", "paths./a.get: security requirement with several schemes (every scheme required at once): not generated"}}) {
+    GeneratedModels models = generate(document(security), options);
+    anch::ut::assertThat(models.warnings == std::vector<std::string>{warning}, "Warning '{}' expected", warning);
+    anch::ut::assertThat(models.serverSource.find("api.get(") == std::string::npos, "Operation must not be generated without its security");
+  }
+  // Scopes not checked
+  GeneratedModels loose = generate(document(R"([{"oauth":["read"]},{"basic":[]}])"), options);
+  anch::ut::assertThat(loose.warnings == std::vector<std::string>{"paths./a.get: scopes are not checked (another security requirement has no scope)"},
+		       "Scopes warning expected");
+  contains(loose.serverSource, ".schemes({\"Basic\", \"Bearer\"});");
+  contains(loose.clientHeader, "- digest: http digest (not supported)");
+  // Strict mode
+  options.strict = true;
+  checkError<GeneratorError>([&]() { generate(document(R"([{"digest":[]}])"), options); }, "security scheme 'digest' of type http digest");
+  checkError<GeneratorError>([&]() { generate(document(R"([{"oauth":["read"]},{"basic":[]}])"), options); }, "scopes are not checked");
+  // No security
+  GeneratedModels open = generate(R"({"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{"/a":{"get":{"operationId":"a","responses":{}}}}})", options);
+  anch::ut::assertThat(open.serverSource.find(".schemes(") == std::string::npos && open.serverSource.find(".anonymous()") == std::string::npos,
+		       "No route rule without security");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH OAS generator unit tests")
@@ -756,6 +792,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("gen-trigraphs", testTrigraphs)
     .add("gen-endpoints", testEndpoints)
     .add("gen-endpoints-warnings", testEndpointsWarnings)
+    .add("gen-security-warnings", testSecurityWarnings)
     .add("gen-forms", testForms)
     .add("gen-raw-body", testRawBody)
     .add("gen-xml", testXml)
