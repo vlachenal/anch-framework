@@ -140,6 +140,11 @@
  *
  * Network errors (connection refused, timeout, TLS) are reported with \ref anch::rest::TransportError "TransportError".
  *
+ * Authentication filters set the \c Authorization header: \ref anch::rest::basicAuth "basicAuth()" (Basic, over
+ * TLS only), \ref anch::rest::bearerAuth "bearerAuth()" with a token or with a token provider called for each request
+ * (it caches and renews the token):
+ * \snippet{trimleft} anch-rest/examples/client.cpp bearer
+ *
  * \section rest_constraints_sec Fields constraints
  *
  * anch-json fields constraints ( \c anch::val::required , \c anch::val::minLength , ...) are checked by the

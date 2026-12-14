@@ -21,10 +21,15 @@
 
 #include "rest/headers.hpp"
 
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
 using anch::rest::Filter;
 using anch::rest::Next;
 using anch::rest::Request;
 using anch::rest::Response;
+using anch::rest::TokenProvider;
 
 namespace {
 
@@ -34,6 +39,33 @@ namespace {
       request.getHeaders().set(anch::rest::header::AUTHORIZATION, value);
       return next(request);
     };
+  }
+
+  bool
+  hasControl(std::string_view value) noexcept {
+    return std::any_of(value.begin(), value.end(), [](char c) {
+      const auto byte = static_cast<unsigned char>(c);
+      return byte < 0x20 || byte == 0x7f;
+    });
+  }
+
+  /*!
+   * Check token syntax: b64token = 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" ) *"="
+   *
+   * \param token the token
+   *
+   * \throw std::invalid_argument invalid token
+   */
+  void
+  checkToken(std::string_view token) {
+    const std::size_t end = token.find_last_not_of('=');
+    if(end == std::string_view::npos
+       || !std::all_of(token.begin(), token.begin() + static_cast<std::ptrdiff_t>(end + 1), [](char c) {
+	 return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+	   || c == '-' || c == '.' || c == '_' || c == '~' || c == '+' || c == '/';
+       })) {
+      throw std::invalid_argument("Invalid bearer token");
+    }
   }
 
 }
@@ -69,6 +101,9 @@ anch::rest::base64Encode(std::string_view value) {
 
 Filter
 anch::rest::basicAuth(std::string_view user, std::string_view password) {
+  if(user.find(':') != std::string_view::npos || hasControl(user) || hasControl(password)) {
+    throw std::invalid_argument("Invalid Basic credentials: user with ':' or control characters");
+  }
   std::string credentials(user);
   credentials += ':';
   credentials += password;
@@ -77,5 +112,19 @@ anch::rest::basicAuth(std::string_view user, std::string_view password) {
 
 Filter
 anch::rest::bearerAuth(std::string_view token) {
+  checkToken(token);
   return authorization("Bearer " + std::string(token));
+}
+
+Filter
+anch::rest::bearerAuth(TokenProvider provider) {
+  if(!provider) {
+    throw std::invalid_argument("Bearer authentication: no token provider");
+  }
+  return [provider = std::move(provider)](Request& request, const Next& next) -> Response {
+    const std::string token = provider();
+    checkToken(token);
+    request.getHeaders().set(anch::rest::header::AUTHORIZATION, "Bearer " + token);
+    return next(request);
+  };
 }

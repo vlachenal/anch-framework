@@ -20,7 +20,10 @@ Découpage proposé (une PR par étape)
 S1. anch-crypto : signatures asymétriques (nécessaire pour RS / PS / ES / EdDSA ; HS* suffit sans S1)
 S2. anch-json-jwt : lecture, vérification et émission de JWT (JWS compact)
 S3. anch-rest-server : sécurité (authentification, contexte thread_local, règles par route), Basic et Bearer
-S4. anch-rest-client : filtres Basic et Bearer (en-tête Authorization) — petit, peut rejoindre S3
+S4. anch-rest-client : filtres Basic et Bearer (en-tête Authorization) — fait, PR #81 : basicAuth / bearerAuth
+    existaient (0.2) ; ajout de bearerAuth(TokenProvider) (jeton fourni à chaque requête, renouvelable), refus des
+    identifiants invalides (':' dans l'utilisateur, caractères de contrôle, jeton hors b64token : pas d'injection
+    d'en-tête), test de bout en bout curl contre une Api sécurisée.
 Plus tard : jeux de clés distants (JWKS par URL, avec cache et rotation), anch-oas (securitySchemes http
 basic / bearer -> règles des routes générées), JWE (chiffrement), mTLS.
 

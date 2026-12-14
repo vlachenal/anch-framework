@@ -391,6 +391,32 @@ testBase64() {
 }
 
 void
+testAuthFilters() {
+  // Token provider called for each request
+  Fixture fixture;
+  int calls = 0;
+  fixture.client.filter(anch::rest::bearerAuth([&calls]() { return "token-" + std::to_string(++calls); }));
+  fixture.client.get("/").send();
+  fixture.client.get("/").send();
+  anch::ut::assertThat(fixture.transport->headers.get("Authorization") == "Bearer token-2" && calls == 2,
+		       "Unexpected authorization '{}'", fixture.transport->headers.get("Authorization").value_or(""));
+  // Invalid token of the provider: request is not sent
+  Fixture invalid;
+  invalid.client.filter(anch::rest::bearerAuth([]() { return std::string("bad token\r\nX-Injected: 1"); }));
+  anch::ut::assertThat(throws<std::invalid_argument>([&invalid]() { invalid.client.get("/").send(); }), "Invalid token has to be refused");
+  anch::ut::assertThat(!invalid.transport->headers.has("Authorization"), "Request must not be sent");
+  // Invalid credentials
+  anch::ut::assertThat(throws<std::invalid_argument>([]() { anch::rest::bearerAuth(anch::rest::TokenProvider()); }), "Empty provider has to be refused");
+  for(std::string_view token : {"", "a b", "=abc", "a\nb", "a\"b"}) {
+    anch::ut::assertThat(throws<std::invalid_argument>([token]() { anch::rest::bearerAuth(token); }), "Token '{}' has to be refused", token);
+  }
+  anch::ut::assertThat(throws<std::invalid_argument>([]() { anch::rest::basicAuth("a:b", "pwd"); }), "User with ':' has to be refused");
+  anch::ut::assertThat(throws<std::invalid_argument>([]() { anch::rest::basicAuth("a", "p\r\nwd"); }), "Control characters have to be refused");
+  anch::rest::basicAuth("Aladdin", "open:sesame");
+  anch::rest::bearerAuth("abc-._~+/xyz==");
+}
+
+void
 testConstraints() {
   Fixture fixture;
   // Invalid request is not sent
@@ -438,6 +464,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("constraints", testConstraints)
     .add("http-error", testHttpError)
     .add("filters", testFilters)
+    .add("auth-filters", testAuthFilters)
     .add("base64", testBase64)
     ;
 }

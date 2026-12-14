@@ -43,6 +43,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-rest-jwt (built with anch-json-jwt): `JwtAuthenticator`, Bearer authentication with JSON Web Tokens (roles
   read from a configurable claim: array or space separated string, nested members).
 - anch-rest: `HttpException::header` (response headers of an error, such as `Retry-After`).
+- anch-rest-client: `bearerAuth(TokenProvider)`, Bearer authentication filter with a token provider called for each
+  request (renewed tokens).
 - anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
@@ -50,6 +52,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Changed
 
+- anch-rest-client: `basicAuth` refuses users with `:` and credentials with control characters, `bearerAuth` refuses
+  tokens which are not RFC 6750 `b64token` (`std::invalid_argument`): no header injection.
 - anch-codec, anch-rest: Thrift codec and RPC endpoints (`installThrift`) write and read through protocols on
   `TMemoryBuffer` (list of 1001 structures written about twice faster with the compact protocol) and no longer copy
   request bodies twice.

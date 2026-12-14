@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <string>
 
 #include "codec/json.hpp"
@@ -63,6 +64,31 @@ client(const std::string& token) {
   anch::rest::Response created = client.post("/pets").body<anch::codec::Json>(pet).send();
   client.del("/pets/{id}", 42).execute();
   //! [client]
+}
+
+std::string
+fetchAccessToken() {
+  return "token"; // Example only: OAuth 2.0 client credentials request
+}
+
+void
+bearer(anch::rest::Client& client) {
+  //! [bearer]
+  struct Cache {
+    std::mutex mutex;
+    std::string token;
+    std::chrono::steady_clock::time_point expiration;
+  };
+  auto cache = std::make_shared<Cache>();
+  client.filter(anch::rest::bearerAuth([cache]() {
+    std::lock_guard lock(cache->mutex);
+    if(std::chrono::steady_clock::now() >= cache->expiration) { // renewed before its expiration
+      cache->token = fetchAccessToken();
+      cache->expiration = std::chrono::steady_clock::now() + std::chrono::minutes(4);
+    }
+    return cache->token;
+  }));
+  //! [bearer]
 }
 
 void
