@@ -6,7 +6,9 @@
  * It contains:
  * - the cryptography API: \ref Digest , \ref Mac , \ref Aead , \ref Kdf , \ref randomBytes and \ref SecretKey ,
  *   with algorithms as types ( \ref Sha256 , \ref Hmac , \ref Hkdf , \ref Aes256Gcm , ...)
+ * - signatures: \ref Signature , \ref PublicKey and \ref PrivateKey ( \ref RsaPkcs1 , \ref RsaPss , \ref Ecdsa ,
+ *   \ref Ed25519 )
  * - the backends: \ref OpenSSL (default) and \ref Experimental (experimental library)
  * - name based UUID providers ( \ref registerMD5UUIDProvider , \ref registerSHA1UUIDProvider )
- * - binary to text functions ( \ref Base64 )
+ * - binary to text functions ( \ref Base64 , \ref Base64Url )
  */

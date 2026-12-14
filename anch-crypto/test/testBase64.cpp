@@ -18,16 +18,23 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "crypto/b2t/base64.hpp"
+#include "crypto/b2t/base64url.hpp"
 
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <iterator>
+#include <stdexcept>
+#include <string_view>
 #include <typeinfo>
+#include <utility>
+#include <vector>
 
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
 
 using anch::crypto::Base64;
+using anch::crypto::Base64Url;
 
 void
 testEncEmpty() {
@@ -215,6 +222,36 @@ testStream() {
 }
 
 void
+testBase64UrlVectors() {
+  // RFC 4648 section 10 vectors, without padding
+  const std::pair<std::string_view, std::string_view> vectors[] = {
+    {"", ""}, {"f", "Zg"}, {"fo", "Zm8"}, {"foo", "Zm9v"}, {"foob", "Zm9vYg"}, {"fooba", "Zm9vYmE"}, {"foobar", "Zm9vYmFy"}
+  };
+  for(const auto& [text, encoded] : vectors) {
+    std::string found = Base64Url::encode(text);
+    anch::ut::assertThat(found == encoded, "encode '{}': {}", text, found);
+    anch::ut::assertThat(Base64Url::decodeText(encoded) == text, "decode '{}'", encoded);
+  }
+  // URL alphabet
+  const std::byte bytes[] = {std::byte{0xfb}, std::byte{0xff}, std::byte{0xbf}};
+  anch::ut::assertThat(Base64Url::encode(bytes) == "-_-_", "URL alphabet: {}", Base64Url::encode(bytes));
+  std::vector<std::byte> decoded = Base64Url::decode("-_-_");
+  anch::ut::assertThat(decoded == std::vector<std::byte>(std::begin(bytes), std::end(bytes)), "URL alphabet decoding");
+}
+
+void
+testBase64UrlStrict() {
+  for(std::string_view invalid : {"Zg==", "Zg=", "Zm8=", "Z", "Zm9vY", "+_", "/w", "Zm 9v", "Zm9v\n", "Zh", "Zm9"}) {
+    try {
+      Base64Url::decode(invalid);
+      anch::ut::assertThat(false, "'{}' accepted", invalid);
+    } catch(const std::invalid_argument&) {
+      // Expected
+    }
+  }
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH base64 unit tests")
@@ -238,5 +275,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("base64-nopadding", testNoPadding)
     .add("base64-dec-invalid", testDecInvalid)
     .add("base64-stream", testStream)
+    .add("base64url-vectors", testBase64UrlVectors)
+    .add("base64url-strict", testBase64UrlStrict)
     ;
 }

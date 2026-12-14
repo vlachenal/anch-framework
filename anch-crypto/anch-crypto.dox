@@ -122,6 +122,10 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * \ref anch::crypto::Base64 encodes and decodes base64 (RFC 4648):
  * \snippet{trimleft} anch-crypto/examples/base64.cpp base64
  *
+ * \ref anch::crypto::Base64Url (header \c crypto/b2t/base64url.hpp ) encodes base64url without padding (JSON Web
+ * Tokens, JWK, ...) and decodes only canonical texts: \c std::invalid_argument otherwise.
+ * \snippet{trimleft} anch-crypto/examples/base64.cpp base64url
+ *
  * \section crypto_concept_sec Historical implementations
  *
  * The historical implementations are in the \ref anch::crypto::experimental namespace (headers

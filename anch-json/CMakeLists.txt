@@ -20,6 +20,12 @@ if(ANCH_JSON_UTILS)
   anch_install_executable(anch-json-formatter)
 endif()
 
+# JSON Web Tokens (anch-json-jwt) +
+if(ANCH_JSON_JWT)
+  add_subdirectory(jwt)
+endif()
+# JSON Web Tokens (anch-json-jwt) -
+
 if(ANCH_BUILD_TESTS)
   add_subdirectory(test)
 endif()

@@ -44,6 +44,10 @@
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 #endif
+#ifdef ANCH_TEST_JWT
+#include "jwt/signer.hpp"
+#include "jwt/verifier.hpp"
+#endif
 #ifdef ANCH_TEST_XSD
 #include "xsd/generator.hpp"
 #include "xsd/validator.hpp"
@@ -132,6 +136,20 @@ main() {
   // anch-crypto API (OpenSSL backend)
   const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");
   check(opensslDigest[0] == std::byte{0xba} && opensslDigest[31] == std::byte{0xad}, "anch-crypto OpenSSL SHA-256");
+#endif
+#ifdef ANCH_TEST_JWT
+  // anch-json-jwt (Ed25519 signature of anch-crypto)
+  {
+    const auto jwtKey = anch::jwt::SigningKey::asymmetric(
+      anch::jwt::Algorithm::EDDSA, anch::crypto::PrivateKey<>::generate(anch::crypto::KeyType::ED25519));
+    anch::jwt::Claims claims;
+    claims.subject = "install";
+    anch::jwt::VerifierOptions options;
+    options.requireExpiration = false;
+    const anch::jwt::Jwt<> jwt = anch::jwt::Verifier({jwtKey.verificationKey()}, options)
+      .verify(anch::jwt::Signer(jwtKey).sign(claims));
+    check(jwt.claims.subject == "install", "anch-json-jwt");
+  }
 #endif
 #ifdef ANCH_TEST_CRYPTO_EXPERIMENTAL
   // anch-crypto-experimental

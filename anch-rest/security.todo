@@ -79,8 +79,17 @@ Exécution (dans Api, pas dans un filtre : il faut la route) :
      comportement de Spring, accepté).
   4. Réponses 401 / 403 sans corps détaillé (pas d'oracle) ; CORS ajouté comme pour les autres erreurs.
 
-S2. anch-json-jwt (anch-json/jwt, option ANCH_JSON_JWT, ON par défaut)
-----------------------------------------------------------------------
+S2. anch-json-jwt (anch-json/jwt, option ANCH_JSON_JWT, ON par défaut) (fait, PR #81)
+-----------------------------------------------------------------------------------
+Réalisé : jwt/algorithm.hpp (Algorithm, name, algorithmOf), jwt/error.hpp (JwtError, Reason), jwt/claims.hpp (Header,
+Audience lue en chaîne ou tableau par un mapper dédié : spécialisation de anch::json::Factory, Claims, Empty, Jwt<T>),
+jwt/keys.hpp (VerificationKey, SigningKey : hmac / asymmetric, clés contrôlées), jwt/jwk.hpp (readJwk, readJwks qui
+ignore les clés inutilisables, writeJwks des clés publiques), jwt/verifier.hpp (Verifier, VerifierOptions, Verified :
+check non gabarit + verify<T>), jwt/signer.hpp (Signer::sign<T>, signJson). Base64url canonique dans anch-crypto
+(crypto/b2t/base64url.hpp, Base64Url : décodage strict, std::invalid_argument ; demande utilisateur : utile ailleurs). Claims lus avec espaces acceptés (deserialize_max_discard_char = -1). Tests : vecteur
+RFC 7515 A.1, jetons RS256 / PS256 / ES256 / EdDSA produits par la commande openssl, aller-retours, refus (none,
+confusion d'algorithmes, kid inconnu, formes invalides, dates aux bornes), JWKS. Cible fuzz jwt, test d'installation.
+Conception d'origine :
 Bibliothèque anch-json-jwt (alias anch::json-jwt), sources anch-json/jwt/{inc,src,test,examples}, sur le
 modèle d'anch-xml/xsd ; dépend d'anch::json et anch::crypto (anch-crypto est construit avant anch-json).
 Namespace anch::jwt (Q5).
@@ -104,8 +113,8 @@ Contenu :
   - Limites : JWS compact seulement (pas de sérialisation JSON, pas de JWE) ; taille maximale du jeton
     (8 Kio par défaut) avant tout décodage ; fuzz de la lecture (cible jwt-parse).
 
-S1. anch-crypto : signatures asymétriques (en cours, branche rest-security)
---------------------------------------------------------------------------
+S1. anch-crypto : signatures asymétriques (fait, commit b2ea9a33, PR #81)
+------------------------------------------------------------------------
 Sur le modèle de Mac / Digest : algorithmes = types, backend en paramètre de gabarit (OpenSSL par défaut).
   algorithms.hpp   KeyType (RSA, P256, P384, P521, ED25519) ; courbes P256, P384, P521 (taille d'une coordonnée) ;
                    RsaPkcs1<H> (RSASSA-PKCS1-v1_5), RsaPss<H> (sel = taille du hachage, MGF1 avec H : PS* des JWS),

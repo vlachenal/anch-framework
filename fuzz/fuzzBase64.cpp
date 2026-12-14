@@ -19,13 +19,16 @@
 */
 /*
  * Base64 fuzzer: decoding with every alphabet and padding option ; decoded data is encoded and decoded again to
- * the same bytes.
+ * the same bytes. Base64url decoding is strict: an accepted text is the encoding of its bytes.
  */
 #include "crypto/b2t/base64.hpp"
+#include "crypto/b2t/base64url.hpp"
 
 #include <cstdint>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <typeinfo>
 
 using anch::crypto::Base64;
@@ -40,6 +43,15 @@ LLVMFuzzerTestOneInput(const uint8_t* data, std::size_t size) {
     static_cast<uint8_t>(Base64::URL | Base64::PADDING), static_cast<uint8_t>(Base64::URL | Base64::NOPADDING)
   };
   const uint8_t options = OPTIONS[data[0] % 4];
+  // Strict base64url
+  const std::string_view text(reinterpret_cast<const char*>(data + 1), size - 1);
+  try {
+    if(anch::crypto::Base64Url::encode(anch::crypto::Base64Url::decode(text)) != text) {
+      std::abort();
+    }
+  } catch(const std::invalid_argument&) {
+    // Not a canonical base64url text
+  }
   // Exact size buffer: ASan detects any read past the data
   char* input = new char[size - 1];
   std::copy(data + 1, data + size, input);

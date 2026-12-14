@@ -29,6 +29,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `PrivateKey` (PEM, DER, JWK components, encrypted PEM private keys, generation), `Signature<A>` with
   `RsaPkcs1<H>`, `RsaPss<H>`, `Ecdsa<C, H>` (NIST P-256, P-384, P-521, signatures `r||s` as in JWS) and `Ed25519` ;
   backend concepts `KeyBackend` and `SignatureBackend` (OpenSSL backend).
+- anch-crypto: `Base64Url` (`crypto/b2t/base64url.hpp`): base64url without padding, strict decoding (only canonical
+  texts, `std::invalid_argument` otherwise).
+- anch-json-jwt (`anch-json/jwt`, option `ANCH_JSON_JWT`, namespace `anch::jwt`): JSON Web Tokens verification
+  (`Verifier`: keys bound to one algorithm, `exp` / `nbf` with clock skew tolerance, issuer, audience) and signing
+  (`Signer`) with HMAC, RSA PKCS#1 and PSS, ECDSA and Ed25519 ; custom claims described by `anch::Mapping` ; JWK and
+  JWK sets reading and writing.
 - anch-sql: `busy-timeout` connection configuration key (`SqlConnectionConfiguration::busyTimeout`, milliseconds):
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
