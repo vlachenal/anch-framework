@@ -24,6 +24,7 @@
 #include <chrono>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +32,7 @@
 
 #include "jwt/claims.hpp"
 #include "jwt/error.hpp"
+#include "jwt/keySet.hpp"
 #include "jwt/keys.hpp"
 
 
@@ -92,7 +94,7 @@ namespace anch::jwt {
     // Attributes +
   private:
     /*! Keys */
-    std::vector<anch::jwt::VerificationKey> _keys;
+    std::shared_ptr<const anch::jwt::KeySet> _keys;
 
     /*! Options */
     anch::jwt::VerifierOptions _options;
@@ -109,6 +111,20 @@ namespace anch::jwt {
      * \throw std::invalid_argument no key
      */
     explicit Verifier(std::vector<anch::jwt::VerificationKey> keys,
+		      anch::jwt::VerifierOptions options = anch::jwt::VerifierOptions());
+
+    /*!
+     * \ref Verifier constructor with a key set (shared by the copies of the verifier): remote JWK set with cache and
+     * rotation ( \ref RemoteKeySet ), ...
+     *
+     * \param keys the key set
+     * \param options the checks
+     *
+     * \throw std::invalid_argument no key set
+     *
+     * \since 0.5
+     */
+    explicit Verifier(std::shared_ptr<const anch::jwt::KeySet> keys,
 		      anch::jwt::VerifierOptions options = anch::jwt::VerifierOptions());
     // Constructors -
 

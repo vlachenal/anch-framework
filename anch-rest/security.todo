@@ -24,7 +24,11 @@ S4. anch-rest-client : filtres Basic et Bearer (en-tête Authorization) — fait
     existaient (0.2) ; ajout de bearerAuth(TokenProvider) (jeton fourni à chaque requête, renouvelable), refus des
     identifiants invalides (':' dans l'utilisateur, caractères de contrôle, jeton hors b64token : pas d'injection
     d'en-tête), test de bout en bout curl contre une Api sécurisée.
-Plus tard : jeux de clés distants (JWKS par URL, avec cache et rotation), anch-oas (securitySchemes http
+Plus tard : jeux de clés distants (JWKS par URL, avec cache et rotation : fait, branche jwks-url : KeySet /
+StaticKeySet / RemoteKeySet dans anch-json-jwt sans réseau (JwksFetcher fourni), jwksFetcher HTTP dans anch-rest-jwt
+qui dépend aussi d'anch-rest-client ; cache max-age borné [minTtl, maxTtl] ou ttl, rotation sur kid inconnu limitée à
+une lecture par refreshInterval (lectures et tentatives), clés périmées gardées staleTtl si l'émetteur est
+indisponible, une lecture à la fois), anch-oas (securitySchemes http
 basic / bearer -> règles des routes générées), JWE (chiffrement), mTLS.
 
 Compléments demandés avant de passer la PR #81 en prête (2026-12-15)

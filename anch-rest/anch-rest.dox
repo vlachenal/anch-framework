@@ -21,7 +21,8 @@
  * - \c anch-rest-server : endpoints declaration and routing (\ref anch::rest::Api "Api"), security (Basic and
  *   Bearer authentication).
  * - \c anch-rest-jwt : Bearer authentication with JSON Web Tokens (\ref anch::rest::JwtAuthenticator
- *   "JwtAuthenticator"), built with \c anch-json-jwt (option \c ANCH_JSON_JWT , see \ref page_jwt ).
+ *   "JwtAuthenticator"), JWK sets of identity providers (\ref anch::rest::jwksFetcher "jwksFetcher"), built with
+ *   \c anch-rest-server , \c anch-rest-client and \c anch-json-jwt (option \c ANCH_JSON_JWT , see \ref page_jwt ).
  * - \c anch-rest-client : HTTP client (\ref anch::rest::Client "Client") over a \ref anch::rest::Transport "Transport".
  * - \c anch-rest-curl : libcurl transport (\ref anch::rest::CurlTransport "CurlTransport"), option \c ANCH_REST_CURL
  *   (built when libcurl is found).
@@ -129,6 +130,9 @@
  *   \ref anch::jwt::Verifier "anch::jwt::Verifier" ; roles are read from a claim (array of strings, or space
  *   separated string such as OAuth 2.0 \c scope ) ; the verified token is the principal details.
  *   \snippet{trimleft} anch-rest/examples/security.cpp jwt
+ *   The keys of an identity provider are read from its \c jwks_uri by \ref anch::rest::jwksFetcher "jwksFetcher()" ,
+ *   with cache and rotation ( \ref anch::jwt::RemoteKeySet "RemoteKeySet" ):
+ *   \snippet{trimleft} anch-rest/examples/security.cpp jwks
  * - \ref anch::rest::ApiKeyAuthenticator "ApiKeyAuthenticator": API key read from a header, a query parameter or a
  *   cookie (OpenAPI \c apiKey security scheme).
  *   \snippet{trimleft} anch-rest/examples/security.cpp apikey

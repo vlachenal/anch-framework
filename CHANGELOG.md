@@ -42,7 +42,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   request in a `thread_local` context (`SecurityContext`, `Principal`: anch-rest-common, `rest/securityContext.hpp`) ;
   access rules of routes (`.anonymous()`, `.authenticated()`, `.roles(...)`), routes authenticated by default once
   security is enabled ; `401` with `WWW-Authenticate` challenges, `403` without role.
-- anch-rest-jwt (built with anch-json-jwt): `JwtAuthenticator`, Bearer authentication with JSON Web Tokens (roles
+- anch-json-jwt: key sets of verifiers (`KeySet`, `StaticKeySet`) and remote JWK sets (`RemoteKeySet`): cache
+  (`max-age` of the issuer or default duration), key rotation (unknown `kid` reads the JWK set again, at most once by
+  refresh interval), previous keys used while the issuer is unavailable ; anch-rest-jwt: `jwksFetcher`, JWK set read
+  over HTTP with the anch-rest client (`Cache-Control` `max-age`).
+- anch-rest-jwt (built with anch-rest-server, anch-rest-client and anch-json-jwt): `JwtAuthenticator`, Bearer authentication with JSON Web Tokens (roles
   read from a configurable claim: array or space separated string, nested members).
 - anch-rest-server: `ApiKeyAuthenticator` (key in a header, a query parameter or a cookie),
   `Authenticator::credentials(request)` (credentials read by each authenticator) ; route rules `.requirements()`

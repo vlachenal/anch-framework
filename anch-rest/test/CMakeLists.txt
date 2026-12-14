@@ -51,6 +51,7 @@ if(ANCH_REST_SERVER_LIB)
     anch_add_executable(anch-rest-jwt-test SOURCES testJwtAuthenticator.cpp LIBS anch::rest-jwt anch::ut)
     add_test(NAME anch-rest-jwt-roles COMMAND anch-rest-jwt-test -t roles)
     add_test(NAME anch-rest-jwt-refused COMMAND anch-rest-jwt-test -t refused)
+    add_test(NAME anch-rest-jwt-jwks COMMAND anch-rest-jwt-test -t jwks)
   endif()
 
   if(ANCH_CODEC_XML_ENABLED)

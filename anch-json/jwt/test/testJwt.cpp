@@ -476,7 +476,8 @@ testKeys() {
   checkInvalid("RS256 with an EC key", []() {
     SigningKey::asymmetric(Algorithm::RS256, PrivateKey<>::generate(KeyType::P256));
   });
-  checkInvalid("verifier without key", []() { Verifier({}); });
+  checkInvalid("verifier without key", []() { Verifier(std::vector<VerificationKey>{}); });
+  checkInvalid("verifier without key set", []() { Verifier(std::shared_ptr<const anch::jwt::KeySet>()); });
   checkInvalid("custom claims not an object", []() {
     Signer(SigningKey::hmac(Algorithm::HS256, secret())).signJson(Claims(), "[]");
   });
