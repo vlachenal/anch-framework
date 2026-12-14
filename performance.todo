@@ -1,0 +1,89 @@
+Performances de la pile serveur (anch-sql, anch-utils, anch-rest/nginx) (analyse du 2026-12-14)
+=============================================================================================
+
+Source : campagnes webservices-bench Java vs C++ sur le desktop (AMD Ryzen 7 7800X3D, 8 cœurs, 16 threads),
+de 1 à 64 appels simultanés :
+- results-java-vs-cpp-desktop-scale.md (AnCH 0.4.0, 16 threads nginx, pool de 25 connexions) ;
+- results-cpp-anch-optimizations-desktop.md et results-java-vs-cpp-desktop-full.md (après PR #80) ;
+- results-java-vs-cpp-desktop-pool80.md (80 threads, pool de 80 connexions).
+Statut : « lecture » = déduit des mesures et du code, pas encore profilé ; « vérifié » = mesuré.
+
+Constat principal
+-----------------
+Le serveur C++ n'est pas limité par son CPU mais par le temps où ses threads attendent PostgreSQL.
+- La PR #80 a réduit le CPU serveur de 10 % en REST sans gain de débit (vérifié).
+- À 16 appels en REST, un appel occupe un thread 540 à 920 µs dans le handler pour 0,22 ms de CPU serveur :
+  environ 3/4 du temps est passé bloqué dans libpq. Débit maximal ~ threads / durée dans le handler :
+  ordre de 17 000 à 22 000 appels/s pour 16 threads, plateau mesuré 14 600 (lecture).
+- Passer de 16 à 80 threads (et 80 connexions) donne +10 à +16 % au-delà de 24 appels (vérifié, pool80).
+- PostgreSQL consomme 300 à 370 ms de CPU / 1000 appels avec le serveur C++, contre 200 à 255 avec le
+  serveur Java, pour les mêmes requêtes (vérifié) : le C++ fait plus d'allers-retours.
+- Avec 1 appel à la fois (durée dans le serveur, REST) : création 660 µs en C++ contre 683 µs en Java,
+  lecture d'un client 365 µs contre 239 µs (vérifié). Le C++ n'est pas plus rapide là où il y a du SQL.
+=> Prochains gains : moins d'allers-retours SQL et moins de threads bloqués, pas moins de CPU.
+
+P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1
+--------------------------------------------------------------------
+anch-utils/inc/impl/resourcePool.hpp : release() fait _availables.push_back(), borrowResource() prend
+front() / pop_front(). Le pool fait tourner toutes les connexions ouvertes à tour de rôle : chaque appel
+tombe sur un backend PostgreSQL (caches de plans et de catalogue) et un cache de requêtes préparées froids.
+Probable cause de la régression de pool80 sous 16 appels (-5 à -15 %), quand le pool avait déjà ouvert
+jusqu'à 64 connexions. Hikari fait du LIFO.
+Proposition : LIFO (prendre back() / pop_back()). L'ordre FIFO des emprunteurs en attente (_waiters) reste.
+Peu de lignes ; test : la ressource rendue en dernier est la prochaine empruntée.
+Option : fermeture des connexions inutilisées depuis un délai (idle timeout), pour revenir à init-size.
+
+P2. Allers-retours SQL des écritures — lecture — priorité 2
+-----------------------------------------------------------
+Création d'un client avec 2 téléphones (jeu de données du bench) : 6 allers-retours en C++
+(START TRANSACTION, INSERT customer, INSERT address, 2 x INSERT phone, COMMIT), 4 en Java (pgjdbc envoie
+le BEGIN avec la première requête et le batch en un seul aller-retour).
+- Connection::batchUpdate (anch-sql/inc/sql/impl/connection.hpp) exécute chaque ligne séparément
+  (executeUpdate = PQsendQueryPrepared + PQgetResult). Proposition : mode pipeline libpq
+  (PQenterPipelineMode, libpq >= 14) dans le driver PostgreSQL : envoyer toutes les lignes, un seul
+  PQpipelineSync, puis lire les résultats. MySQL : garder la boucle (ou multi-statements plus tard).
+- START TRANSACTION différé : Connection::startTransaction() ne fait que marquer la transaction ; le BEGIN
+  part avec la première requête (pipeline : BEGIN + requête, un seul sync). commit()/rollback() sans
+  requête envoyée => rien à envoyer.
+- Plus loin : pipeline de toute la transaction quand l'application n'a pas besoin des résultats
+  intermédiaires (création en 1 aller-retour : mieux que Java).
+Points d'attention : gestion des erreurs en pipeline (PGRES_PIPELINE_ABORTED), nombre de lignes affectées,
+invalidation des requêtes préparées (invalidatesStatement), état de transaction au retour dans le pool.
+
+P3. Lectures enchaînées — lecture — priorité 3
+----------------------------------------------
+getDetails du bench enchaîne 3 SELECT (client, adresse, téléphones) : 3 allers-retours. Java aussi, et il
+reste plus rapide (239 contre 365 µs) : l'écart n'est pas expliqué par le nombre de requêtes.
+- À profiler d'abord : perf du worker nginx avec 1 et 16 appels, pg_stat_statements (nombre d'exécutions
+  par appel, temps PostgreSQL), strace -c -f sur un thread (nombre d'appels système par requête).
+  Pistes : réveils croisés event loop nginx / thread pool, allocations de bindParamsAndSend
+  (4 vecteurs + chaînes par exécution), paramètres nommés.
+- Proposition d'API anch-sql : envoyer N requêtes puis lire N résultats (pipeline), par exemple
+  Connection::pipeline(...) ; 1 aller-retour au lieu de 3.
+
+P4. Liste : temps passé hors du handler — lecture — à profiler
+--------------------------------------------------------------
+À 16 appels en REST, la liste passe 544 µs dans le handler et 974 µs ailleurs (client, HTTP, attente).
+Hypothèse : l'envoi de la réponse (~1001 clients) par l'unique worker nginx, avec copie dans les tampons de
+sortie (anch-rest/nginx/ngx_http_anch_rest_module.c, memcpy vers o->buf) puis écriture dans la boucle
+d'événements. À vérifier avec perf sur le worker ; essayer aussi worker_processes > 1 (configuration du
+bench, pas d'AnCH ; un pool de connexions par processus).
+
+P5. PostgreSQL asynchrone dans la boucle nginx — idée, long terme
+-----------------------------------------------------------------
+PQsetnonblocking + socket libpq surveillé par les événements nginx : plus de thread bloqué pendant les
+allers-retours, plus de plafond « threads x latence ». Gros chantier (API asynchrone dans anch-sql et
+anch-rest) ; à ne lancer que si P1 à P3 ne suffisent pas.
+
+Hors priorité : CPU par appel
+-----------------------------
+Allocations par exécution (bindParamsAndSend), Parameters par nom, sérialisation : réelles mais sans effet
+sur le débit tant que les threads attendent PostgreSQL (leçon de la PR #80).
+
+Méthode de mesure
+-----------------
+- Au plateau, une série C++ (3003 appels) dure 0,2 s, avec ±5 à 14 % de variation entre les runs : un gain
+  de 5 % est invisible. Mesurer P1 à P3 avec des séries plus longues (plus d'appels par série) en plus des
+  3 répétitions, et lancer les versions avant / après en alternance (comme pour la PR #80).
+- Comparer à 16 threads / pool 25 et à 80 threads / pool 80 (P1 doit supprimer la régression sous 16 appels).
+- Relever le CPU PostgreSQL par appel : P2 et P3 doivent le rapprocher de celui du serveur Java.
