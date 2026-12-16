@@ -25,6 +25,7 @@
 using anch::rest::BodyWriter;
 using anch::rest::Headers;
 using anch::rest::Response;
+using anch::rest::SetCookie;
 using anch::rest::Status;
 
 Response::Response(Status status): _status(status), _headers(), _body() {
@@ -40,6 +41,17 @@ Response::header(std::string_view name, std::string_view value) & {
 Response&&
 Response::header(std::string_view name, std::string_view value) && {
   return std::move(header(name, value));
+}
+
+Response&
+Response::cookie(const SetCookie& cookie) & {
+  _headers.add(anch::rest::header::SET_COOKIE, cookie.format());
+  return *this;
+}
+
+Response&&
+Response::cookie(const SetCookie& cookie) && {
+  return std::move(this->cookie(cookie));
 }
 
 Response&

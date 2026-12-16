@@ -1,0 +1,9 @@
+/*!
+ * \namespace anch::rest::oidc
+ *
+ * \brief Login delegated to an OpenID Connect provider (library anch-rest-oidc).
+ *
+ * It contains:
+ * - login ( \ref OidcLogin , \ref OidcLoginOptions , \ref Identity , \ref OidcError )
+ * - state of the logins in progress ( \ref LoginStateStore , \ref SealedStateStore , \ref LoginState )
+ */

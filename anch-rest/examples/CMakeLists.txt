@@ -10,6 +10,21 @@ if(ANCH_REST_CLIENT_LIB AND ANCH_REST_CURL_ENABLED)
   anch_add_example(rest-client SOURCES client.cpp LIBS anch::rest-client anch::rest-curl)
 endif()
 
+# OpenID Connect provider (skeleton to copy) and OAuth 2.0 client +
+if(ANCH_REST_JWT_ENABLED)
+  anch_add_example(rest-oidc SOURCES oidc/oidc.cpp oidc/oidcProvider.cpp LIBS anch::rest-jwt anch::rest-oauth2 anch::crypto RUN)
+  anch_add_example(rest-oidc-login SOURCES oidc/oidcLogin.cpp oidc/oidcProvider.cpp LIBS anch::rest-oidc RUN)
+  if(ANCH_REST_NGINX)
+    add_library(anch-example-oidc-nginx-app MODULE oidc/oidcApp.cpp oidc/oidcProvider.cpp)
+    anch_target_build_options(anch-example-oidc-nginx-app)
+    target_link_libraries(anch-example-oidc-nginx-app PRIVATE anch::rest-nginx anch::rest-jwt anch::rest-oauth2 anch::crypto)
+    set_target_properties(anch-example-oidc-nginx-app PROPERTIES
+      LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+      CXX_VISIBILITY_PRESET hidden)
+  endif()
+endif()
+# OpenID Connect provider (skeleton to copy) and OAuth 2.0 client -
+
 # nginx application: shared library loaded by the anch-rest nginx module (built, not run) +
 if(ANCH_REST_SERVER_LIB AND ANCH_REST_NGINX)
   add_library(anch-example-rest-nginx-app MODULE nginxApp.cpp)

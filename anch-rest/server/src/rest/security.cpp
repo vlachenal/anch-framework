@@ -368,25 +368,13 @@ ApiKeyAuthenticator::credentials(const Request& request) const {
     }
     return std::string(*value);
   }
-  case ApiKeyLocation::COOKIE:
-    // cookie-string = cookie-pair *( ";" SP cookie-pair ), cookie-pair = name "=" ["] value ["]
-    for(std::string_view header : request.getHeaders().getAll(anch::rest::header::COOKIE)) {
-      while(!header.empty()) {
-	const std::size_t end = std::min(header.find(';'), header.size());
-	const std::string_view pair = trim(header.substr(0, end));
-	header.remove_prefix(std::min(end + 1, header.size()));
-	const std::size_t equal = pair.find('=');
-	if(equal == std::string_view::npos || pair.substr(0, equal) != _name) {
-	  continue;
-	}
-	std::string_view value = pair.substr(equal + 1);
-	if(value.size() >= 2 && value.front() == '"' && value.back() == '"') {
-	  value = value.substr(1, value.size() - 2);
-	}
-	return std::string(value);
-      }
+  case ApiKeyLocation::COOKIE: {
+    std::optional<std::string_view> value = request.getCookie(_name);
+    if(!value) {
+      return std::nullopt;
     }
-    return std::nullopt;
+    return std::string(*value);
+  }
   }
   return std::nullopt;
 }

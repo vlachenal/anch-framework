@@ -103,7 +103,8 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  *   anch-msg-redis: anch-msg, anch-network, hiredis
  * - anch-cache: anch-codec, anch-conf, anch-log ; anch-cache-memcached: anch-cache, anch-network, anch-crypto ;
  *   anch-cache-redis: anch-cache, anch-network, anch-crypto, hiredis
- * - anch-rest: anch-codec-json, anch-uuid (anch-rest-server: anch-crypto ; anch-rest-jwt: anch-json-jwt)
+ * - anch-rest: anch-codec-json, anch-uuid (anch-rest-server: anch-crypto ; anch-rest-jwt: anch-json-jwt ;
+ *   anch-rest-oauth2: anch-rest-client, anch-crypto ; anch-rest-oidc: anch-rest-jwt, anch-rest-oauth2)
  * - anch-oas: anch-json ; anch-xsd when it is built (XML schemas of the models)
  *
  * \section version_sec Versions

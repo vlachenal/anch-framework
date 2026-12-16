@@ -1,0 +1,11 @@
+/*!
+ * \namespace anch::rest::oauth2
+ *
+ * \brief OAuth 2.0 and OpenID Connect client namespace (library anch-rest-oauth2).
+ *
+ * It contains:
+ * - provider metadata ( \ref discover , \ref ProviderMetadata )
+ * - token endpoint client ( \ref TokenClient , \ref TokenResponse , \ref OAuth2Error )
+ * - token provider of the client filters ( \ref clientCredentialsProvider )
+ * - PKCE ( \ref codeChallenge , \ref randomText )
+ */

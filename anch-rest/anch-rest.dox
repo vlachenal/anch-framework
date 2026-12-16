@@ -24,6 +24,11 @@
  *   "JwtAuthenticator"), JWK sets of identity providers (\ref anch::rest::jwksFetcher "jwksFetcher"), built with
  *   \c anch-rest-server , \c anch-rest-client and \c anch-json-jwt (option \c ANCH_JSON_JWT , see \ref page_jwt ).
  * - \c anch-rest-client : HTTP client (\ref anch::rest::Client "Client") over a \ref anch::rest::Transport "Transport".
+ * - \c anch-rest-oauth2 : OAuth 2.0 client (since 0.5): provider metadata (\ref anch::rest::oauth2::discover
+ *   "discover"), token endpoint (\ref anch::rest::oauth2::TokenClient "TokenClient"), token providers ; built with
+ *   \c anch-rest-client .
+ * - \c anch-rest-oidc : login delegated to an OpenID Connect provider (since 0.5): \ref anch::rest::oidc::OidcLogin
+ *   "OidcLogin" ; built with \c anch-rest-jwt and \c anch-rest-oauth2 .
  * - \c anch-rest-curl : libcurl transport (\ref anch::rest::CurlTransport "CurlTransport"), option \c ANCH_REST_CURL
  *   (built when libcurl is found).
  * - \c anch-rest-nginx : nginx applications bridge (\c ANCH_REST_APPLICATION ), option \c ANCH_REST_NGINX ,
@@ -92,6 +97,16 @@
  * \snippet{trimleft} anch-rest/examples/client.cpp upload file
  * \ref anch::rest::Part::open "Part::open()" reads a part in memory or in a file;
  * \ref anch::rest::Part::content "Part::content()" loads a file in memory.
+ *
+ * \section rest_cookies_sec Cookies
+ *
+ * \ref anch::rest::Request::getCookie "Request::getCookie()" reads a cookie of the request:
+ * \snippet{trimleft} anch-rest/examples/server.cpp get cookie
+ *
+ * \c Response::cookie() adds a \ref anch::rest::SetCookie "SetCookie" to the response. Names, values and attributes are
+ * checked: a value can not add an attribute nor a header, and cookies which would be refused by browsers raise
+ * \c std::invalid_argument :
+ * \snippet{trimleft} anch-rest/examples/server.cpp set cookie
  *
  * \section rest_cors_sec CORS
  *
@@ -163,6 +178,67 @@
  * another one, with the token of a provider when there is no token to propagate ; an \c Authorization header of the
  * call overrides it:
  * \snippet{trimleft} anch-rest/examples/client.cpp propagate
+ *
+ * \section rest_oauth2_sec OAuth 2.0 client
+ *
+ * Library \c anch-rest-oauth2 (namespace \c anch::rest::oauth2 ) requests the access tokens sent by
+ * \ref anch::rest::bearerAuth "bearerAuth()" . The endpoints of an OpenID Connect provider are read from its issuer:
+ * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp discover
+ *
+ * \ref anch::rest::oauth2::clientCredentialsProvider "clientCredentialsProvider()" provides the token of a service
+ * (grant \c client_credentials ): it is cached, shared between threads and renewed before its expiration. It can also
+ * be the fallback of \ref anch::rest::propagateAuth "propagateAuth()" :
+ * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp provider
+ *
+ * \ref anch::rest::oauth2::TokenClient "TokenClient" calls the token endpoint: \c client_credentials ,
+ * \c refresh_token and \c authorization_code with PKCE ( \ref anch::rest::oauth2::codeChallenge "codeChallenge()" ):
+ * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp token
+ *
+ * - URLs are \c https , except on the loopback interface or with \ref anch::rest::oauth2::UrlPolicy::allowHttp
+ *   "allowHttp" ; transports must not follow redirections (default) ;
+ * - refused requests raise \ref anch::rest::oauth2::OAuth2Error "OAuth2Error" , whose message has no token nor secret ;
+ * - ID tokens are not verified by this library (see \ref rest_oidc_sec ).
+ *
+ * \c anch-rest/examples/oidc is a minimal OpenID Connect provider (login page, codes with PKCE, refresh tokens, client
+ * credentials, user information): a skeleton to copy, for tests and to start a provider. It is not installed, and not
+ * made for production as it is (see the list of what is missing in \c oidcProvider.hpp ). Users, clients and grants are
+ * behind interfaces:
+ * \snippet{trimleft} anch-rest/examples/oidc/oidcProvider.hpp stores
+ *
+ * \section rest_oidc_sec OpenID Connect login
+ *
+ * Library \c anch-rest-oidc (namespace \c anch::rest::oidc ) delegates the login of the users to an OpenID Connect
+ * provider (authorization code with PKCE):
+ * \snippet{trimleft} anch-rest/examples/oidc/oidcLogin.cpp login
+ *
+ * The application declares two routes, anonymous ones when its API has security:
+ * \ref anch::rest::oidc::OidcLogin::start "start()" sends the browser to the provider, and
+ * \ref anch::rest::oidc::OidcLogin::finish "finish()" gets the verified user. The library makes neither a session nor a
+ * principal: the application makes its own.
+ * \snippet{trimleft} anch-rest/examples/oidc/oidcLogin.cpp routes
+ *
+ * Claims of the ID token are read in a described object:
+ * \snippet{trimleft} anch-rest/examples/oidc/oidcLogin.cpp claims
+ * Keycloak writes the roles in the access token only, unless its \c realm \c roles mapper has "Add to ID token".
+ *
+ * - The login in progress ( \c state , \c nonce , code verifier) is in a cookie encrypted with a key shared by the
+ *   processes of the application ( \ref anch::rest::oidc::SealedStateStore "SealedStateStore" ). A copy of this cookie is
+ *   accepted until the login expires (10 minutes): the provider, which accepts a code once, protects against a second
+ *   login. A \ref anch::rest::oidc::LoginStateStore "LoginStateStore" over a shared database or cache makes the
+ *   login itself usable once.
+ * - The redirection URL is \c https , and the cookie is \c Secure with the \c __Host- prefix. In development, \c http is
+ *   accepted on the loopback interface only, with a cookie which is not \c Secure .
+ * - The return path ( \c returnTo ) is a path of the application, 512 characters at most: other sites are refused.
+ *   Browsers send the cookies of the logins in progress (4 at most, less than 5 KiB) with every request, and nginx
+ *   accepts 8 KiB of cookies by default ( \c large_client_header_buffers ).
+ * - The provider is called by the first login, not at startup. While it is not available, logins fail with \c 503 and
+ *   the rest of the application works.
+ * - A provider which does not answer keeps a thread, shared with the other requests of nginx, until the timeouts of the
+ *   transport: the clients factory should use short ones. The other logins wait for the metadata 2 seconds at most
+ *   ( \c discoveryWait ), then fail with \c 503 .
+ *   \snippet{trimleft} anch-rest/examples/client.cpp provider timeouts
+ * - Failures raise \ref anch::rest::oidc::OidcError "OidcError" : its message is for the user, \c getDetail() is for
+ *   the logs. They have no token, code nor secret.
  *
  * \section rest_constraints_sec Fields constraints
  *
