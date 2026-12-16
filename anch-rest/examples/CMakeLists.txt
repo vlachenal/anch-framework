@@ -13,6 +13,7 @@ endif()
 # OpenID Connect provider (skeleton to copy) and OAuth 2.0 client +
 if(ANCH_REST_JWT_ENABLED)
   anch_add_example(rest-oidc SOURCES oidc/oidc.cpp oidc/oidcProvider.cpp LIBS anch::rest-jwt anch::rest-oauth2 anch::crypto RUN)
+  anch_add_example(rest-oidc-login SOURCES oidc/oidcLogin.cpp oidc/oidcProvider.cpp LIBS anch::rest-oidc RUN)
   if(ANCH_REST_NGINX)
     add_library(anch-example-oidc-nginx-app MODULE oidc/oidcApp.cpp oidc/oidcProvider.cpp)
     anch_target_build_options(anch-example-oidc-nginx-app)

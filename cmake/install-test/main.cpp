@@ -72,6 +72,9 @@
 #include "rest/oauth2/pkce.hpp"
 #include "rest/oauth2/tokenProvider.hpp"
 #endif
+#ifdef ANCH_TEST_REST_OIDC
+#include "rest/oidc/login.hpp"
+#endif
 #ifdef ANCH_TEST_REST_JWT
 #include "crypto/secretKey.hpp"
 #include "jwt/signer.hpp"
@@ -184,6 +187,14 @@ main() {
   check(anch::rest::oauth2::splitUrl("https://idp.example.com/token").second == "/token"
 	&& anch::rest::oauth2::codeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
 	== "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "anch-rest-oauth2");
+#endif
+#ifdef ANCH_TEST_REST_OIDC
+  // anch-rest-oidc
+  {
+    const anch::rest::oidc::SealedStateStore store(anch::crypto::SecretKey::generate(32));
+    const std::optional<anch::rest::oidc::LoginState> login = store.take(store.save({.state = "s", .returnTo = "/"}));
+    check(login && login->state == "s" && !store.take("modified"), "anch-rest-oidc");
+  }
 #endif
 #ifdef ANCH_TEST_REST_JWT
   // anch-rest-jwt (anch-rest-server security, anch-json-jwt)

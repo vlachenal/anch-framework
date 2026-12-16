@@ -2508,6 +2508,7 @@ PREDEFINED             = ANCH_POSIX \
                          ANCH_JSON_JWT_EXPORT= \
                          ANCH_REST_JWT_EXPORT= \
                          ANCH_REST_OAUTH2_EXPORT= \
+                         ANCH_REST_OIDC_EXPORT= \
                          ANCH_LOG_EXPORT= \
                          ANCH_MSG_EXPORT= \
                          ANCH_MSG_RABBITMQ_EXPORT= \

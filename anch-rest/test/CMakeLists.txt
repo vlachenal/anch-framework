@@ -102,6 +102,18 @@ if(ANCH_REST_JWT_ENABLED)
 endif()
 # OAuth 2.0 client, then with the example OpenID Connect provider -
 
+# Login delegated to an OpenID Connect provider +
+if(ANCH_REST_JWT_ENABLED)
+  anch_add_executable(anch-rest-oidc-login-test SOURCES testOidcLogin.cpp ../examples/oidc/oidcProvider.cpp
+    LIBS anch::rest-oidc anch::ut)
+  target_include_directories(anch-rest-oidc-login-test PRIVATE ../examples)
+  foreach(test IN ITEMS state-store start return-to login state-refused provider-errors id-token-refused unavailable
+      concurrent-logins loopback configuration)
+    add_test(NAME anch-rest-oidc-login-${test} COMMAND anch-rest-oidc-login-test -t ${test})
+  endforeach()
+endif()
+# Login delegated to an OpenID Connect provider -
+
 if(ANCH_REST_CLIENT_LIB AND ANCH_REST_CURL_ENABLED AND ANCH_REST_SERVER_LIB)
   anch_add_executable(anch-rest-curl-test SOURCES testCurl.cpp LIBS anch::rest-curl anch::rest-server anch::network anch::ut)
 

@@ -80,8 +80,14 @@ if(ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB AND TARGET anch::json-jwt)
     INCLUDE_DIRS jwt/inc
     SOURCES ${jwt_sources}
     PUBLIC_DEPS anch::rest-server anch::rest-client anch::json-jwt)
+  # Login delegated to an OpenID Connect provider
+  anch_rest_sources(oidc_sources oidc)
+  anch_add_library(anch-rest-oidc
+    INCLUDE_DIRS oidc/inc
+    SOURCES ${oidc_sources}
+    PUBLIC_DEPS anch::rest-jwt anch::rest-oauth2 anch::crypto)
 else()
-  message(STATUS "anch-rest-jwt needs anch-rest-server, anch-rest-client and anch-json-jwt (ANCH_JSON_JWT): it is not built")
+  message(STATUS "JWT authentication needs anch-rest-server, anch-rest-client and anch-json-jwt (ANCH_JSON_JWT): anch-rest-jwt and anch-rest-oidc are not built")
 endif()
 set(ANCH_REST_CURL_ENABLED ${ANCH_REST_CURL_ENABLED} PARENT_SCOPE)
 set(ANCH_REST_JWT_ENABLED ${ANCH_REST_JWT_ENABLED} PARENT_SCOPE)

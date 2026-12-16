@@ -79,6 +79,9 @@ namespace anch::rest::oauth2 {
 
     /*! Logout endpoint */
     std::optional<std::string> endSessionEndpoint = std::nullopt;
+
+    /*! The authorization answers always have the issuer ( \c iss parameter, RFC 9207) */
+    std::optional<bool> issuerParameter = std::nullopt;
   };
 
 }  // anch::rest::oauth2
@@ -103,7 +106,8 @@ struct anch::Mapping<anch::rest::oauth2::ProviderMetadata> {
       .registerField("authorization_endpoint", &anch::rest::oauth2::ProviderMetadata::authorizationEndpoint)
       .registerField("jwks_uri", &anch::rest::oauth2::ProviderMetadata::jwksUri)
       .registerField("userinfo_endpoint", &anch::rest::oauth2::ProviderMetadata::userinfoEndpoint)
-      .registerField("end_session_endpoint", &anch::rest::oauth2::ProviderMetadata::endSessionEndpoint);
+      .registerField("end_session_endpoint", &anch::rest::oauth2::ProviderMetadata::endSessionEndpoint)
+      .registerField("authorization_response_iss_parameter_supported", &anch::rest::oauth2::ProviderMetadata::issuerParameter);
   }
 };
 

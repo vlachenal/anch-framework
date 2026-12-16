@@ -122,6 +122,8 @@ testCookies() {
   for(const std::string_view name : {"A", "flag", "x", "k", "a=1"}) {
     anch::ut::assertThat(!request.getCookie(name), "Unexpected cookie {}", name);
   }
+  const auto cookies = request.getCookies();
+  anch::ut::assertThat(cookies.size() == 8 && cookies.front().first == "a" && cookies.back().first == "g", "{} cookies", cookies.size());
 }
 
 void

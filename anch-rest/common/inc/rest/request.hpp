@@ -134,6 +134,16 @@ namespace anch::rest {
     std::optional<std::string_view> getCookie(std::string_view name) const;
 
     /*!
+     * Get the cookies ( \c Cookie header)
+     *
+     * \return the names and the values (without their optional double quotes), in request order. They are valid until
+     *         the headers are modified.
+     *
+     * \since 0.5
+     */
+    std::vector<std::pair<std::string_view, std::string_view>> getCookies() const;
+
+    /*!
      * Get \c Content-Type header
      *
      * \return the content type, empty when header is not set or invalid

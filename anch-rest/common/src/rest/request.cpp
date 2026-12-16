@@ -119,24 +119,35 @@ Request::getPathParameter(std::string_view name) const {
 
 std::optional<std::string_view>
 Request::getCookie(std::string_view name) const {
+  for(const auto& [key, value] : getCookies()) {
+    if(key == name) {
+      return value;
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<std::pair<std::string_view, std::string_view>>
+Request::getCookies() const {
   // cookie-string = cookie-pair *( ";" SP cookie-pair ), cookie-pair = name "=" ["] value ["]
+  std::vector<std::pair<std::string_view, std::string_view>> cookies;
   for(std::string_view header : _headers.getAll(anch::rest::header::COOKIE)) {
     while(!header.empty()) {
       const std::size_t end = std::min(header.find(';'), header.size());
       const std::string_view pair = trim(header.substr(0, end));
       header.remove_prefix(std::min(end + 1, header.size()));
       const std::size_t equal = pair.find('=');
-      if(equal == std::string_view::npos || pair.substr(0, equal) != name) {
+      if(equal == std::string_view::npos) {
 	continue;
       }
       std::string_view value = pair.substr(equal + 1);
       if(value.size() >= 2 && value.front() == '"' && value.back() == '"') {
 	value = value.substr(1, value.size() - 2);
       }
-      return value;
+      cookies.emplace_back(pair.substr(0, equal), value);
     }
   }
-  return std::nullopt;
+  return cookies;
 }
 
 std::optional<MediaType>

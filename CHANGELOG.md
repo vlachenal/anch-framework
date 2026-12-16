@@ -59,9 +59,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `authorization_code` with PKCE), `clientCredentialsProvider` (token provider of `bearerAuth` and `propagateAuth`: cache
   shared between threads, renewal before expiration), PKCE (`codeChallenge`, `randomText`) ; `https` required except on
   the loopback interface.
+- anch-rest-oidc (built with anch-rest-jwt, namespace `anch::rest::oidc`): login delegated to an OpenID Connect provider
+  (`OidcLogin`: authorization code with PKCE, verified ID token, claims read in described objects), logins in progress
+  in an encrypted cookie (`SealedStateStore`) or in another store (`LoginStateStore`), provider read by the first login.
 - anch-rest examples: minimal OpenID Connect provider (`anch-rest/examples/oidc`), skeleton to copy for tests.
-- anch-rest: cookies (`rest/cookie.hpp`): `Request::getCookie`, `Response::cookie` and `SetCookie` (`Secure`, `HttpOnly`
-  and `SameSite=Lax` by default, checked names, values and attributes, `expired()` to remove a cookie).
+- anch-rest: cookies (`rest/cookie.hpp`): `Request::getCookie`, `Request::getCookies`, `Response::cookie` and `SetCookie`
+  (`Secure`, `HttpOnly` and `SameSite=Lax` by default, checked names, values and attributes, `expired()` to remove a cookie).
 - anch-rest: `HttpException::header` (response headers of an error, such as `Retry-After`).
 - anch-rest-client: `propagateAuth(fallback)`, filter which sends the Bearer token of the request being served
   (`Principal::token`) to keep the identity of the caller when a service calls another one, or the token of a

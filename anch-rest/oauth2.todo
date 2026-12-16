@@ -82,8 +82,20 @@ installation : c'est un exemple à copier, pas une bibliothèque (Q3).
   comptes de démonstration. En tête du fichier : ce qui manque pour la production.
   Exécution : exemple en mémoire (Api::handle, lancé par ctest) et application nginx (essai avec un navigateur).
 
-O3. Connexion déléguée côté serveur
------------------------------------
+O3. Connexion déléguée côté serveur (fait)
+------------------------------------------
+Réalisé : namespace anch::rest::oidc ; OidcLogin (start, finish, clear), Identity, OidcError, LoginStateStore,
+SealedStateStore. Écarts avec la conception :
+- le cookie est toujours géré par OidcLogin, le LoginStateStore n'en choisit que la valeur : même avec un stockage
+  partagé, la connexion reste liée au navigateur qui l'a commencée ;
+- un cookie par connexion (onglets simultanés), 4 au plus : les plus anciens sont supprimés (taille des en-têtes) ;
+- returnTo est lu par start dans la requête ; http accepté seulement sur la boucle locale, cookie alors sans Secure ni
+  __Host- ;
+- découverte à la première connexion, essais espacés ; métadonnées gardées ensuite jusqu'au redémarrage ;
+- sans stockage partagé, une copie du cookie reste acceptée 10 min : le code à usage unique protège du rejeu.
+Essayé contre Keycloak avec Chromium (RS256). Les rôles (realm_access.roles) ne sont dans l'ID token que si le mapper
+« realm roles » de Keycloak a « Add to ID token » ; par défaut ils sont seulement dans le jeton d'accès.
+Conception :
 Bibliothèque anch-rest-oidc (anch-rest/oidc), construite quand anch-rest-jwt l'est ; dépend d'anch-rest-oauth2 (Q1).
 
   class OidcLogin(metadata, clientCredentials, {redirectUri, scopes, cookie, returnTo...})
