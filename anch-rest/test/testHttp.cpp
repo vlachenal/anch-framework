@@ -22,6 +22,7 @@
 
 #include "codec/mediaType.hpp"
 
+#include "rest/cookie.hpp"
 #include "rest/formCodec.hpp"
 #include "rest/headers.hpp"
 #include "rest/multipartCodec.hpp"
@@ -30,11 +31,17 @@
 #include "rest/response.hpp"
 #include "rest/status.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
@@ -46,6 +53,8 @@ using anch::codec::MediaType;
 using anch::rest::Method;
 using anch::rest::Request;
 using anch::rest::Response;
+using anch::rest::SameSite;
+using anch::rest::SetCookie;
 using anch::rest::Status;
 
 void
@@ -97,6 +106,64 @@ testResponse() {
   anch::ut::assertThat(copyOut.str() == "created", "Copied response has to keep its body");
   response.clearBody();
   anch::ut::assertThat(!response.hasBody() && response.getHeaders().has("Content-Type"), "clearBody() has to keep headers");
+}
+
+void
+testCookies() {
+  Request request(Method::GET, "/");
+  anch::ut::assertTrue(!request.getCookie("a"), "No Cookie header");
+  request.getHeaders().add("Cookie", "a=1; b=\"x y\";c=k=v== ;\td=; flag; a=2; e=\"; =f");
+  request.getHeaders().add("cookie", "g=7");
+  for(const auto& [name, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+      {"a", "1"}, {"b", "x y"}, {"c", "k=v=="}, {"d", ""}, {"e", "\""}, {"g", "7"}}) {
+    const std::optional<std::string_view> value = request.getCookie(name);
+    anch::ut::assertThat(value == expected, "Cookie {}: expected '{}', found '{}'", name, expected, value.value_or("(none)"));
+  }
+  for(const std::string_view name : {"A", "flag", "x", "k", "a=1"}) {
+    anch::ut::assertThat(!request.getCookie(name), "Unexpected cookie {}", name);
+  }
+}
+
+void
+testSetCookie() {
+  const auto expect = [](const SetCookie& cookie, std::string_view expected) {
+    const std::string found = cookie.format();
+    anch::ut::assertThat(found == expected, "Expected '{}', found '{}'", expected, found);
+  };
+  expect({.name = "a", .value = "1"}, "a=1; Path=/; Secure; HttpOnly; SameSite=Lax");
+  const SetCookie full{.name = "theme", .value = "dark", .path = "/app", .domain = "example.com", .maxAge = std::chrono::hours(1),
+		       .secure = false, .httpOnly = false, .sameSite = SameSite::STRICT};
+  expect(full, "theme=dark; Domain=example.com; Path=/app; Max-Age=3600; SameSite=Strict");
+  expect(full.expired(), "theme=; Domain=example.com; Path=/app; Max-Age=0; SameSite=Strict");
+  expect({.name = "__Host-s", .value = "v", .sameSite = SameSite::NONE}, "__Host-s=v; Path=/; Secure; HttpOnly; SameSite=None");
+  static_cast<void>(SetCookie{.name = "a", .value = std::string(4095, 'v')}.format());
+  // Refused
+  const std::vector<SetCookie> invalid = {
+    {.name = ""}, {.name = "a b"}, {.name = "a=b"}, {.name = "a;b"}, {.name = "a\r\nX"}, {.name = "é"},
+    {.name = "a", .value = "SENSITIVE\r\nX: y"}, {.name = "a", .value = "SENSITIVE; Domain=x"}, {.name = "a", .value = "SENSITIVE y"},
+    {.name = "a", .value = "SENSITIVE,"}, {.name = "a", .value = "\"SENSITIVE\""}, {.name = "a", .value = "SENSITIVE\\"},
+    {.name = "a", .value = "SENSITIVEé"}, {.name = "a", .value = std::string("SENSITIVE\0", 10)},
+    {.name = "a", .value = std::string(4096, 'v')},
+    {.name = "a", .path = ""}, {.name = "a", .path = "app"}, {.name = "a", .path = "/;Secure"}, {.name = "a", .path = "/\n"},
+    {.name = "a", .domain = ""}, {.name = "a", .domain = "x;y"}, {.name = "a", .domain = "x\r\n"},
+    {.name = "a", .maxAge = std::chrono::seconds(-1)}, {.name = "a", .secure = false, .sameSite = SameSite::NONE},
+    {.name = "__Secure-a", .secure = false}, {.name = "__Host-a", .secure = false}, {.name = "__host-a", .path = "/app"},
+    {.name = "__Host-a", .domain = "example.com"}};
+  for(std::size_t i = 0; i < invalid.size(); ++i) {
+    Response response;
+    bool refused = false;
+    try {
+      response.cookie(invalid[i]);
+    } catch(const std::invalid_argument& error) {
+      refused = true;
+      anch::ut::assertThat(std::string_view(error.what()).find("SENSITIVE") == std::string_view::npos, "Value in '{}'", error.what());
+    }
+    anch::ut::assertThat(refused && response.getHeaders().empty(), "Cookie {} has to be refused", i);
+  }
+  // Cookies are added, one header by cookie
+  const Response response = Response().cookie({.name = "a", .value = "1"}).cookie({.name = "b", .value = "2"});
+  const std::vector<std::string>& values = response.getHeaders().getAll("Set-Cookie");
+  anch::ut::assertThat(values.size() == 2 && values[0].starts_with("a=1;") && values[1].starts_with("b=2;"), "{} cookies", values.size());
 }
 
 void
@@ -529,6 +596,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("method-status", testMethodStatus)
     .add("request-target", testRequestTarget)
     .add("response", testResponse)
+    .add("cookies", testCookies)
+    .add("set-cookie", testSetCookie)
     .add("form", testForm)
     .add("form-url-encoded", testFormUrlEncoded)
     .add("multipart", testMultipart)

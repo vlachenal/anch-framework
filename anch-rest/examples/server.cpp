@@ -30,6 +30,7 @@
 
 #include "json/json.hpp"
 #include "rest/api.hpp"
+#include "rest/cookie.hpp"
 #include "rest/cors.hpp"
 #include "rest/form.hpp"
 #include "rest/formCodec.hpp"
@@ -218,12 +219,30 @@ forms() {
   return name == "Rex" && tags.size() == 2;
 }
 
+bool
+cookies() {
+  anch::rest::Request request(anch::rest::Method::GET, "/");
+  request.getHeaders().set(anch::rest::header::COOKIE, "theme=dark");
+  //! [get cookie]
+  std::optional<std::string_view> theme = request.getCookie("theme");
+  //! [get cookie]
+  //! [set cookie]
+  // Secure, HttpOnly and SameSite=Lax by default
+  anch::rest::SetCookie session{.name = "__Host-session", .value = "c2Vzc2lvbg", .maxAge = std::chrono::hours(8)};
+  anch::rest::Response login = anch::rest::Response().cookie(session);
+  anch::rest::Response logout = anch::rest::Response().cookie(session.expired());
+  //! [set cookie]
+  return theme == "dark" && login.getHeaders().has(anch::rest::header::SET_COOKIE)
+    && logout.getHeaders().has(anch::rest::header::SET_COOKIE);
+}
+
 int
 main() {
   bool ok = anch::rest::code(api().getStatus()) == 401 // no Authorization header
     && anch::rest::code(created().getStatus()) == 201
     && bodies()
-    && forms();
+    && forms()
+    && cookies();
   uploads();
   configuration();
   std::cout << (ok ? "OK" : "KO") << std::endl;

@@ -26,6 +26,7 @@
 #include <string>
 #include <string_view>
 
+#include "rest/cookie.hpp"
 #include "rest/headers.hpp"
 #include "rest/status.hpp"
 
@@ -89,6 +90,32 @@ namespace anch::rest {
      * \return \c this
      */
     Response&& header(std::string_view name, std::string_view value) &&;
+
+    /*!
+     * Add a cookie ( \c Set-Cookie header): the cookies already set are kept
+     *
+     * \param cookie the cookie
+     *
+     * \return \c this
+     *
+     * \throw std::invalid_argument invalid cookie (see \ref SetCookie::format )
+     *
+     * \since 0.5
+     */
+    Response& cookie(const anch::rest::SetCookie& cookie) &;
+
+    /*!
+     * Add a cookie ( \c Set-Cookie header): the cookies already set are kept
+     *
+     * \param cookie the cookie
+     *
+     * \return \c this
+     *
+     * \throw std::invalid_argument invalid cookie (see \ref SetCookie::format )
+     *
+     * \since 0.5
+     */
+    Response&& cookie(const anch::rest::SetCookie& cookie) &&;
 
     /*!
      * Set \c Content-Type header

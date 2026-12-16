@@ -218,6 +218,10 @@ namespace anch::rest::header {
   inline constexpr std::string_view LOCATION = "Location";
   /*! \c Origin header */
   inline constexpr std::string_view ORIGIN = "Origin";
+  /*! \c Set-Cookie header
+   *
+   * \since 0.5 */
+  inline constexpr std::string_view SET_COOKIE = "Set-Cookie";
   /*! \c User-Agent header */
   inline constexpr std::string_view USER_AGENT = "User-Agent";
   /*! \c Vary header */

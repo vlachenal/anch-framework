@@ -17,8 +17,8 @@ Existant
 - Codec FormUrlEncoded des deux côtés. Pas d'aide pour écrire ou lire les cookies (seulement header::COOKIE).
 - Une Api anch-rest n'est servie que par nginx ; HttpTestServer (une connexion à la fois) est réservé aux tests.
 
-Découpage proposé (une PR par étape)
-------------------------------------
+Découpage (O1 à O3 dans la PR #83, O4 plus tard)
+------------------------------------------------
 O1. anch-rest-oauth2 : client OAuth 2.0 (découverte, jetons, TokenProvider)
 O2. mini fournisseur OpenID Connect d'exemple (squelette), utilisé par les tests de O1 et O3
 O3. connexion déléguée côté serveur (OpenID Connect, authorization code + PKCE)
@@ -97,7 +97,8 @@ Bibliothèque anch-rest-oidc (anch-rest/oidc), construite quand anch-rest-jwt l'
   plusieurs processus : contenu chiffré et authentifié (Aead, clé de configuration commune aux processus), car
   il contient le code_verifier ; 10 min, HttpOnly, Secure, SameSite=Lax, préfixe __Host-.
   returnTo : chemin relatif à l'application seulement (pas de redirection ouverte).
-  Besoin annexe : écriture et lecture des cookies dans anch-rest-common (SetCookie, Request::cookie) (Q4).
+  Besoin annexe : cookies dans anch-rest-common (Q4). Fait : Request::getCookie, Response::cookie(SetCookie),
+  SetCookie::expired ; utilisés par ApiKeyAuthenticator et le mini fournisseur.
 
 O4. Rejeu après un 401
 ----------------------

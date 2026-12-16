@@ -305,21 +305,6 @@ namespace {
     }
     return values.empty() ? std::string() : std::string(values.front());
   }
-
-  std::optional<std::string>
-  cookie(const Request& request, std::string_view name) {
-    for(const std::string& header : request.getHeaders().getAll(anch::rest::header::COOKIE)) {
-      std::istringstream input(header);
-      for(std::string pair; std::getline(input, pair, ';');) {
-	const std::size_t start = pair.find_first_not_of(' ');
-	const std::size_t equal = pair.find('=');
-	if(start != std::string::npos && equal != std::string::npos && equal > start && pair.substr(start, equal - start) == name) {
-	  return pair.substr(equal + 1);
-	}
-      }
-    }
-    return std::nullopt;
-  }
   // Helpers -
 
   /*! Provider */
@@ -402,7 +387,7 @@ namespace {
     Response
     login(const Request& request, const Form& form) const {
       // The form has to be the one of our page: cookie of the browser and hidden field are the same
-      const std::optional<std::string> expected = cookie(request, CSRF_COOKIE);
+      const std::optional<std::string_view> expected = request.getCookie(CSRF_COOKIE);
       const std::optional<std::string_view> csrf = form.field("csrf");
       if(!expected || expected->empty() || !csrf || !sameText(*expected, *csrf)) {
 	return html(Status::BAD_REQUEST, "Login expired", "<p>Go back to the application and try again.</p>");
@@ -423,7 +408,7 @@ namespace {
 					  .redirectUri = parameter(parameters, "redirect_uri"),
 					  .codeChallenge = parameter(parameters, "code_challenge"),
 					  .nonce = parameter(parameters, "nonce")});
-	return redirect(parameters, {{"code", code}}).header("Set-Cookie", csrfCookie("", 0));
+	return redirect(parameters, {{"code", code}}).cookie(csrfCookie("").expired());
       });
     }
 
@@ -472,10 +457,15 @@ namespace {
       return _options.clock ? _options.clock() : std::chrono::system_clock::now();
     }
 
-    std::string
-    csrfCookie(const std::string& value, int maxAge) const {
-      return std::string(CSRF_COOKIE) + '=' + value + "; Path=" + _path + "/authorize; Max-Age=" + std::to_string(maxAge)
-	+ "; HttpOnly; SameSite=Strict" + (_options.issuer.starts_with("https://") ? "; Secure" : "");
+    /*! Cookie of the login form: plain HTTP is for development on localhost */
+    anch::rest::SetCookie
+    csrfCookie(const std::string& value) const {
+      return {.name = std::string(CSRF_COOKIE),
+	      .value = value,
+	      .path = _path + "/authorize",
+	      .maxAge = std::chrono::minutes(10),
+	      .secure = _options.issuer.starts_with("https://"),
+	      .sameSite = anch::rest::SameSite::STRICT};
     }
 
     Response
@@ -496,7 +486,7 @@ namespace {
 	"<label>Password <input name=\"password\" type=\"password\" autocomplete=\"current-password\" required></label>"
 	"<button>Log in</button></form>";
       return html(error.empty() ? Status::OK : Status::UNAUTHORIZED, "Log in", content)
-	.header("Set-Cookie", csrfCookie(csrf, 600));
+	.cookie(csrfCookie(csrf));
     }
 
     /*! Redirect to the client: its redirection URI has been checked */

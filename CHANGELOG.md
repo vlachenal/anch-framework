@@ -60,6 +60,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   shared between threads, renewal before expiration), PKCE (`codeChallenge`, `randomText`) ; `https` required except on
   the loopback interface.
 - anch-rest examples: minimal OpenID Connect provider (`anch-rest/examples/oidc`), skeleton to copy for tests.
+- anch-rest: cookies (`rest/cookie.hpp`): `Request::getCookie`, `Response::cookie` and `SetCookie` (`Secure`, `HttpOnly`
+  and `SameSite=Lax` by default, checked names, values and attributes, `expired()` to remove a cookie).
 - anch-rest: `HttpException::header` (response headers of an error, such as `Retry-After`).
 - anch-rest-client: `propagateAuth(fallback)`, filter which sends the Bearer token of the request being served
   (`Principal::token`) to keep the identity of the caller when a service calls another one, or the token of a

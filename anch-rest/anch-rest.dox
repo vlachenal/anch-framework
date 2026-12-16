@@ -96,6 +96,16 @@
  * \ref anch::rest::Part::open "Part::open()" reads a part in memory or in a file;
  * \ref anch::rest::Part::content "Part::content()" loads a file in memory.
  *
+ * \section rest_cookies_sec Cookies
+ *
+ * \ref anch::rest::Request::getCookie "Request::getCookie()" reads a cookie of the request:
+ * \snippet{trimleft} anch-rest/examples/server.cpp get cookie
+ *
+ * \c Response::cookie() adds a \ref anch::rest::SetCookie "SetCookie" to the response. Names, values and attributes are
+ * checked: a value can not add an attribute nor a header, and cookies which would be refused by browsers raise
+ * \c std::invalid_argument :
+ * \snippet{trimleft} anch-rest/examples/server.cpp set cookie
+ *
  * \section rest_cors_sec CORS
  *
  * Cross-Origin Resource Sharing is enabled on the API. Allowed methods are the methods of the routes

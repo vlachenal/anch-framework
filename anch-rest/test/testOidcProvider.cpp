@@ -194,9 +194,12 @@ void
 testLogin() {
   const Response form = page(authorization());
   anch::ut::assertTrue(form.getStatus() == Status::OK && form.getHeaders().get("X-Frame-Options") == "DENY", "Login page is expected");
-  anch::ut::assertTrue(form.getHeaders().get("Set-Cookie")->find("HttpOnly; SameSite=Strict; Secure") != std::string_view::npos, "Cookie");
+  anch::ut::assertTrue(form.getHeaders().get("Set-Cookie")->find("Max-Age=600; Secure; HttpOnly; SameSite=Strict") != std::string_view::npos, "Cookie");
   anch::ut::assertTrue(form.content().find("value=\"s&amp;1\"") != std::string::npos, "State is escaped");
-  const std::string target = location(login(authorization()));
+  const Response logged = login(authorization());
+  anch::ut::assertTrue(logged.getHeaders().get("Set-Cookie").value_or("").starts_with("oidc_csrf=; Path=/oidc/authorize; Max-Age=0;"),
+		       "Cookie is removed");
+  const std::string target = location(logged);
   anch::ut::assertThat(target.starts_with(CALLBACK + "&code=") && target.ends_with("&state=s%261&iss=https%3A%2F%2Fidp.example.com%2Foidc"),
 		       "Unexpected redirection {}", target);
   const TokenResponse response = web().exchange(newCode(), CALLBACK, verifier);
