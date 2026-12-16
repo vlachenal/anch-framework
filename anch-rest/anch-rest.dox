@@ -228,9 +228,15 @@
  *   login itself usable once.
  * - The redirection URL is \c https , and the cookie is \c Secure with the \c __Host- prefix. In development, \c http is
  *   accepted on the loopback interface only, with a cookie which is not \c Secure .
- * - The return path ( \c returnTo ) is a path of the application: other sites are refused.
+ * - The return path ( \c returnTo ) is a path of the application, 512 characters at most: other sites are refused.
+ *   Browsers send the cookies of the logins in progress (4 at most, less than 5 KiB) with every request, and nginx
+ *   accepts 8 KiB of cookies by default ( \c large_client_header_buffers ).
  * - The provider is called by the first login, not at startup. While it is not available, logins fail with \c 503 and
  *   the rest of the application works.
+ * - A provider which does not answer keeps a thread, shared with the other requests of nginx, until the timeouts of the
+ *   transport: the clients factory should use short ones. The other logins wait for the metadata 2 seconds at most
+ *   ( \c discoveryWait ), then fail with \c 503 .
+ *   \snippet{trimleft} anch-rest/examples/client.cpp provider timeouts
  * - Failures raise \ref anch::rest::oidc::OidcError "OidcError" : its message is for the user, \c getDetail() is for
  *   the logs. They have no token, code nor secret.
  *

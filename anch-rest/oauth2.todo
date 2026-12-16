@@ -91,7 +91,9 @@ SealedStateStore. Écarts avec la conception :
 - un cookie par connexion (onglets simultanés), 4 au plus : les plus anciens sont supprimés (taille des en-têtes) ;
 - returnTo est lu par start dans la requête ; http accepté seulement sur la boucle locale, cookie alors sans Secure ni
   __Host- ;
-- découverte à la première connexion, essais espacés ; métadonnées gardées ensuite jusqu'au redémarrage ;
+- découverte à la première connexion, essais espacés ; métadonnées gardées ensuite jusqu'au redémarrage ; pendant une
+  découverte, les autres connexions attendent 2 s au plus (discoveryWait) ;
+- returnTo de 512 caractères au plus : 4,6 Ko de cookies pour 4 connexions (7,3 Ko avec 1024, limite nginx de 8 Ko) ;
 - sans stockage partagé, une copie du cookie reste acceptée 10 min : le code à usage unique protège du rejeu.
 Essayé contre Keycloak avec Chromium (RS256). Les rôles (realm_access.roles) ne sont dans l'ID token que si le mapper
 « realm roles » de Keycloak a « Add to ID token » ; par défaut ils sont seulement dans le jeton d'accès.

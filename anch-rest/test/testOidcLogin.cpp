@@ -333,9 +333,9 @@ testReturnTo() {
     expectRefused([&]() { start(login, browser, provider, returnTo); }, Reason::RETURN_TO, returnTo);
   }
   Browser browser;
-  expectRefused([&]() { start(login, browser, provider, '/' + std::string(1024, 'a')); }, Reason::RETURN_TO, "Too long");
+  expectRefused([&]() { start(login, browser, provider, '/' + std::string(512, 'a')); }, Reason::RETURN_TO, "Too long");
   expectRefused([&]() { login.start(Request(anch::rest::Method::GET, "/l?returnTo=/a&returnTo=/b")); }, Reason::RETURN_TO, "Repeated");
-  for(const std::string& returnTo : {std::string("/"), std::string("/pets?page=2&x=%2F#top"), '/' + std::string(1023, 'a')}) {
+  for(const std::string& returnTo : {std::string("/"), std::string("/pets?page=2&x=%2F#top"), '/' + std::string(511, 'a')}) {
     const std::string callback = start(login, browser, provider, returnTo);
     const Identity user = login.finish(browser.request(callback));
     anch::ut::assertThat(user.returnTo == returnTo, "Expected {}, found {}", returnTo, user.returnTo);
@@ -564,6 +564,40 @@ testUnavailable() {
   provider.metadata = R"({"issuer":"https://idp.example.com/oidc","token_endpoint":"https://idp.example.com/token"})";
   expectRefused([&]() { start(OidcLogin(provider.factory(), options()), browser, provider); }, Reason::UNAVAILABLE, "No endpoint",
 		"authorization endpoint");
+  // Provider which does not answer: one thread waits for it, the others fail quickly
+  std::atomic<bool> called = false;
+  std::atomic<bool> released = false;
+  FakeProvider slow;
+  OidcLoginOptions impatient = options();
+  impatient.discoveryWait = std::chrono::milliseconds(50);
+  const OidcLogin blocked([&](const std::string& baseUrl) {
+    return std::make_shared<Client>(std::make_unique<FunctionTransport>([&](const std::string& url, const Request& request) {
+      called = true;
+      while(!released) {
+	std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      return slow.handle(url, request);
+    }), baseUrl);
+  }, impatient);
+  anch::ut::ThreadErrors failures;
+  std::thread waiting(failures.wrap([&blocked]() {
+    anch::ut::assertTrue(blocked.start(Request(anch::rest::Method::GET, "/l")).getStatus() == Status::FOUND, "The answer comes at last");
+  }));
+  while(!called) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  std::string unexpected;
+  try {
+    expectRefused([&]() { blocked.start(Request(anch::rest::Method::GET, "/l")); }, Reason::UNAVAILABLE, "Slow provider", "does not answer");
+  } catch(const std::exception& error) {
+    unexpected = error.what(); // the thread has to be joined
+  }
+  released = true;
+  waiting.join();
+  failures.rethrow();
+  anch::ut::assertTrue(unexpected.empty(), unexpected);
+  anch::ut::assertTrue(blocked.start(Request(anch::rest::Method::GET, "/l")).getStatus() == Status::FOUND && slow.discoveries == 1,
+		       "Metadata are kept");
   // Several threads: one request
   FakeProvider shared;
   const OidcLogin threads(shared.factory(), options());
@@ -608,6 +642,13 @@ testConcurrentLogins() {
   anch::ut::assertThat(browser.cookies().size() == 6, "2 other cookies and 4 logins are expected, found {}", browser.cookies().size());
   anch::ut::assertTrue(browser.cookies().front().first == "theme", "Other cookies are kept");
   anch::ut::assertTrue(login.finish(browser.request(last)).subject == "u-1", "The last login is kept");
+  // Largest cookies: nginx refuses header lines of more than 8 KiB by default, other cookies need some place
+  Browser full;
+  for(int i = 0; i < 5; ++i) {
+    start(login, full, provider, '/' + std::string(511, 'a'));
+  }
+  const std::size_t size = full.request("/").getHeaders().get("Cookie").value_or("").size();
+  anch::ut::assertThat(full.cookies().size() == 4 && size > 4 * 512 && size < 5 * 1024, "Cookies of {} bytes", size);
 }
 
 void

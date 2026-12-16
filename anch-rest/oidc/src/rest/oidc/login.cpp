@@ -70,8 +70,8 @@ namespace {
   /*! Number of characters of the state in the cookie name */
   constexpr std::size_t NAME_SIZE = 16;
 
-  /*! Maximum size of the return path: it is in a cookie */
-  constexpr std::size_t MAX_RETURN_TO = 1024;
+  /*! Maximum size of the return path: it is in the cookies, and nginx accepts 8 KiB of them by default */
+  constexpr std::size_t MAX_RETURN_TO = 512;
 
   /*! Maximum size of an ID token: some providers write many groups in it */
   constexpr std::size_t MAX_TOKEN = 64 * 1024;
@@ -217,6 +217,8 @@ OidcLogin::OidcLogin(ClientFactory factory, OidcLoginOptions options):
   _cookiePrefix(),
   _secure(_options.redirectUri.starts_with("https://")),
   _mutex(),
+  _discovered(),
+  _discovering(false),
   _provider(),
   _error(),
   _lastError() {
@@ -240,7 +242,7 @@ OidcLogin::OidcLogin(ClientFactory factory, OidcLoginOptions options):
     throw std::invalid_argument("OpenID Connect login: the default return path is not a path of the application");
   }
   const std::chrono::seconds zero(0);
-  if(_options.lifetime <= zero || _options.leeway < zero || _options.retryInterval < zero) {
+  if(_options.lifetime <= zero || _options.leeway < zero || _options.retryInterval < zero || _options.discoveryWait < zero) {
     throw std::invalid_argument("Invalid OpenID Connect login durations");
   }
   _cookiePrefix = (_secure ? "__Host-" : "") + _options.cookieName + '-';
@@ -342,8 +344,11 @@ OidcLogin::now() const {
 
 std::shared_ptr<const OidcLogin::Provider>
 OidcLogin::provider() const {
-  // The other threads wait for the first answer: they need it
-  std::lock_guard lock(_mutex);
+  std::unique_lock lock(_mutex);
+  // The other threads need the same answer: they wait for it, but not as long as the one which calls the provider
+  if(!_provider && !_discovered.wait_for(lock, _options.discoveryWait, [this]() { return !_discovering; })) {
+    throw OidcError(Reason::UNAVAILABLE, "the provider does not answer");
+  }
   if(_provider) {
     return _provider;
   }
@@ -352,14 +357,27 @@ OidcLogin::provider() const {
   if(_lastError && time >= *_lastError && time < *_lastError + _options.retryInterval) {
     throw OidcError(Reason::UNAVAILABLE, _error);
   }
+  _discovering = true;
+  lock.unlock();
+  std::shared_ptr<const Provider> provider;
+  std::string failure;
   try {
-    _provider = makeProvider(anch::rest::oauth2::discover(_factory, _options.issuer, _options.policy));
+    provider = makeProvider(anch::rest::oauth2::discover(_factory, _options.issuer, _options.policy));
   } catch(const std::exception& error) {
-    _error = error.what();
-    _lastError = now();
-    throw OidcError(Reason::UNAVAILABLE, _error);
+    failure = error.what();
+  } catch(...) {
+    failure = "unknown error";
   }
-  return _provider;
+  lock.lock();
+  _discovering = false;
+  _discovered.notify_all();
+  if(!provider) {
+    _error = failure;
+    _lastError = now();
+    throw OidcError(Reason::UNAVAILABLE, failure);
+  }
+  _provider = provider;
+  return provider;
 }
 
 std::shared_ptr<const OidcLogin::Provider>

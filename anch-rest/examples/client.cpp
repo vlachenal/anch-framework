@@ -101,6 +101,17 @@ propagate(anch::rest::Client& inventory) {
   //! [propagate]
 }
 
+// Clients of an identity provider (OAuth 2.0, OpenID Connect)
+std::shared_ptr<anch::rest::Client>
+providerClient(const std::string& baseUrl) {
+  //! [provider timeouts]
+  anch::rest::TransportConfig config;
+  config.connectTimeout = std::chrono::seconds(2); // 10 s by default
+  config.timeout = std::chrono::seconds(5);        // 30 s by default
+  return std::make_shared<anch::rest::Client>(std::make_unique<anch::rest::CurlTransport>(config), baseUrl);
+  //! [provider timeouts]
+}
+
 void
 bodies(anch::rest::Client& client, std::uint64_t size, const std::string& pwd, const std::string& content) {
   //! [stream client]

@@ -22,6 +22,7 @@
 #include "anch-rest-oidc-export.hpp"
 
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -67,7 +68,8 @@ namespace anch::rest::oidc {
     /*! Additional parameters of the authorization request ( \c prompt , \c ui_locales , ...) */
     anch::rest::oauth2::Parameters parameters = {};
 
-    /*! Query parameter of the route which starts the login: path to open after it (empty: it is not read) */
+    /*! Query parameter of the route which starts the login: path to open after it, 512 characters at most (empty: it is
+     *  not read) */
     std::string returnToParameter = "returnTo";
 
     /*! Path to open after the login when the request has none */
@@ -84,6 +86,10 @@ namespace anch::rest::oidc {
 
     /*! Duration between two attempts to read the metadata of a provider which is not available */
     std::chrono::seconds retryInterval = std::chrono::seconds(5);
+
+    /*! Maximum time a login waits for the metadata which another thread is reading: the provider does not answer, and the
+     *  login fails. The thread which reads them waits for the timeouts of the transport. */
+    std::chrono::milliseconds discoveryWait = std::chrono::seconds(2);
 
     /*! Rules on the URLs of the provider */
     anch::rest::oauth2::UrlPolicy policy = {};
@@ -106,6 +112,8 @@ namespace anch::rest::oidc {
    * - The metadata of the provider are read by the first login: the application starts when the provider is not
    *   available, and only the logins fail ( \ref Reason::UNAVAILABLE ) until it comes back. They are then kept ; the
    *   keys have their own cache and rotation ( \ref anch::jwt::RemoteKeySet ).
+   * - A provider which does not answer keeps a thread until the timeouts of the transport: use short ones.
+   * \snippet{trimleft} anch-rest/examples/client.cpp provider timeouts
    * - Each login has its cookie: several tabs can log in at the same time. The oldest ones are removed beyond 4 logins
    *   in progress, as the browser sends them with every request.
    * - The object can be shared between threads. The clients of the factory are used by one thread at a time.
@@ -136,6 +144,12 @@ namespace anch::rest::oidc {
 
     /*! Protects the next attributes */
     mutable std::mutex _mutex;
+
+    /*! Notified when the metadata have been read, or can not be */
+    mutable std::condition_variable _discovered;
+
+    /*! A thread is reading the metadata */
+    mutable bool _discovering;
 
     /*! Provider, null until its metadata are read */
     mutable std::shared_ptr<const Provider> _provider;
@@ -179,7 +193,7 @@ namespace anch::rest::oidc {
      * Start a login
      *
      * \param request the request. Its return path is a path of the application: \c /pets?page=2 ; another site is
-     *        refused ( \c https://example.com , \c //example.com ).
+     *        refused ( \c https://example.com , \c //example.com ), and more than 512 characters.
      *
      * \return the redirection to the provider, with the login cookie
      *
