@@ -1,0 +1,127 @@
+OAuth 2.0 et OpenID Connect dans anch-rest (conception du 2026-12-16, validée le 2026-12-16)
+=========================================================================================
+
+Demande : gérer différentes méthodes de connexion dans le client anch-rest (OAuth 2.0), la connexion déléguée à un
+fournisseur OpenID Connect côté serveur, et un mini fournisseur de test pour faire une « vraie » authentification,
+dont les utilisateurs peuvent partir pour écrire le leur. Premier utilisateur : lefacteur (connexion à kevin, requêtes
+de collections protégées par OAuth 2.0).
+
+Existant
+--------
+- anch-rest-client : basicAuth, bearerAuth(token), bearerAuth(TokenProvider), propagateAuth(fallback). TokenProvider
+  (std::function<std::string()>) est le point d'extension, sans implémentation fournie.
+- anch-rest-server : Authenticator (Basic, Bearer, clé d'API), règles par route, SecurityContext.
+- anch-rest-jwt : JwtAuthenticator, jwksFetcher + jwt::RemoteKeySet (cache et rotation des clés).
+- anch-json-jwt : Signer, Verifier (claims propres à l'application), writeJwks (publication des clés d'un émetteur).
+- anch-crypto : randomBytes, Sha256, Base64Url, Aead, PrivateKey::generate, constantTimeEquals.
+- Codec FormUrlEncoded des deux côtés. Pas d'aide pour écrire ou lire les cookies (seulement header::COOKIE).
+- Une Api anch-rest n'est servie que par nginx ; HttpTestServer (une connexion à la fois) est réservé aux tests.
+
+Découpage proposé (une PR par étape)
+------------------------------------
+O1. anch-rest-oauth2 : client OAuth 2.0 (découverte, jetons, TokenProvider)
+O2. mini fournisseur OpenID Connect d'exemple (squelette), utilisé par les tests de O1 et O3
+O3. connexion déléguée côté serveur (OpenID Connect, authorization code + PKCE)
+O4. rejeu après un 401 (renouvellement du jeton) ; Digest pourrait s'appuyer dessus
+Puis lefacteur : connexion à kevin, OAuth 2.0 dans les requêtes des collections.
+O2 peut être fait dans la même PR que O1 (sans lui, O1 n'est testé que contre des réponses écrites à la main).
+
+Hors périmètre : fournisseur d'identité de production (comptes, consentement, révocation, sessions), flux implicit et
+password (retirés par OAuth 2.1), device code, private_key_jwt et mTLS (plus tard), déconnexion centralisée.
+
+O1. Client OAuth 2.0 (fait)
+---------------------------
+Réalisé : namespace anch::rest::oauth2 ; discover, splitUrl (UrlPolicy::allowHttp), TokenClient, OAuth2Error,
+clientCredentialsProvider, codeChallenge / randomText. Une erreur est partagée par tous les appels sans jeton valide
+pendant retryInterval (5 s). Essayé contre Keycloak (client_credentials, code avec PKCE, refresh, ID token RS256).
+Conception :
+Bibliothèque anch-rest-oauth2 (anch-rest/oauth2), construite avec anch-rest-client : elle ne dépend ni du serveur ni
+d'anch-json-jwt (Q1).
+
+  struct ProviderMetadata { issuer, authorizationEndpoint, tokenEndpoint, jwksUri, endSessionEndpoint... } ;
+  discover(client, issuer) : lit <issuer>/.well-known/openid-configuration ; l'issuer du document doit être
+    exactement celui demandé. Les points d'accès peuvent aussi être donnés sans découverte (OAuth 2.0 simple).
+  struct ClientCredentials { clientId, clientSecret (vide : client public), méthode client_secret_basic (défaut) ou
+    client_secret_post }. client_secret_basic : identifiant et secret encodés en formulaire avant le Base64
+    (RFC 6749 §2.3.1), ce que basicAuth ne fait pas.
+  struct TokenResponse { accessToken, tokenType, expiresIn, refreshToken, scope, idToken }.
+  class TokenClient : clientCredentials(scopes), refresh(refreshToken), exchange(code, redirectUri, codeVerifier).
+    Erreur du serveur ({"error", "error_description"}) : OAuth2Error ; jamais de secret ni de jeton dans le message.
+    token_type autre que Bearer refusé.
+  TokenProvider fourni : clientCredentialsProvider(tokenClient, options) -> TokenProvider
+    - cache partagé entre threads, renouvelé avant l'expiration (marge de 30 s par défaut, bornée par la moitié de la
+      durée du jeton) ;
+    - une seule demande à la fois ; pendant un renouvellement anticipé, les autres threads gardent le jeton valide ;
+    - échec du renouvellement : jeton gardé jusqu'à son expiration, nouvelles tentatives espacées ;
+    - horloge injectable (tests), comme RemoteKeySet.
+  Utilisation inchangée : client.filter(bearerAuth(clientCredentialsProvider(...))), ou fallback de propagateAuth.
+  HTTPS exigé pour l'issuer et les points d'accès, sauf adresse de boucle locale ou option explicite (Q2).
+
+O2. Mini fournisseur d'exemple (fait)
+-------------------------------------
+Réalisé : examples/oidc (oidcProvider, oidcApp pour nginx, oidc lancé par ctest), tests testOidcProvider ; connexion
+essayée avec Chromium. Refresh token seulement avec le scope offline_access. Audience des jetons d'accès distincte de
+celle des ID tokens : un ID token est refusé par /userinfo.
+Conception :
+anch-rest/examples/oidc : classe OidcProvider qui déclare ses routes sur une anch::rest::Api, sans export ni
+installation : c'est un exemple à copier, pas une bibliothèque (Q3).
+
+  GET  /.well-known/openid-configuration
+  GET  /jwks                  clé ES256 générée au démarrage (writeJwks)
+  GET  /authorize             page HTML de connexion (utilisateur, mot de passe)
+  POST /authorize             vérifie l'utilisateur, redirige avec le code
+  POST /token                 authorization_code (PKCE S256 obligatoire), refresh_token, client_credentials
+  GET  /userinfo              protégée par JwtAuthenticator : montre aussi la partie serveur existante
+
+  Même minimal, il respecte ce qu'un lecteur recopiera : redirect_uri comparée exactement à celle enregistrée (erreur
+  affichée, jamais de redirection, si elle est inconnue), code aléatoire à usage unique et de courte durée lié au
+  client et à redirect_uri, rotation du refresh token, valeurs échappées dans le HTML, page non affichable dans un
+  cadre, jeton CSRF du formulaire.
+  Interfaces à remplacer par l'utilisateur : UserStore (vérifier un utilisateur, lire ses claims), ClientStore,
+  GrantStore (codes et refresh tokens). Fournies en mémoire : un seul processus nginx (worker_processes 1),
+  comptes de démonstration. En tête du fichier : ce qui manque pour la production.
+  Exécution : exemple en mémoire (Api::handle, lancé par ctest) et application nginx (essai avec un navigateur).
+
+O3. Connexion déléguée côté serveur
+-----------------------------------
+Bibliothèque anch-rest-oidc (anch-rest/oidc), construite quand anch-rest-jwt l'est ; dépend d'anch-rest-oauth2 (Q1).
+
+  class OidcLogin(metadata, clientCredentials, {redirectUri, scopes, cookie, returnTo...})
+    Response start(request)        redirection vers le fournisseur : state, nonce, code_challenge S256
+    Identity finish(request)       vérifie state (et iss, RFC 9207, s'il est présent), échange le code, vérifie l'ID
+                                   token (iss, aud, azp, exp, nonce ; signature asymétrique du JWKS) et retourne
+                                   sub, les claims et les jetons
+  L'application déclare ses deux routes et décide quoi faire de l'identité (session, jeton local, rôles) : la
+  bibliothèque ne crée ni session ni Principal.
+  État entre les deux appels : interface LoginStateStore. Par défaut sans stockage, dans un cookie, car nginx a
+  plusieurs processus : contenu chiffré et authentifié (Aead, clé de configuration commune aux processus), car
+  il contient le code_verifier ; 10 min, HttpOnly, Secure, SameSite=Lax, préfixe __Host-.
+  returnTo : chemin relatif à l'application seulement (pas de redirection ouverte).
+  Besoin annexe : écriture et lecture des cookies dans anch-rest-common (SetCookie, Request::cookie) (Q4).
+
+O4. Rejeu après un 401
+----------------------
+  Interface RenewableToken { get(), invalidate(token) } et bearerAuth(shared_ptr<RenewableToken>) : sur un 401, le
+  jeton refusé est invalidé (sans effet si un autre thread l'a déjà remplacé), puis la requête est renvoyée une
+  seule fois.
+  Point délicat : le corps est un std::istream ; rejouable seulement s'il est repositionnable. Sinon, le 401 est
+  rendu à l'appelant et le prochain appel utilise un nouveau jeton.
+
+Tests
+-----
+- O1 : serveur de jetons joué par une Api locale (succès, erreurs, expiration avec horloge injectée, concurrence avec
+  ThreadSanitizer), puis fournisseur de O2 avec curl.
+- O3 : parcours complet contre O2, et chaque refus : state, nonce, aud, iss, code rejoué, cookie modifié ou expiré.
+- Interopérabilité : Keycloak dans Docker, à la main ou tests enregistrés si ANCH_TEST_OIDC_ISSUER est définie (comme
+  les brokers).
+
+Décisions (2026-12-16)
+----------------------
+Q1. Deux bibliothèques : anch-rest-oauth2 (client seul : un programme purement client ne lie pas anch-rest-server) et
+    anch-rest-oidc (connexion déléguée côté serveur).
+Q2. http:// refusé hors boucle locale, avec une option pour l'autoriser.
+Q3. Mini fournisseur : exemple à copier, non installé.
+Q4. Cookies : API dans anch-rest-common.
+Q5. Fabrique de clients (URL de base -> Client) donnée par l'application : les points d'accès d'un fournisseur peuvent
+    être sur des hôtes différents.
+Q6. O4 (rejeu après un 401) après O3.

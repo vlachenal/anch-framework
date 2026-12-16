@@ -54,6 +54,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-oas: security generation: access rules of the routes from the security requirements and schemes
   (`.anonymous()`, `.schemes()`, `.requirements()`), client filters of the API key schemes, security of each operation
   in the documentation.
+- anch-rest-oauth2 (built with anch-rest-client, namespace `anch::rest::oauth2`): OAuth 2.0 client: provider metadata
+  (`discover`, OpenID Connect Discovery), token endpoint (`TokenClient`: `client_credentials`, `refresh_token`,
+  `authorization_code` with PKCE), `clientCredentialsProvider` (token provider of `bearerAuth` and `propagateAuth`: cache
+  shared between threads, renewal before expiration), PKCE (`codeChallenge`, `randomText`) ; `https` required except on
+  the loopback interface.
+- anch-rest examples: minimal OpenID Connect provider (`anch-rest/examples/oidc`), skeleton to copy for tests.
 - anch-rest: `HttpException::header` (response headers of an error, such as `Retry-After`).
 - anch-rest-client: `propagateAuth(fallback)`, filter which sends the Bearer token of the request being served
   (`Principal::token`) to keep the identity of the caller when a service calls another one, or the token of a

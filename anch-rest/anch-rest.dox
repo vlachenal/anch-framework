@@ -24,6 +24,9 @@
  *   "JwtAuthenticator"), JWK sets of identity providers (\ref anch::rest::jwksFetcher "jwksFetcher"), built with
  *   \c anch-rest-server , \c anch-rest-client and \c anch-json-jwt (option \c ANCH_JSON_JWT , see \ref page_jwt ).
  * - \c anch-rest-client : HTTP client (\ref anch::rest::Client "Client") over a \ref anch::rest::Transport "Transport".
+ * - \c anch-rest-oauth2 : OAuth 2.0 client (since 0.5): provider metadata (\ref anch::rest::oauth2::discover
+ *   "discover"), token endpoint (\ref anch::rest::oauth2::TokenClient "TokenClient"), token providers ; built with
+ *   \c anch-rest-client .
  * - \c anch-rest-curl : libcurl transport (\ref anch::rest::CurlTransport "CurlTransport"), option \c ANCH_REST_CURL
  *   (built when libcurl is found).
  * - \c anch-rest-nginx : nginx applications bridge (\c ANCH_REST_APPLICATION ), option \c ANCH_REST_NGINX ,
@@ -163,6 +166,32 @@
  * another one, with the token of a provider when there is no token to propagate ; an \c Authorization header of the
  * call overrides it:
  * \snippet{trimleft} anch-rest/examples/client.cpp propagate
+ *
+ * \section rest_oauth2_sec OAuth 2.0 client
+ *
+ * Library \c anch-rest-oauth2 (namespace \c anch::rest::oauth2 ) requests the access tokens sent by
+ * \ref anch::rest::bearerAuth "bearerAuth()" . The endpoints of an OpenID Connect provider are read from its issuer:
+ * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp discover
+ *
+ * \ref anch::rest::oauth2::clientCredentialsProvider "clientCredentialsProvider()" provides the token of a service
+ * (grant \c client_credentials ): it is cached, shared between threads and renewed before its expiration. It can also
+ * be the fallback of \ref anch::rest::propagateAuth "propagateAuth()" :
+ * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp provider
+ *
+ * \ref anch::rest::oauth2::TokenClient "TokenClient" calls the token endpoint: \c client_credentials ,
+ * \c refresh_token and \c authorization_code with PKCE ( \ref anch::rest::oauth2::codeChallenge "codeChallenge()" ):
+ * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp token
+ *
+ * - URLs are \c https , except on the loopback interface or with \ref anch::rest::oauth2::UrlPolicy::allowHttp
+ *   "allowHttp" ; transports must not follow redirections (default) ;
+ * - refused requests raise \ref anch::rest::oauth2::OAuth2Error "OAuth2Error" , whose message has no token nor secret ;
+ * - ID tokens are not verified by this library (see \ref anch::jwt::Verifier "anch::jwt::Verifier" ).
+ *
+ * \c anch-rest/examples/oidc is a minimal OpenID Connect provider (login page, codes with PKCE, refresh tokens, client
+ * credentials, user information): a skeleton to copy, for tests and to start a provider. It is not installed, and not
+ * made for production as it is (see the list of what is missing in \c oidcProvider.hpp ). Users, clients and grants are
+ * behind interfaces:
+ * \snippet{trimleft} anch-rest/examples/oidc/oidcProvider.hpp stores
  *
  * \section rest_constraints_sec Fields constraints
  *

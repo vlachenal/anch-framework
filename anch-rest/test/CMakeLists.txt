@@ -83,6 +83,23 @@ if(ANCH_REST_CLIENT_LIB)
   add_test(NAME anch-rest-client-basic-auth COMMAND anch-rest-client-test -t basic-auth)
 endif()
 
+# OAuth 2.0 client, then with the example OpenID Connect provider +
+if(ANCH_REST_CLIENT_LIB)
+  anch_add_executable(anch-rest-oauth2-test SOURCES testOauth2.cpp LIBS anch::rest-oauth2 anch::crypto anch::ut)
+  foreach(test IN ITEMS urls discover token-requests token-errors provider provider-threads)
+    add_test(NAME anch-rest-oauth2-${test} COMMAND anch-rest-oauth2-test -t ${test})
+  endforeach()
+endif()
+if(ANCH_REST_JWT_ENABLED)
+  anch_add_executable(anch-rest-oidc-provider-test SOURCES testOidcProvider.cpp ../examples/oidc/oidcProvider.cpp
+    LIBS anch::rest-jwt anch::rest-oauth2 anch::crypto anch::ut)
+  target_include_directories(anch-rest-oidc-provider-test PRIVATE ../examples)
+  foreach(test IN ITEMS login authorization-refused codes refresh clients)
+    add_test(NAME anch-rest-oidc-provider-${test} COMMAND anch-rest-oidc-provider-test -t ${test})
+  endforeach()
+endif()
+# OAuth 2.0 client, then with the example OpenID Connect provider -
+
 if(ANCH_REST_CLIENT_LIB AND ANCH_REST_CURL_ENABLED AND ANCH_REST_SERVER_LIB)
   anch_add_executable(anch-rest-curl-test SOURCES testCurl.cpp LIBS anch::rest-curl anch::rest-server anch::network anch::ut)
 

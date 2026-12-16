@@ -67,6 +67,11 @@
 
 #include "rest/api.hpp"
 #endif
+#ifdef ANCH_TEST_REST_OAUTH2
+#include "rest/oauth2/metadata.hpp"
+#include "rest/oauth2/pkce.hpp"
+#include "rest/oauth2/tokenProvider.hpp"
+#endif
 #ifdef ANCH_TEST_REST_JWT
 #include "crypto/secretKey.hpp"
 #include "jwt/signer.hpp"
@@ -173,6 +178,12 @@ main() {
   anch::rest::Request request(anch::rest::Method::GET, "/pets/4a1b5c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d");
   const anch::rest::Response response = api.handle(request);
   check(anch::rest::code(response.getStatus()) == 200 && response.content() == json, "anch-rest-server: " + response.content());
+#endif
+#ifdef ANCH_TEST_REST_OAUTH2
+  // anch-rest-oauth2
+  check(anch::rest::oauth2::splitUrl("https://idp.example.com/token").second == "/token"
+	&& anch::rest::oauth2::codeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+	== "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "anch-rest-oauth2");
 #endif
 #ifdef ANCH_TEST_REST_JWT
   // anch-rest-jwt (anch-rest-server security, anch-json-jwt)

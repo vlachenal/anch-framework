@@ -63,6 +63,15 @@ if(ANCH_REST_CLIENT_LIB)
     endif()
   endif()
 endif()
+# OAuth 2.0 client: provider metadata, token endpoint, token providers
+if(ANCH_REST_CLIENT_LIB)
+  anch_rest_sources(oauth2_sources oauth2)
+  anch_add_library(anch-rest-oauth2
+    INCLUDE_DIRS oauth2/inc
+    SOURCES ${oauth2_sources}
+    PUBLIC_DEPS anch::rest-client
+    PRIVATE_DEPS anch::crypto) # random texts, PKCE digest
+endif()
 # JWT Bearer authentication and JWK sets of issuers
 if(ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB AND TARGET anch::json-jwt)
   set(ANCH_REST_JWT_ENABLED ON)
