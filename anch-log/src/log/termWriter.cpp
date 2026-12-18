@@ -21,15 +21,13 @@
 
 #include <iostream>
 
-#include "log/mdc.hpp"
 #include "log/levels.hpp"
 #include "cli/formatter.hpp"
 
 using anch::log::ConsoleWriter;
-using anch::log::MDC;
 
 
-ConsoleWriter::ConsoleWriter(const anch::conf::Section& conf): anch::log::Writer(conf), _mutex() {
+ConsoleWriter::ConsoleWriter(const anch::conf::Section& conf): anch::log::Writer(conf), _mutex(), _line() {
   _color = conf.getValue<bool>("color", false);
 }
 
@@ -38,38 +36,40 @@ ConsoleWriter::~ConsoleWriter() {
 }
 
 void
-ConsoleWriter::write(const std::string& message) {
+ConsoleWriter::write(const anch::log::Record& record) {
   std::lock_guard<std::mutex> lock(_mutex);
+  _line.clear();
+  format(record, _line);
   // No color +
   if(!_color) {
-    std::cout << format(message) << std::endl;
+    std::cout << _line << std::endl;
     return;
   }
   // No color -
   // Log with color +
-  switch(anch::log::LABEL_LEVEL.at(MDC.get().at("level"))) {
+  switch(record.level) {
   case Level::TRACE:
     std::cout << anch::cli::Formatter::format().fgColor({127,127,127}) // Light/mid gray
-	      << format(message) << anch::cli::RESET << std::endl;
+	      << _line << anch::cli::RESET << std::endl;
     break;
   case Level::INFO:
     std::cout << anch::cli::Formatter::format().fgColor(anch::cli::Color::BLUE)
-	      << format(message) << anch::cli::RESET << std::endl;
+	      << _line << anch::cli::RESET << std::endl;
     break;
   case Level::WARN:
     std::cout << anch::cli::Formatter::format().fgColor(anch::cli::Color::YELLOW)
-	      << format(message) << anch::cli::RESET << std::endl;
+	      << _line << anch::cli::RESET << std::endl;
     break;
   case Level::ERROR:
     std::cout << anch::cli::Formatter::format().fgColor(anch::cli::Color::RED)
-	      << format(message) << anch::cli::RESET << std::endl;
+	      << _line << anch::cli::RESET << std::endl;
     break;
   case Level::FATAL:
     std::cout << anch::cli::Formatter::format().bgColor(anch::cli::Color::RED).blink()
-	      << format(message) << anch::cli::RESET << std::endl;
+	      << _line << anch::cli::RESET << std::endl;
     break;
   default:
-    std::cout << format(message) << std::endl;
+    std::cout << _line << std::endl;
   }
   // Log with color -
 }

@@ -53,7 +53,7 @@ namespace anch::log {
   LogLine::~LogLine() noexcept {
     if(_out) {
       try {
-	_logger.write(_level, _out->str());
+	_logger.write(_level, _out->view());
       } catch(...) {
 	// Logging must never stop the application
       }

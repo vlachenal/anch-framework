@@ -303,6 +303,29 @@ testFifo() {
 }
 
 void
+testLifo() {
+  resetCounters();
+  Config config;
+  Pool pool(config, 3, 3);
+  int first;
+  int last;
+  {
+    auto r1 = pool.borrowResource();
+    auto r2 = pool.borrowResource();
+    first = r1.get().id;
+    last = r2.get().id;
+    // r2 is released before r1: r1 is the last released resource
+    { auto released = std::move(r2); }
+  }
+  auto res = pool.borrowResource();
+  anch::ut::assertThat(res.get().id == first, "Resource {} has been borrowed instead of the last released one ({})",
+		       res.get().id, first);
+  auto next = pool.borrowResource();
+  anch::ut::assertThat(next.get().id == last, "Resource {} has been borrowed instead of {}", next.get().id, last);
+  anch::ut::assertThat(Res::created == 3, "{} resources have been created instead of 3", Res::created.load());
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH resource pool unit tests")
@@ -318,6 +341,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("res-pool-outlive", testOutlivePool)
     .add("res-pool-concurrent", testConcurrent)
     .add("res-pool-fifo", testFifo)
+    .add("res-pool-lifo", testLifo)
     ;
 }
 // Anch unit tests -

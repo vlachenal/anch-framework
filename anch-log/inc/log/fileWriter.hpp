@@ -24,6 +24,8 @@
 #include <cstdint>
 #include <fstream>
 #include <filesystem>
+#include <string>
+#include <string_view>
 
 #include "log/writer.hpp"
 
@@ -63,6 +65,10 @@ namespace anch::log {
 
     /*! Number of archives to keep */
     std::uint32_t _maxFiles;
+
+  private:
+    /*! Log line of the current message (its memory is kept between messages) */
+    std::string _line;
     // Attributes -
 
     // Constructors +
@@ -91,9 +97,9 @@ namespace anch::log {
      * Write message in the file and flush it.\n
      * Rotate log file when needed.
      *
-     * \param message Message to write
+     * \param record the message to write
      */
-    virtual void write(const std::string& message);
+    virtual void write(const anch::log::Record& record) override;
 
   protected:
     /*!
@@ -101,7 +107,7 @@ namespace anch::log {
      *
      * \param line the formatted line (without end of line)
      */
-    void writeLine(const std::string& line);
+    void writeLine(std::string_view line);
 
     /*!
      * Check if file has to be rotate according to configuration and its size

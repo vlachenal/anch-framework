@@ -20,7 +20,6 @@
 #include "log/fmt/categoryFormatter.hpp"
 
 using anch::log::fmt::CategoryFormatter;
-using anch::log::fmt::FormatterType;
 
 CategoryFormatter::CategoryFormatter() {
   // Nothing to do
@@ -31,11 +30,6 @@ CategoryFormatter::~CategoryFormatter() {
 }
 
 void
-CategoryFormatter::formatValue(const void* const value, std::ostream& out) const noexcept {
-  out << *((std::string*)value);
-}
-
-FormatterType
-CategoryFormatter::getType() const noexcept {
-  return FormatterType::CATEGORY;
+CategoryFormatter::format(const anch::log::Record& record, std::string& line) const {
+  line += record.logger;
 }

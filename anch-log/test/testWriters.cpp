@@ -21,6 +21,7 @@
 #include "log/lowPriorityWriter.hpp"
 #include "log/mdc.hpp"
 #include "log/levels.hpp"
+#include "log/record.hpp"
 #include "log/fmt/messageFormatter.hpp"
 
 #include <cstdio>
@@ -38,6 +39,7 @@
 
 using anch::conf::Section;
 using anch::log::FileWriter;
+using anch::log::Level;
 using anch::log::LowPriorityWriter;
 using anch::log::MDC;
 using anch::log::fmt::MessageFormatter;
@@ -86,18 +88,10 @@ numbers(int first, int last) {
   return lines;
 }
 
-// Logger and level are set by the logger in the MDC
-void
-setLogContext() {
-  MDC.put("logger", "test");
-  MDC.put("level", "INFO");
-}
-
 void
 writeNumbers(anch::log::Writer& writer, int first, int last) {
-  setLogContext();
   for(const std::string& line : numbers(first, last)) {
-    writer.write(line);
+    writer.write(anch::log::Record{"test", Level::INFO, line});
   }
 }
 // Helpers -
@@ -108,8 +102,7 @@ testDefaultPattern() {
   clean("default-pattern.log");
   {
     FileWriter writer(makeSection({{"path", "./default-pattern.log"}}));
-    setLogContext();
-    writer.write("hello");
+    writer.write(anch::log::Record{"test", Level::INFO, "hello"});
   }
   std::vector<std::string> lines = readLines("default-pattern.log");
   anch::ut::assertTrue(lines == std::vector<std::string>{"hello"}, "Default pattern does not write the message");
@@ -123,6 +116,10 @@ testFormatter() {
   MessageFormatter percent("%m");
   res = percent.formatMessage("cat", anch::log::Level::INFO, "msg");
   anch::ut::assertThat(res == "%m", "'%m' is not a constant: '{}'", res);
+  // format appends to the line
+  std::string line = "line: ";
+  formatter.format(anch::log::Record{"cat", Level::ERROR, "msg"}, line);
+  anch::ut::assertThat(line == "line: cat|ERROR|msg|price $5|$x", "Appended message is '{}'", line);
 }
 
 void

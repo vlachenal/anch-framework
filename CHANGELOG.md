@@ -24,6 +24,14 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   it comes.
 - anch-sql: `ResultSet::readString` virtual method (drivers): reads a column as `std::string` for
   `ResultSet::get<std::string>`.
+- anch-log: writers receive each message as an `anch::log::Record` (logger name, level, message):
+  `Writer::write(const Record&)` replaces `write(const std::string&)` and `Writer::format(record, line)` appends the
+  log line to a string. The level and the logger name are no longer put in the MDC (`$C{level}` and `$C{logger}`
+  patterns: use `$p` and `$c`). Pattern items (`anch::log::fmt::IFormatter`) append to the line
+  (`format(const Record&, std::string&)`): `formatValue`, `getType` and `FormatterType` are removed.
+  `Logger::write` takes a `std::string_view`.
+- anch-date: `IDatePartFormatter::format` (custom parts of `DateFormatter`) appends to a `std::string` instead of
+  writing in a `std::ostream`, and can throw `std::bad_alloc`.
 
 ### Added
 
@@ -75,6 +83,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
   instead of a virtual call to the transport for each value.
+- anch-date: `DateFormatter::append`, appends a formatted date to a string.
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
   (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
   the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
@@ -97,6 +106,18 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   the `asan`, `asan-clang` and `fuzz` presets), with `-fstack-clash-protection`, `-fcf-protection` (x86) and
   `_FORTIFY_SOURCE=3` (level 2 with glibc < 2.34). Integer conversions and RFC 3339 parsing are about 4 times
   faster, a REST request of one object and a formatted log message about 8 % faster (micro-benchmarks median: 4 %).
+- anch-utils: `ResourcePool` lends the last released resource first (LIFO, it was FIFO): the most recently used
+  resources stay warm (database connection caches) while the others stay idle, and the pool no longer allocates
+  memory while resources are borrowed and released. Waiting borrowers are still served in arrival order.
+- anch-date: numbers written without `std::format` in RFC 3339 formatting and in `DateFormatter`:
+  `rfc3339::formatDateTime` about 14 times faster in UTC (7 times with the local offset), `rfc3339::formatDate`
+  18 times, `DateFormatter::format` 5 times (JSON writing of an object with a date about 30 % faster, REST request
+  of one object about 10 %).
+- anch-log: level methods concatenate messages in a stream reused by the thread, writers format lines in a reused
+  string without stream and receive the level and the logger name instead of reading them in the MDC: a formatted
+  message is about 4 times faster (1.1 µs to 0.29 µs) and no longer allocates memory, a message written in a file
+  1.6 times faster, by the low priority writer 3 times ; a disabled level costs a comparison (`Logger::isEnabled`
+  is inline).
 
 ### Fixed
 

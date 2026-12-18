@@ -114,9 +114,21 @@ namespace anch::date {
      * Format date
      *
      * \param date the date to format
-     * \param output the output string
+     * \param output the output string (replaced by the formatted date)
      */
     void format(const anch::date::DateTime& date, std::string& output) const noexcept;
+
+    /*!
+     * Append formatted date to a string
+     *
+     * \param date the date to format
+     * \param output the string to append the date to
+     *
+     * \throw std::bad_alloc no memory (a part of the date can have been appended)
+     *
+     * \since 0.5
+     */
+    void append(const anch::date::DateTime& date, std::string& output) const;
 
     /*!
      * Format date

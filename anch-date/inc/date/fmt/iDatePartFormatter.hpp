@@ -22,7 +22,6 @@
 #include "anch-date-export.hpp"
 
 #include <cstdint>
-#include <ostream>
 #include <string>
 
 #include "date/dateTime.hpp"
@@ -35,6 +34,7 @@ namespace anch::date {
    *
    * Implement this interface to add a pattern to \ref DateFormatter (\ref DateFormatter::registerFormatterPart ):
    * parts format and parse the broken down local time ( \ref DateFields , computed once by \ref DateFormatter ).\n
+   * Parts append their text to a string (no stream: formatting is used in hot paths such as log lines).\n
    * A part has a fixed size: \ref setValue receives exactly \ref getSize characters. When a \ref DateTime is parsed, its
    * fields are 1970-01-01 00:00:00.000 before parts are called, and the point in time is built afterwards.
    *
@@ -50,12 +50,14 @@ namespace anch::date {
     }
 
     /*!
-     * Format date
+     * Format date part
      *
      * \param fields the local time of the \ref DateTime to format
-     * \param output The output stream to write in
+     * \param output the string to append the part to
+     *
+     * \throw std::bad_alloc no memory
      */
-    virtual void format(const anch::date::DateFields& fields, std::ostream& output) const noexcept = 0;
+    virtual void format(const anch::date::DateFields& fields, std::string& output) const = 0;
 
     /*!
      * Get size of formatter part

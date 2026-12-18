@@ -21,6 +21,7 @@
 #include "log/writer.hpp"
 #include "log/mdc.hpp"
 
+#include <iomanip>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -41,19 +42,21 @@ namespace lvl = anch::log::lvl;
 // Helpers +
 namespace {
 
-  /*! Writer which keeps messages and their MDC level */
+  /*! Writer which keeps messages with their logger and level */
   class StringWriter: public anch::log::Writer {
   public:
     std::vector<std::string> messages;
-    std::vector<std::string> levels;
+    std::vector<std::string> loggers;
+    std::vector<Level> levels;
 
     StringWriter(): anch::log::Writer(anch::conf::Section()) {
     }
 
     void
-    write(const std::string& message) override {
-      messages.push_back(message);
-      levels.push_back(MDC.get().at("level"));
+    write(const anch::log::Record& record) override {
+      messages.emplace_back(record.message);
+      loggers.emplace_back(record.logger);
+      levels.push_back(record.level);
     }
   };
 
@@ -64,7 +67,7 @@ namespace {
     }
 
     void
-    write(const std::string&) override {
+    write(const anch::log::Record&) override {
       throw std::runtime_error("write error");
     }
   };
@@ -75,6 +78,17 @@ namespace {
   std::ostream&
   operator<<(std::ostream&, const Unformattable&) {
     throw std::runtime_error("format error");
+  }
+
+  /*! Type whose formatting logs a message */
+  struct Nested {
+    const Logger& logger;
+  };
+
+  std::ostream&
+  operator<<(std::ostream& out, const Nested& nested) {
+    nested.logger.fatal("inner ", 1);
+    return out << "nested";
   }
 
   int calls = 0;
@@ -98,7 +112,9 @@ testRuntimeLevel() {
   logger << lvl::fatal << "value=" << 42 << ' ' << 1.5;
   logger << lvl::fatal << "last";
   anch::ut::assertThat(writer.messages == std::vector<std::string>({"value=42 1.5", "last"}), "Unexpected messages: {}", writer.messages.size());
-  anch::ut::assertThat(writer.levels == std::vector<std::string>({"FATAL", "FATAL"}), "Unexpected MDC levels");
+  anch::ut::assertTrue(writer.levels == std::vector<Level>({Level::FATAL, Level::FATAL}), "Unexpected levels");
+  anch::ut::assertTrue(writer.loggers == std::vector<std::string>({"stream", "stream"}), "Unexpected logger names");
+  anch::ut::assertTrue(!MDC.get().contains("level") && !MDC.get().contains("logger"), "Level and logger must not be put in the MDC");
 }
 
 void
@@ -204,6 +220,41 @@ testVariadicCompileLevel() {
 }
 
 void
+testVariadicReset() {
+  // The thread stream is reused: its buffer and its formatting state are reset after each message
+  StringWriter writer;
+  Logger logger("variadic", Level::TRACE, {&writer});
+  const std::string longMessage(100, 'x');
+  logger.fatal(longMessage);
+  logger.fatal(std::hex, 255, ' ', std::setprecision(2), 1.2345, ' ', std::setfill('0'), std::setw(4), 7);
+  logger.fatal(255, ' ', 1.2345, ' ', std::setw(4), 7);
+  logger.fatal("short");
+  const std::vector<std::string> expected = {longMessage, "ff 1.2 0007", "255 1.2345    7", "short"};
+  anch::ut::assertTrue(writer.messages == expected, "Messages are not independent");
+}
+
+void
+testVariadicNested() {
+  // A value whose formatting logs: the inner message gets its own stream
+  StringWriter writer;
+  Logger logger("variadic", Level::TRACE, {&writer});
+  logger.fatal("outer ", Nested{logger}, ' ', 2);
+  logger.fatal("next");
+  const std::vector<std::string> expected = {"inner 1", "outer nested 2", "next"};
+  anch::ut::assertThat(writer.messages == expected, "Unexpected messages: {}", writer.messages.size());
+}
+
+void
+testVariadicFormatError() {
+  StringWriter writer;
+  Logger logger("variadic", Level::TRACE, {&writer});
+  logger.fatal("before ", Unformattable{}, " after");
+  anch::ut::assertThat(writer.messages.empty(), "Failed message must be dropped");
+  logger.fatal("next");
+  anch::ut::assertThat(writer.messages == std::vector<std::string>({"next"}), "Next message must be written");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH log stream unit tests")
@@ -215,5 +266,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("evaluation", testEvaluation)
     .add("compile-level", testCompileLevel)
     .add("variadic-compile-level", testVariadicCompileLevel)
+    .add("variadic-reset", testVariadicReset)
+    .add("variadic-nested", testVariadicNested)
+    .add("variadic-format-error", testVariadicFormatError)
     ;
 }

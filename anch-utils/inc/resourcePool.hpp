@@ -29,6 +29,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 
 namespace anch {
@@ -140,8 +141,11 @@ namespace anch {
      */
     std::deque<std::condition_variable*> _waiters;
 
-    /*! Available resources */
-    std::deque<std::shared_ptr<T>> _availables;
+    /*!
+     * Available resources: the last released one is borrowed first (LIFO), so that the same resources stay in use
+     * and warm (database connection caches for example) while the others stay idle
+     */
+    std::vector<std::shared_ptr<T>> _availables;
 
     /*! Number of borrowed resources (including resources which are being created) */
     std::size_t _used = 0;
@@ -257,6 +261,8 @@ namespace anch {
    * If no resource is available, pool will wait until timeout (default to 100ms) is reached.\n
    * Waiting borrowers are served in arrival order (FIFO): a borrower can not be overtaken by later ones,
    * so waiting times stay bounded under contention.\n
+   * Available resources are borrowed in reverse release order (LIFO): the most recently used resource is borrowed
+   * first, so that the same resources stay warm (database connection caches for example).\n
    * Resources are automatically released through their destructor: \c release() is called on resources which
    * implement it (\ref Releasable), then invalid resources are destroyed and will be replaced on demand.\n
    * If you have only one action to do, you can use <tt>pool.borrowResource().get().doAction()</tt> ;

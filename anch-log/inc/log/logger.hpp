@@ -22,7 +22,10 @@
 #include "anch-log-export.hpp"
 
 #include <iostream>
+#include <optional>
 #include <sstream>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "log/levels.hpp"
@@ -45,6 +48,75 @@ namespace anch::log {
    * \author Vincent Lachenal
    */
   class ANCH_LOG_EXPORT Logger {
+    // Inner types +
+  private:
+    /*!
+     * \brief Message concatenation stream
+     *
+     * Borrows the message stream of the current thread, reused by every message of the thread: its buffer is
+     * kept between messages (no allocation once it is large enough) and its formatting state (\c std::hex ,
+     * precision, ...) is reset after each message. A message logged while the thread stream is in use (an
+     * \c operator<< which logs) gets its own stream.\n
+     * The thread stream must not be used by another thread: a message stream lifetime must not span a
+     * coroutine suspension (it is used by \c log only, never by \ref LogLine ).
+     *
+     * \since 0.5
+     */
+    class ANCH_LOG_EXPORT MessageStream {
+      // Attributes +
+    private:
+      /*! The stream: thread stream or \c _own */
+      std::ostringstream* _stream;
+
+      /*! Own stream, when the thread stream is in use */
+      std::optional<std::ostringstream> _own;
+      // Attributes -
+
+      // Constructors +
+    public:
+      /*!
+       * \ref MessageStream constructor: borrow the thread stream, or create a stream when it is in use
+       */
+      MessageStream();
+
+      /*!
+       * Prohibit \ref MessageStream copy
+       */
+      MessageStream(const MessageStream&) = delete;
+      // Constructors -
+
+      // Destructor +
+    public:
+      /*!
+       * \ref MessageStream destructor: reset the thread stream and give it back
+       */
+      ~MessageStream() noexcept;
+      // Destructor -
+
+      // Methods +
+    public:
+      /*!
+       * Prohibit \ref MessageStream copy
+       */
+      MessageStream& operator=(const MessageStream&) = delete;
+
+      /*!
+       * Get the stream
+       *
+       * \return the stream to concatenate the message
+       */
+      std::ostream& stream() noexcept;
+
+      /*!
+       * Get the message
+       *
+       * \return the concatenated message (valid until the next operation on the stream)
+       */
+      std::string_view view() const noexcept;
+      // Methods -
+    };
+    // Inner types -
+
     // Attributes +
   private:
     /*! Logger name */
@@ -167,47 +239,26 @@ namespace anch::log {
      *
      * \since 0.2
      */
-    void write(const anch::log::Level& level, const std::string& message) const noexcept;
+    void write(const anch::log::Level& level, std::string_view message) const noexcept;
 
   private:
     /*!
-     * Log a message\n
-     * Logger last iteration
-     *
-     * \param level The logging level
-     * \param out The output stream to concatenate message
-     * \param value The message to log
-     */
-    template<typename T>
-    void log(const Level& level,
-	     std::ostringstream& out,
-	     const T& value) const noexcept;
-
-    /*!
-     * Concatenate message and log it
+     * Log message when its level is enabled (inlined: a disabled level costs a comparison)
      *
      * \param level The message level
-     * \param value The first value of the message to concatenate
-     * \param values The other values of the message to concatenate
+     * \param values The values of the message to concatenate
      */
-    template<typename T, typename... Q>
-    void log(const Level& level,
-	     const T& value,
-	     const Q&... values) const noexcept;
+    template<typename... T>
+    void log(const Level& level, const T&... values) const noexcept;
 
     /*!
-     * Concatenate message and log it
+     * Concatenate message and write it
      *
-     * \param level The logging level
-     * \param out The output stream to concatenate message
-     * \param value The first value of the message to concatenate
-     * \param values The other values of the message to concatenate
+     * \param level The message level
+     * \param values The values of the message to concatenate
      */
-    template<typename T, typename... Q>
-    void log(const Level& level,
-	     std::ostringstream& out,
-	     const T& value,
-	     const Q&... values) const noexcept;
+    template<typename... T>
+    void concatenate(const Level& level, const T&... values) const noexcept;
     // Methods -
 
   };

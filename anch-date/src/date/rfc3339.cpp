@@ -25,7 +25,12 @@
 #include <limits>
 #include <stdexcept>
 
+#include "detail.hpp"
+
 using anch::date::DateTime;
+using anch::date::detail::writeDigits;
+using anch::date::detail::writeFraction;
+using anch::date::detail::writeOffset;
 using anch::date::rfc3339::Offset;
 using std::chrono::days;
 using std::chrono::nanoseconds;
@@ -184,25 +189,23 @@ anch::date::rfc3339::formatDateTime(const DateTime& date, char* output, Offset o
   auto day = std::chrono::floor<days>(shifted);
   year_month_day ymd(day);
   std::chrono::hh_mm_ss<nanoseconds> tod(shifted - day);
-  char* out = std::format_to(output, "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-			     static_cast<int>(ymd.year()), static_cast<unsigned>(ymd.month()),
-			     static_cast<unsigned>(ymd.day()), tod.hours().count(), tod.minutes().count(),
-			     tod.seconds().count());
-  auto subsec = tod.subseconds().count();
-  if(subsec != 0) {
-    if(subsec % 1'000'000 == 0) {
-      out = std::format_to(out, ".{:03}", subsec / 1'000'000);
-    } else if(subsec % 1'000 == 0) {
-      out = std::format_to(out, ".{:06}", subsec / 1'000);
-    } else {
-      out = std::format_to(out, ".{:09}", subsec);
-    }
-  }
+  // DateTime years are from 1678 to 2261: 4 digits
+  char* out = writeDigits(output, static_cast<std::uint32_t>(static_cast<int>(ymd.year())), 4);
+  *out++ = '-';
+  out = writeDigits(out, static_cast<unsigned>(ymd.month()), 2);
+  *out++ = '-';
+  out = writeDigits(out, static_cast<unsigned>(ymd.day()), 2);
+  *out++ = 'T';
+  out = writeDigits(out, static_cast<std::uint32_t>(tod.hours().count()), 2);
+  *out++ = ':';
+  out = writeDigits(out, static_cast<std::uint32_t>(tod.minutes().count()), 2);
+  *out++ = ':';
+  out = writeDigits(out, static_cast<std::uint32_t>(tod.seconds().count()), 2);
+  out = writeFraction(out, static_cast<std::uint32_t>(tod.subseconds().count()));
   if(offset == Offset::UTC) {
     *out++ = 'Z';
   } else {
-    std::int64_t mins = (shift < 0 ? -shift : shift) / 60;
-    out = std::format_to(out, "{}{:02}:{:02}", (shift < 0 ? '-' : '+'), mins / 60, mins % 60);
+    out = writeOffset(out, shift / 60);
   }
   return static_cast<std::size_t>(out - output);
 }
@@ -282,7 +285,11 @@ anch::date::rfc3339::parseDateTime(std::string_view text) {
 std::size_t
 anch::date::rfc3339::formatDate(const anch::date::Date& date, char* output) noexcept {
   // Dates are possible days from 0000-01-01 to 9999-12-31
-  std::format_to(output, "{:04}-{:02}-{:02}", date.year(), date.month(), date.day());
+  char* out = writeDigits(output, static_cast<std::uint32_t>(date.year()), 4);
+  *out++ = '-';
+  out = writeDigits(out, date.month(), 2);
+  *out++ = '-';
+  writeDigits(out, date.day(), 2);
   return DATE_SIZE;
 }
 
@@ -305,17 +312,12 @@ anch::date::rfc3339::parseDate(std::string_view text) {
 // partial-time +
 std::size_t
 anch::date::rfc3339::formatTime(const anch::date::Time& time, char* output) noexcept {
-  char* out = std::format_to(output, "{:02}:{:02}:{:02}", time.hour(), time.minute(), time.second());
-  const uint32_t subsec = time.nanosecond();
-  if(subsec != 0) {
-    if(subsec % 1'000'000 == 0) {
-      out = std::format_to(out, ".{:03}", subsec / 1'000'000);
-    } else if(subsec % 1'000 == 0) {
-      out = std::format_to(out, ".{:06}", subsec / 1'000);
-    } else {
-      out = std::format_to(out, ".{:09}", subsec);
-    }
-  }
+  char* out = writeDigits(output, time.hour(), 2);
+  *out++ = ':';
+  out = writeDigits(out, time.minute(), 2);
+  *out++ = ':';
+  out = writeDigits(out, time.second(), 2);
+  out = writeFraction(out, time.nanosecond());
   return static_cast<std::size_t>(out - output);
 }
 
@@ -344,8 +346,7 @@ anch::date::rfc3339::formatFullTime(const anch::date::OffsetTime& time, char* ou
   if(offset == 0) {
     *out++ = 'Z';
   } else {
-    const int64_t mins = offset < 0 ? -offset : offset;
-    out = std::format_to(out, "{}{:02}:{:02}", (offset < 0 ? '-' : '+'), mins / 60, mins % 60);
+    out = writeOffset(out, offset);
   }
   return static_cast<std::size_t>(out - output);
 }

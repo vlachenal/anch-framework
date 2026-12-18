@@ -20,10 +20,8 @@
 #include "log/fmt/levelFormatter.hpp"
 
 using std::string;
-using std::ostream;
 
 using anch::log::fmt::LevelFormatter;
-using anch::log::fmt::FormatterType;
 using anch::log::Level;
 
 
@@ -36,12 +34,9 @@ LevelFormatter::~LevelFormatter() {
 }
 
 void
-LevelFormatter::formatValue(const void* const value, ostream& out) const noexcept {
-  const Level* const level = static_cast<const anch::log::Level*>(value);
-  out << LEVEL_LABEL.find(*level)->second;
-}
-
-FormatterType
-LevelFormatter::getType() const noexcept {
-  return FormatterType::LEVEL;
+LevelFormatter::format(const anch::log::Record& record, std::string& line) const {
+  auto iter = LEVEL_LABEL.find(record.level);
+  if(iter != LEVEL_LABEL.end()) {
+    line += iter->second;
+  }
 }

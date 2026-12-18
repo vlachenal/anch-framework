@@ -22,10 +22,8 @@
 #include "date/dateFormatter.hpp"
 
 using std::string;
-using std::ostream;
 
 using anch::log::fmt::AnchDateFormatter;
-using anch::log::fmt::FormatterType;
 
 using anch::date::DateTime;
 
@@ -39,11 +37,6 @@ AnchDateFormatter::~AnchDateFormatter() {
 }
 
 void
-AnchDateFormatter::formatValue(const void* const, ostream& out) const noexcept {
-  _dateFormat.format(DateTime::now(), out);
-}
-
-FormatterType
-AnchDateFormatter::getType() const noexcept {
-  return FormatterType::PRECISE_DATE;
+AnchDateFormatter::format(const anch::log::Record&, std::string& line) const {
+  _dateFormat.append(DateTime::now(), line);
 }

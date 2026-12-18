@@ -30,6 +30,7 @@
 #include <string_view>
 
 #include "date/fmt/iDatePartFormatter.hpp"
+#include "detail.hpp"
 
 using anch::date::DateTime;
 using anch::date::DateFormatter;
@@ -64,6 +65,29 @@ namespace {
     /*! Maximum parsed value */
     int max;
   };
+
+  /*! Upper bounds (excluded) of the numbers which can be written on 0 to 4 digits */
+  constexpr std::array<int,5> DIGITS_LIMITS = {1, 10, 100, 1'000, 10'000};
+
+  /*!
+   * Append a number on a fixed number of digits, with leading zeros
+   *
+   * \param output the output
+   * \param value the number
+   * \param size the number of digits
+   *
+   * \throw std::bad_alloc no memory
+   */
+  void
+  appendNumber(std::string& output, int value, std::size_t size) {
+    if(value < 0 || size >= DIGITS_LIMITS.size() || value >= DIGITS_LIMITS[size]) {
+      // Not reached with DateTime fields (years 1678 to 2261): sign and every digit, as std::format
+      std::format_to(std::back_inserter(output), "{:0{}}", value, size);
+      return;
+    }
+    char digits[4];
+    output.append(digits, anch::date::detail::writeDigits(digits, static_cast<std::uint32_t>(value), size));
+  }
 
   /*! Fields descriptions (indexed by \c Field ) */
   const std::array<FieldDesc,9> FIELDS = {{
@@ -107,7 +131,8 @@ namespace {
       return FIELDS[static_cast<std::size_t>(_field)];
     }
 
-    virtual void format(const anch::date::DateFields& date, std::ostream& output) const noexcept override {
+    virtual void format(const anch::date::DateFields& date, std::string& output) const override {
+      const std::size_t size = desc().size; // before the switch: GCC -O3 reports a FIELDS overflow otherwise
       int value = 0;
       switch(_field) {
       case Field::YEAR4: value = date.year; break;
@@ -120,8 +145,7 @@ namespace {
       case Field::SECOND: value = date.second; break;
       case Field::MILLISECOND: value = date.millisecond; break;
       }
-      // std::format does not change stream state (fill character)
-      std::format_to(std::ostreambuf_iterator<char>(output), "{:0{}}", value, desc().size);
+      appendNumber(output, value, size);
     }
 
     virtual std::size_t getSize() const noexcept override {
@@ -165,8 +189,8 @@ namespace {
     /*! Pattern */
     static const std::string PATTERN;
 
-    virtual void format(const anch::date::DateFields& date, std::ostream& output) const noexcept override {
-      output << (date.hour < 12 ? "a.m." : "p.m.");
+    virtual void format(const anch::date::DateFields& date, std::string& output) const override {
+      output += (date.hour < 12 ? "a.m." : "p.m.");
     }
 
     virtual std::size_t getSize() const noexcept override {
@@ -207,8 +231,8 @@ namespace {
       // Nothing to do
     }
 
-    virtual void format(const anch::date::DateFields&, std::ostream& output) const noexcept override {
-      output << _message;
+    virtual void format(const anch::date::DateFields&, std::string& output) const override {
+      output += _message;
     }
 
     virtual std::size_t getSize() const noexcept override {
@@ -324,17 +348,32 @@ DateFormatter::registerFormatterPart(const std::string& pattern, getInstance ins
 }
 
 void
+DateFormatter::append(const DateTime& date, std::string& output) const {
+  output.reserve(output.size() + _size); // parts append their size: one allocation at most
+  const anch::date::DateFields fields = date.fields(); // local time, computed once
+  for(const auto& part : _formatters) {
+    part->format(fields, output);
+  }
+}
+
+void
 DateFormatter::format(const DateTime& date, std::string& output) const noexcept {
-  std::ostringstream oss;
-  format(date, oss);
-  output = oss.str();
+  output.clear();
+  try {
+    append(date, output);
+  } catch(...) {
+    output.clear(); // no memory: empty output
+  }
 }
 
 void
 DateFormatter::format(const DateTime& date, std::ostream& output) const noexcept {
-  const anch::date::DateFields fields = date.fields(); // local time, computed once
-  for(const auto& part : _formatters) {
-    part->format(fields, output);
+  try {
+    std::string text;
+    append(date, text);
+    output.write(text.data(), static_cast<std::streamsize>(text.size()));
+  } catch(...) {
+    // no memory: nothing is written
   }
 }
 

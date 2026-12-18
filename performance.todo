@@ -114,18 +114,37 @@ Phase 1 — options de compilation (Q1, Q5) — fait
   91 -> 63 ns ; message de log formaté -8 % ; GET REST -8 % (pont nginx -7 %) ; écriture JSON d'un client
   -5 % ; PostgreSQL inchangé (attente du serveur).
 
-Phase 2 — anch-utils, anch-date, anch-log
-- P1 (ResourcePool en LIFO, partie B) : connexions chaudes en production, plus d'allocation de la file.
-- anch-date : nombres à largeur fixe écrits sans std::format (fonction interne commune) dans rfc3339
-  (formatDate, formatDateTime, formatTime, OffsetTime) et dans les éléments de DateFormatter.
-  Attendu : formatDate 160 -> ~15 ns, formatDateTime UTC 400 -> ~60 ns, DateFormatter 620 -> ~150 ns.
+Phase 2 — anch-utils, anch-date, anch-log — fait
+- P1 (partie B) : ResourcePool en LIFO (std::vector, back() / pop_back()) ; l'ordre FIFO des emprunteurs en
+  attente reste. Test : la ressource rendue en dernier est la prochaine empruntée.
+- anch-date : nombres à largeur fixe écrits sans std::format (detail::writeDigits, writeFraction, writeOffset
+  dans src/date/detail.hpp) dans rfc3339 et dans les éléments de DateFormatter.
+  Rupture : IDatePartFormatter::format ajoute à une std::string (plus de std::ostream, plus noexcept :
+  std::bad_alloc). Ajout : DateFormatter::append (ajoute la date à une chaîne : ligne de log sans copie).
+  Gardé : l'extension par registerFormatterPart (interface changée, pas supprimée).
 - anch-log (Q2) :
-  - niveau et nom du logger passés aux writers au lieu du MDC (plus de std::map à chaque message) ;
-  - message construit dans un flux réutilisé par thread (remis à zéro, flux local pour les appels imbriqués :
-    un argument dont l'operator<< journalise) au lieu d'un ostringstream par message ;
-  - ligne formatée dans une std::string réutilisée (éléments du motif écrits sans flux) ;
-  - inchangé : flush des fichiers après chaque message (messages visibles et conservés en cas d'arrêt brutal).
-  Attendu : message formaté 1 230 -> ~400 ns, 4 -> 1 allocation.
+  - writers : Writer::write(const Record&) (anch::log::Record : nom du logger, niveau, message en
+    std::string_view) ; plus de clés "level" et "logger" dans le MDC ;
+  - éléments du motif : IFormatter::format(record, line) ajoute à la ligne (plus de void* ni de switch sur
+    FormatterType, supprimé) ; FileWriter et ConsoleWriter réutilisent leur ligne (protégée par leur verrou),
+    LowPriorityWriter formate dans une nouvelle chaîne (mise en file) ;
+  - méthodes de niveau : message concaténé dans le flux du thread (Logger::MessageStream : tampon gardé, état
+    de formatage remis à zéro après chaque message, flux propre pour un message journalisé pendant la
+    concaténation d'un autre) ; LogLine (injection par flux) garde son propre flux : une ligne peut traverser
+    un co_await et reprendre sur un autre thread ; elle passe view() au lieu de str() ;
+  - Logger::isEnabled inline, test du niveau séparé de la concaténation (log inline, concatenate) : sans
+    cela, le niveau désactivé passait de 2,6 à 4,1 ns (log n'était plus inliné) ;
+  - inchangé : flush des fichiers après chaque message.
+- Mesuré (2 passages alternés de toute la suite, médianes, phase 1 -> phase 2) :
+  - log : message formaté 1 136 -> 289 ns (4 -> 0 allocation), injection par flux 1 120 -> 346 ns (4 -> 1),
+    motif "$m" seul 341 -> 86 ns, fichier 2 659 -> 1 655 ns (0 allocation), writer basse priorité 2 418 ->
+    789 ns, niveau désactivé 2,6 -> 0,2 ns ;
+  - date : DateFormatter::format 704 -> 128 ns (vers un flux 594 -> 142 ns, une allocation : chaîne
+    temporaire), rfc3339 formatDateTime UTC 376 -> 27 ns, local 578 -> 86 ns, formatDate 154 -> 8,4 ns ;
+  - pool : 20,1 -> 19,1 ns, plus d'allocation ;
+  - effets indirects (date de naissance des clients) : écriture JSON d'un client -30 %, GET REST -10 %
+    (pont nginx -9 %) ;
+  - médiane -2,3 % sur 55 benchmarks (les autres modules ne changent pas : écarts de ±5 % dans le bruit).
 - Hors périmètre : DateFormatter::parse (mktime, hors chemins chauds), ThreadPool.
 
 Phase 3 — anch-json, anch-codec
@@ -197,8 +216,8 @@ Le serveur C++ n'est pas limité par son CPU mais par le temps où ses threads a
   lecture d'un client 365 µs contre 239 µs (vérifié). Le C++ n'est pas plus rapide là où il y a du SQL.
 => Prochains gains : moins d'allers-retours SQL et moins de threads bloqués, pas moins de CPU.
 
-P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1
---------------------------------------------------------------------
+P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1 — fait (phase 2 de la partie A)
+-------------------------------------------------------------------------------------------------------
 anch-utils/inc/impl/resourcePool.hpp : release() fait _availables.push_back(), borrowResource() prend
 front() / pop_front(). Le pool fait tourner toutes les connexions ouvertes à tour de rôle : chaque appel
 tombe sur un backend PostgreSQL (caches de plans et de catalogue) et un cache de requêtes préparées froids.

@@ -65,9 +65,9 @@ namespace anch::log {
      * Write message in the file.\n
      * Rotate log file when needed.
      *
-     * \param message Message to write
+     * \param record the message to write
      */
-    virtual void write(const std::string& message) override;
+    virtual void write(const anch::log::Record& record) override;
 
   };
 

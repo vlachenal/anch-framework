@@ -22,10 +22,8 @@
 #include "log/mdc.hpp"
 
 using std::string;
-using std::ostream;
 
 using anch::log::fmt::ThreadIdFormatter;
-using anch::log::fmt::FormatterType;
 
 ThreadIdFormatter::ThreadIdFormatter() {
   // Nothing to do
@@ -36,11 +34,10 @@ ThreadIdFormatter::~ThreadIdFormatter() {
 }
 
 void
-ThreadIdFormatter::formatValue(const void* const, ostream& out) const noexcept {
-  out << anch::log::MDC.get().find(anch::log::MDC_THREAD_ID)->second;
-}
-
-FormatterType
-ThreadIdFormatter::getType() const noexcept {
-  return FormatterType::THREAD_ID;
+ThreadIdFormatter::format(const anch::log::Record&, std::string& line) const {
+  const auto& mdc = anch::log::MDC.get();
+  auto iter = mdc.find(anch::log::MDC_THREAD_ID);
+  if(iter != mdc.end()) {
+    line += iter->second;
+  }
 }

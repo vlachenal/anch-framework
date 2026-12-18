@@ -22,6 +22,7 @@
 #include "anch-log-export.hpp"
 
 #include <mutex>
+#include <string>
 
 #include "log/writer.hpp"
 
@@ -46,6 +47,9 @@ namespace anch::log {
 
     /*! Console color flag */
     bool _color;
+
+    /*! Log line of the current message (protected by \c _mutex , its memory is kept between messages) */
+    std::string _line;
     // Attributes -
 
     // Constructors +
@@ -69,12 +73,11 @@ namespace anch::log {
     // Methods +
   public:
     /*!
-     * Write message in the file.\n
-     * Rotate log file when needed.
+     * Write message on the standard output
      *
-     * \param message Message to write
+     * \param record the message to write
      */
-    virtual void write(const std::string& message);
+    virtual void write(const anch::log::Record& record) override;
     // Methods -
 
   };

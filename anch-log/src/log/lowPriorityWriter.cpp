@@ -48,8 +48,10 @@ LowPriorityWriter::~LowPriorityWriter() {
 
 // Methods +
 void
-LowPriorityWriter::write(const std::string& message) {
-  std::string line = format(message); // MDC is thread local: format in the logging thread
+LowPriorityWriter::write(const anch::log::Record& record) {
+  // Formatted in the logging thread: the record is valid during this call only, MDC is thread local
+  std::string line;
+  format(record, line);
   {
     std::lock_guard<std::mutex> lock(_mutex);
     _messages.push(std::move(line));

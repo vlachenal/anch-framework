@@ -17,18 +17,10 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include <fstream>
-#include <sstream>
-#include <filesystem>
-
 #include "log/writer.hpp"
-#include "log/mdc.hpp"
-#include "log/levels.hpp"
 
 
 using anch::log::Writer;
-using anch::log::Level;
-using anch::log::MDC;
 using anch::log::fmt::MessageFormatter;
 
 
@@ -45,9 +37,7 @@ Writer::~Writer() {
   // Nothing to do
 }
 
-std::string
-Writer::format(const std::string& msg) {
-  const std::string& logger = MDC.get().at("logger");
-  const std::string& level = MDC.get().at("level");
-  return _formatter.formatMessage(logger, anch::log::LABEL_LEVEL.at(level), msg);
+void
+Writer::format(const anch::log::Record& record, std::string& line) const {
+  _formatter.format(record, line);
 }

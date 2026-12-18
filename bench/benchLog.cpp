@@ -41,16 +41,22 @@ namespace {
 
   /*!
    * \brief Writer which formats messages without writing them: cost of logging without output
+   *
+   * The line is reused between messages, as in the file and console writers.
    */
   class FormatWriter: public anch::log::Writer {
+  private:
+    std::string _line;
+
   public:
-    explicit FormatWriter(const anch::conf::Section& conf): anch::log::Writer(conf) {
+    explicit FormatWriter(const anch::conf::Section& conf): anch::log::Writer(conf), _line() {
     }
 
     void
-    write(const std::string& message) override {
-      std::string line = format(message);
-      anch::bench::keep(line);
+    write(const anch::log::Record& record) override {
+      _line.clear();
+      format(record, _line);
+      anch::bench::keep(_line);
     }
   };
 

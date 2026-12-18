@@ -23,6 +23,7 @@
 
 #include <string>
 
+#include "log/record.hpp"
 #include "log/fmt/messageFormatter.hpp"
 
 #include "conf/section.hpp"
@@ -33,7 +34,8 @@ namespace anch::log {
   /*!
    * \brief Logger writter definition
    *
-   * Provides format message function and define write function based on MDC.
+   * Writers receive messages with their logger name and level ( \ref Record ) and format them with their
+   * \c pattern (\c $m by default).
    *
    * \author Vincent Lachenal
    */
@@ -66,21 +68,26 @@ namespace anch::log {
     // Methods +
   public:
     /*!
-     * Write message in the file
+     * Write message
      *
-     * \param message Message to write
+     * \param record the message with its logger name and level (valid during this call only)
+     *
+     * \since 0.5
      */
-    virtual void write(const std::string& message) = 0;
+    virtual void write(const anch::log::Record& record) = 0;
 
   protected:
     /*!
-     * Format message according to writer message formatter
+     * Format message according to writer pattern
      *
-     * \param msg the message
+     * \param record the message
+     * \param line the string to append the log line to (it can be reused between messages to keep its memory)
      *
-     * \return the formatted log line
+     * \throw std::bad_alloc no memory
+     *
+     * \since 0.5
      */
-    std::string format(const std::string& msg);
+    void format(const anch::log::Record& record, std::string& line) const;
     // Methods -
 
   };

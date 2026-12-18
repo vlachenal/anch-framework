@@ -20,10 +20,8 @@
 #include "log/fmt/constFormatter.hpp"
 
 using std::string;
-using std::ostream;
 
 using anch::log::fmt::ConstFormatter;
-using anch::log::fmt::FormatterType;
 
 
 ConstFormatter::ConstFormatter(const string strToPrint): _strToPrint(strToPrint) {
@@ -35,11 +33,6 @@ ConstFormatter::~ConstFormatter() {
 }
 
 void
-ConstFormatter::formatValue(const void* const, ostream& out) const noexcept {
-  out << _strToPrint;
-}
-
-FormatterType
-ConstFormatter::getType() const noexcept {
-  return anch::log::fmt::FormatterType::CONST;
+ConstFormatter::format(const anch::log::Record&, std::string& line) const {
+  line += _strToPrint;
 }
