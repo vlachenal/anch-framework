@@ -19,6 +19,7 @@
 */
 #include "bench.hpp"
 
+#include <cstdint>
 #include <cstdlib>
 #include <regex>
 #include <string>
@@ -32,6 +33,7 @@
 
 using anch::bench::Runner;
 using anch::sql::Connection;
+using anch::sql::Parameters;
 using anch::sql::ResultSet;
 using anch::sql::SqlConnectionConfiguration;
 using anch::sql::SqlConnectionPool;
@@ -48,6 +50,18 @@ namespace {
     std::string lastName;
     std::string email;
   };
+
+  /*! Phone of a customer */
+  struct Phone {
+    int16_t type;
+    std::string number;
+  };
+
+  /*! Phone parameters (identifier generated) */
+  void
+  phoneParameters(Parameters& params, const std::string& customerId, const Phone& phone) {
+    params.add("id", anch::UUID::random().toString()).add("customer_id", customerId).add("phone_type", phone.type).add("number", phone.number);
+  }
 
   /*!
    * \brief Database of the benchmarks
@@ -137,6 +151,29 @@ namespace {
       conn.update("INSERT INTO bench_phone (id,customer_id,phone_type,number) VALUES (:id,:customer_id,:phone_type,:number)",
 		  {{"id", anch::UUID::random().toString()}, {"customer_id", id}, {"phone_type", int16_t{2}}, {"number", "+33612345678"}});
       conn.commit();
+    });
+    // Customer creation: customer, then its 2 phones in a batch, in a transaction (webservices-bench creation without
+    // address)
+    const std::vector<Phone> phones{{1, "+33123456789"}, {2, "+33612345678"}};
+    runner.run(db.prefix + "/transaction-batch", [&pool, &phones]() {
+      anch::PoolableResource<Connection> res = pool.borrowResource();
+      Connection& conn = res.get();
+      const std::string id = anch::UUID::random().toString();
+      conn.begin();
+      conn.update("INSERT INTO bench_customer (id,first_name,last_name,email) VALUES (:id,:first_name,:last_name,:email)",
+		  {{"id", id}, {"first_name", "John"}, {"last_name", "Doe"}, {"email", "john.doe@example.com"}});
+      conn.batchUpdate<Phone>("INSERT INTO bench_phone (id,customer_id,phone_type,number) VALUES (:id,:customer_id,:phone_type,:number)",
+			      [&id](Parameters& params, const Phone& phone) { phoneParameters(params, id, phone); }, phones);
+      conn.commit();
+    });
+    // Batch of 100 rows without transaction
+    const std::vector<Phone> manyPhones(100, Phone{3, "+33987654321"});
+    runner.run(db.prefix + "/batch-100", [&pool, &manyPhones]() {
+      anch::PoolableResource<Connection> res = pool.borrowResource();
+      const std::string id = anch::UUID::random().toString();
+      uint64_t count = res.get().batchUpdate<Phone>("INSERT INTO bench_phone (id,customer_id,phone_type,number) VALUES (:id,:customer_id,:phone_type,:number)",
+						    [&id](Parameters& params, const Phone& phone) { phoneParameters(params, id, phone); }, manyPhones);
+      anch::bench::keep(count);
     });
 
     anch::PoolableResource<Connection> res = pool.borrowResource();

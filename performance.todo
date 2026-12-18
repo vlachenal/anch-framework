@@ -203,7 +203,7 @@ Fait :
   joignable par aucune API publique (anch-oas ne fait que lire les documents) ; vérifié par un programme
   ponctuel qui inclut spec.cpp (écriture puis relecture d'exigences à plusieurs schémas, avant / après).
 
-Phase 4 — anch-sql — en cours
+Phase 4 — anch-sql — fait
 - SQLite : SQLITE_OPEN_NOMUTEX (Q3) ; textes lus sans anch::sql::Value intermédiaire (readString, comme le
   pilote PostgreSQL).
 - Allocations à chaque exécution : PreparedStatement (reshape, Parameters, clearParameters), bindParamsAndSend
@@ -245,7 +245,101 @@ paramètres absents de nouveau signalés), lecture en texte des nombres et de NU
   insertions -3 % (32 -> 23) ; PostgreSQL (temps CPU du client) : requête d'une ligne 8,3 -> 7,9 µs (-5 %, 16 -> 7
   allocations), update -5 % (15 -> 6), transaction -4 % (50 -> 23), 1001 lignes inchangé ; temps réel
   PostgreSQL : celui du serveur (-1 à -2 %).
-Conception, 4b (P2, second commit) : à écrire après la relecture de 4a.
+Conception, 4b (P2, second commit) — validée le 2026-12-18 (D1 : batch atomique ; D2 : libpq >= 14) :
+Allers-retours PostgreSQL aujourd'hui : transaction du banc (3 update entre begin et commit) 5 (START TRANSACTION,
+3 INSERT, COMMIT) ; création du webservices-bench (client, adresse, batchUpdate de 2 téléphones) 6, Java 4 ;
+batchUpdate de N lignes : N (hors transaction : N validations, une erreur laisse les lignes précédentes).
+1. BEGIN différé (Connection, tous les pilotes) :
+   - startTransaction() ne fait que marquer la transaction (plus d'échange avec la base) ; sendStartTransaction()
+     est appelé juste avant la première requête de la transaction (requête simple, préparée ou batch) ; commit(),
+     rollback() et release() d'une transaction sans requête n'envoient rien.
+   - État : _transaction (transaction de l'application, inchangé) et _begun (privé : BEGIN demandé au pilote).
+     Échec du BEGIN : la transaction reste à commencer (la requête suivante le renvoie) ; erreur fatale : connexion
+     invalidée (comme avant).
+   - Pour l'application : même comportement, sauf l'erreur d'un BEGIN, levée par la première requête. Pas d'effet
+     sur l'isolation : instantané PostgreSQL (REPEATABLE READ, SERIALIZABLE) pris à la première requête, lecture
+     cohérente InnoDB à la première lecture (START TRANSACTION sans WITH CONSISTENT SNAPSHOT), BEGIN SQLite
+     (DEFERRED) sans verrou ; seul now() de PostgreSQL (heure du BEGIN) devient celle de la première requête.
+   - Contrat des pilotes : sendStartTransaction() est appelé juste avant la première requête, le pilote peut
+     envoyer le BEGIN avec elle. MySQL et SQLite l'envoient seul (inchangés : pas de pipeline dans le client MySQL,
+     SQLite local).
+2. PostgreSQL : BEGIN avec la première requête préparée (pipeline libpq) :
+   - sendStartTransaction() mémorise le BEGIN ; la requête préparée suivante l'envoie avec elle : PQenterPipelineMode,
+     START TRANSACTION (PQsendQueryParams), PQsendQueryPrepared, PQpipelineSync, lecture (BEGIN, requête,
+     PGRES_PIPELINE_SYNC), PQexitPipelineMode : un aller-retour au lieu de deux. La requête préparée connaît sa
+     connexion (constructeur de PostgreSQLPreparedStatement : rupture mineure, seule PostgreSQLConnection la crée).
+   - Lecture (doExecuteQuery) : le résultat du BEGIN est lu avant de rendre le ResultSet ; PostgreSQLResultSet
+     termine le pipeline (PGRES_PIPELINE_SYNC, PQexitPipelineMode) dès la fin des résultats de sa requête, sur
+     erreur et dans son destructeur (lecture abandonnée).
+   - Requête simple (update(sql), query(sql), sans paramètres) : BEGIN envoyé seul avant, comme aujourd'hui : le
+     pipeline impose le protocole étendu, qui refuse plusieurs requêtes dans une chaîne (« CREATE ...; CREATE ... »).
+   - BEGIN encore mémorisé au commit / rollback (requête en erreur avant l'envoi) : rien à envoyer. sendRollback()
+     sans transaction côté serveur (PQtransactionStatus : PQTRANS_IDLE, par exemple après un COMMIT en échec) : rien à
+     envoyer (évite l'avertissement « there is no transaction in progress », écrit par libpq sur stderr).
+3. batchUpdate atomique (Connection, tous les pilotes) — décision D1 :
+   - Hors transaction, un batch de plusieurs valeurs a sa propre transaction : BEGIN différé, COMMIT à la fin,
+     ROLLBACK sur toute erreur (base de données, mapper, paramètre non lié). Aujourd'hui, chaque ligne est validée
+     seule et une erreur laisse les lignes précédentes (combien : inconnu de l'appelant). Un batch d'une valeur reste
+     une requête seule (taille connue : std::ranges::sized_range) ; un batch vide ne fait que préparer la requête.
+   - Dans une transaction de l'application : inchangé (les lignes du batch en font partie ; erreur : transaction à
+     annuler, comme aujourd'hui).
+   - Rupture de comportement (Breaking changes) : une erreur ne laisse aucune ligne du batch. Gains : PostgreSQL N
+     allers-retours -> 1 (point 4) ; SQLite et MySQL : une validation (une écriture synchrone du journal) au lieu de
+     N ; MySQL : 2 allers-retours de plus (START TRANSACTION, COMMIT), négligeables dès quelques lignes.
+   - Option A (sans rupture) : batch hors transaction inchangé (ligne par ligne, N allers-retours), pipeline
+     seulement dans une transaction. Un pipeline hors transaction serait atomique de toute façon (transaction
+     implicite du protocole étendu jusqu'au sync) : impossible d'y garder « lignes précédentes validées, arrêt à
+     la première erreur » ; et une exception du mapper après des envois ne s'y annule pas sans
+     BEGIN explicite.
+   - API : les templates batchUpdate passent une fonction qui lie la valeur suivante (std::function<bool()>, faux à
+     la fin) à Connection::executeBatch(stmt, next, commit), virtuel protégé : par défaut, boucle executeUpdate puis
+     commit() quand le batch a sa transaction (MySQL, SQLite) ; PostgreSQL : pipeline (point 4).
+4. PostgreSQL : batch en un aller-retour :
+   - Pipeline : [START TRANSACTION si la transaction commence avec le batch] + N x PQsendQueryPrepared (liaison et
+     contrôles de chaque valeur, sans attendre) + [COMMIT si le batch a sa transaction] + PQpipelineSync ; lecture de
+     tous les résultats : somme des lignes affectées (PQcmdTuples, vide pour BEGIN et COMMIT), première erreur gardée
+     (les requêtes suivantes sont PGRES_PIPELINE_ABORTED : non exécutées), invalidatesStatement ; PQexitPipelineMode,
+     puis erreur levée.
+   - Erreur du serveur : la transaction est en échec ; ROLLBACK par Connection si le batch a sa transaction (un
+     aller-retour de plus, sur erreur seulement). Exception pendant les envois (mapper, paramètre non lié) : pipeline
+     terminé (sync, résultats lus et ignorés) avant de propager, puis ROLLBACK si le batch a sa transaction.
+   - Taille : en mode bloquant, libpq lit ce qui arrive quand l'envoi bloque (pas d'interblocage) ; les résultats non
+     lus restent dans son tampon de réception (~25 octets par ligne insérée) : pas de découpage. Test d'un grand
+     batch.
+5. libpq >= 14 exigé (pipeline) — décision D2 : find_package(PostgreSQL 14) et #error sans LIBPQ_HAS_PIPELINING.
+   PostgreSQL 13 n'est plus maintenu depuis novembre 2025 ; CI : libpq 18 (Arch Linux ; le job Ubuntu 24.04 utilise
+   le preset no-db, sans pilote de base de données).
+6. Tests : pilote factice (compteur de BEGIN ; transaction vide ; BEGIN avec la première requête ; échec du BEGIN ;
+   batch : sa transaction, erreur au milieu, exception du mapper, une valeur, dans une transaction) ; communs aux
+   trois bases (batch atomique hors transaction, batch dans une transaction puis rollback, transaction vide) ;
+   PostgreSQL (transaction commencée par une lecture préparée, lue en partie puis requête suivante ; par une requête
+   en erreur ; par une requête simple ; grand batch ; exception du mapper).
+7. Banc : transaction-3-inserts (3 update) 5 -> 4 allers-retours ; nouveaux bancs transaction-batch (client +
+   batchUpdate de 2 téléphones, comme la création du webservices-bench : 5 -> 3) et batch-100 (hors transaction :
+   PostgreSQL 100 -> 1 aller-retour, SQLite une transaction au lieu de 100) ; référence 4a construite avec le
+   nouveau banc. Création du webservices-bench attendue en 4 allers-retours (comme Java) au lieu de 6.
+Hors 4b : pipeline de toute une transaction sans lecture des résultats intermédiaires (API à concevoir, avec P3).
+Fait (4b) : comme la conception ci-dessus ; plus :
+- ResultSet PostgreSQL : fin de ses résultats suivie (_ended) : une fois ses résultats lus, il ne lit plus la
+  connexion (corrige S20 de anch-sql/ANALYSE.md : détruit après une autre requête, il en lisait les résultats ;
+  test 30-pipeline, qui échoue avant correction) et termine son pipeline.
+- Requête refusée pendant le pipeline d'un ResultSet pas lu jusqu'au bout (checkIdle : SqlException non fatale
+  « Another command is already in progress »).
+- Valeur d'un batch qui change la requête (liste) : pipeline terminé, requête préparée de nouveau hors pipeline
+  (PreparedStatement::reshapes), pipeline suivant dans la même transaction (test 31-pipeline-batch, avec un batch
+  de 20 000 lignes).
+- Fonction du batch passée par std::ref (std::function sans allocation) ; Connection::_begun à côté de
+  _transaction (taille de Connection inchangée).
+- Mesuré (3 passages alternés, médianes, 4a -> 4b) : PostgreSQL (serveur local ; temps réel / temps CPU du client) :
+  transaction de 3 insertions 475 -> 458 µs (-4 %) / 55,2 -> 46,3 µs (-16 %), transaction-batch 476 -> 436 µs
+  (-8 %) / 55,1 -> 38,4 µs (-30 %), batch-100 33,7 -> 0,89 ms (-97 % : un aller-retour et une validation au lieu
+  de 100) / 1,37 ms -> 85 µs (-94 %) ; SQLite (en mémoire) : batch-100 -35 à -39 % (une transaction au lieu de
+  100). Autres bancs : de -1 à +5 % selon les mesures (requête d'une ligne SQLite : +0,4 à +4,7 % ; 4a contre
+  elle-même : ±0,5 %) ; profil (perf) : les fonctions ajoutées (ensureBegun, reshapes) font 0,07 % des cycles
+  d'une requête SQLite, les écarts sont dans des fonctions inchangées (disposition du code). Allocations
+  inchangées, sauf batch hors transaction SQLite (+2 : BEGIN et COMMIT) et transactions PostgreSQL (-1 : BEGIN).
+- Création du webservices-bench (client, adresse, batchUpdate de 2 téléphones) : 4 allers-retours attendus (comme
+  Java) au lieu de 6, à mesurer avec ce banc.
 
 Phase 5 — anch-rest (serveur et pont nginx)
 - Routage : 404 / 405 sans exception, chemin parcouru sans vecteur, paramètres de chemin sans std::map.

@@ -58,6 +58,9 @@ namespace anch::sql {
 
     /*! Number of fields in result */
     int _nbFields;
+
+    /*! Every result of the query has been read: the connection can be used again (pipeline of the query ended) */
+    bool _ended;
     // Attributes -
 
     // Constructors +

@@ -22,6 +22,7 @@
 #include "sql/postgresqlConnection.hpp"
 #include "sql/postgresqlResultSet.hpp"
 #include "sql/postgresqlPreparedStatement.hpp"
+#include "postgresqlPipeline.hpp"
 
 #include <charconv>
 #include <cstring>
@@ -43,7 +44,9 @@ using anch::sql::PostgreSQLPreparedStatement;
 
 
 // Constructors +
-PostgreSQLConnection::PostgreSQLConnection(const std::string& connStr): _conn() {
+PostgreSQLConnection::PostgreSQLConnection(const std::string& connStr):
+  _conn(NULL),
+  _beginQueued(false) {
   _conn = PQconnectdb(connStr.data());
   if(PQstatus(_conn) != CONNECTION_OK) {
     _valid = false;
@@ -56,7 +59,8 @@ PostgreSQLConnection::PostgreSQLConnection(const std::string& connStr): _conn() 
 
 PostgreSQLConnection::PostgreSQLConnection(const SqlConnectionConfiguration& config):
   Connection(config.statementCacheSize),
-  _conn(NULL) {
+  _conn(NULL),
+  _beginQueued(false) {
   // Parameters are given one by one: values are used as they are, whatever characters they contain
   // (a connection URI would need them to be percent-encoded)
   const std::string port = config.port > 0 ? std::to_string(config.port) : std::string();
@@ -146,21 +150,40 @@ PostgreSQLConnection::checkConnection() const noexcept {
 
 void
 PostgreSQLConnection::sendCommit() {
+  if(_beginQueued) { // statement in error before being sent: the transaction has not begun
+    _beginQueued = false;
+    return;
+  }
   execCommand(_conn, "COMMIT", "Unable to commit transaction");
 }
 
 void
 PostgreSQLConnection::sendRollback() {
+  // Transaction not sent (statement in error before being sent) or already ended (COMMIT in error, ...)
+  if(_beginQueued || PQtransactionStatus(_conn) == PQTRANS_IDLE) {
+    _beginQueued = false;
+    return;
+  }
   execCommand(_conn, "ROLLBACK", "Unable to rollback transaction");
 }
 
 void
 PostgreSQLConnection::sendStartTransaction() {
-  execCommand(_conn, "START TRANSACTION", "Unable to start transaction");
+  _beginQueued = true; // sent with the next statement
+}
+
+void
+PostgreSQLConnection::sendQueuedBegin() {
+  anch::sql::postgresql::checkIdle(_conn);
+  if(_beginQueued) {
+    execCommand(_conn, "START TRANSACTION", "Unable to start transaction");
+    _beginQueued = false;
+  }
 }
 
 ResultSet*
 PostgreSQLConnection::executeQuery(const std::string& query) {
+  sendQueuedBegin(); // a query string can hold several statements: it can not be sent in a pipeline
   if(PQsendQuery(_conn, query.data()) != 1) {
     throw pgError("Unable to execute query " + query, _conn);
   }
@@ -169,6 +192,7 @@ PostgreSQLConnection::executeQuery(const std::string& query) {
 
 uint64_t
 PostgreSQLConnection::executeUpdate(const std::string& query) {
+  sendQueuedBegin(); // a query string can hold several statements: it can not be sent in a pipeline
   PGresult* res = PQexec(_conn, query.data());
   switch(PQresultStatus(res)) {
   case PGRES_COMMAND_OK:
@@ -190,7 +214,41 @@ PostgreSQLConnection::executeUpdate(const std::string& query) {
 
 PreparedStatement*
 PostgreSQLConnection::makePrepared(const std::string& query) {
-  return new PostgreSQLPreparedStatement(_conn, query);
+  return new PostgreSQLPreparedStatement(*this, query);
+}
+
+uint64_t
+PostgreSQLConnection::executeBatch(PreparedStatement& stmt, const std::function<bool()>& next, bool commit) {
+  PostgreSQLPreparedStatement& statement = static_cast<PostgreSQLPreparedStatement&>(stmt); // prepared by makePrepared
+  uint64_t nbRows = 0;
+  bool more = next();
+  while(more) { // one pipeline ; an other one when a value changes the query (prepared again out of the pipeline)
+    statement.prepareExecution();
+    ensureBegun();
+    anch::sql::postgresql::Pipeline pipeline(_conn);
+    if(_beginQueued) { // the transaction begins with the batch
+      pipeline.command("START TRANSACTION");
+      _beginQueued = false;
+    }
+    for(;;) { // values sent without waiting for their results
+      statement.bindParamsAndSend();
+      pipeline.sent();
+      more = next();
+      if(!more || statement.reshapes()) {
+	break;
+      }
+      statement.prepareExecution(); // parameters checked, same query
+    }
+    if(!more && commit) {
+      pipeline.command("COMMIT");
+    }
+    PGresult* error = NULL;
+    nbRows += pipeline.finish(error);
+    if(error != NULL) {
+      statement.raiseError(error);
+    }
+  }
+  return nbRows;
 }
 
 uint64_t

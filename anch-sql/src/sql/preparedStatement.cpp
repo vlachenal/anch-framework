@@ -50,6 +50,7 @@ PreparedStatement::executeQuery() {
   } else {
     res = _connection->guard([this]() {
       reshape();
+      _connection->ensureBegun(); // first statement of a transaction
       return doExecuteQuery();
     });
     res->_connection = _connection;
@@ -68,8 +69,15 @@ PreparedStatement::executeUpdate() {
   }
   return _connection->guard([this]() {
     reshape();
+    _connection->ensureBegun(); // first statement of a transaction
     return doExecuteUpdate();
   });
+}
+
+void
+PreparedStatement::prepareExecution() {
+  checkBindings();
+  reshape();
 }
 
 std::string
@@ -103,14 +111,20 @@ shapeOf(const std::optional<anch::sql::ParameterList>& list, anch::sql::Paramete
   return (style == anch::sql::ParameterStyle::DOLLAR) ? 0 : list->size();
 }
 
+bool
+PreparedStatement::reshapes() const noexcept {
+  for(std::size_t slot = 0 ; slot < _names.size() ; ++slot) {
+    if(shapeOf(_lists[slot], _style) != _shape[slot]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void
 PreparedStatement::reshape() {
   // Shape of the bound values compared in place: the query is rendered again only when a list size changes it
-  bool changed = false;
-  for(std::size_t slot = 0 ; slot < _names.size() && !changed ; ++slot) {
-    changed = (shapeOf(_lists[slot], _style) != _shape[slot]);
-  }
-  if(!changed) {
+  if(!reshapes()) {
     return;
   }
   std::vector<std::size_t> shape(_names.size(), anch::sql::NamedQuery::SCALAR);

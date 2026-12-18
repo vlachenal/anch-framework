@@ -125,6 +125,10 @@ Test `17-connection-parameters` (`PostgreSQL-connection-parameters`), qui échou
 `ResultSet::_fields` (`std::map` nom -> indice, remplie par les pilotes) gardait un indice par nom : avec deux colonnes du même nom (jointures, `SELECT c.id, c.name, a.id, a.street`), le résultat comptait les noms distincts. `SELECT 1 AS a, 2 AS a, 3 AS b` donnait 2 champs : `get(2)` levait « Index out of range » (colonne `b` inaccessible) et `columns()` rendait `['', 'a']`. Vu en mesurant les allocations des requêtes (phase 4 de `performance.todo` : un nœud de `std::map` par colonne et par résultat).
 Correction : `_columnNames` (`std::vector<std::string>`, dans l'ordre des colonnes ; rupture pour les pilotes, membre protégé) ; `columns()` rend toutes les colonnes, `columnIndex` et `get` par nom prennent la dernière colonne de ce nom (comme avant). Test `testStmtResultTypes` (SQLite, PostgreSQL, MySQL), qui échoue avant correction.
 
+### S20. Résultat PostgreSQL détruit après une autre requête : il lisait ses résultats — vérifié (2026-12-18) — **corrigé le 2026-12-18**
+Le destructeur de `PostgreSQLResultSet` lisait et jetait tous les résultats en attente sur la connexion (`PQgetResult` jusqu'à `NULL`), même quand les siens avaient tous été lus : un résultat lu jusqu'au bout et gardé pendant l'exécution d'une autre requête lisait, à sa destruction, les lignes de cette requête, dont le résultat devenait vide, sans erreur. Vu en ajoutant le pipeline libpq (phase 4b de `performance.todo`).
+Correction : `_ended` (tous les résultats de la requête lus : le résultat ne lit plus la connexion, son pipeline est terminé) ; test `testPipeline` (PostgreSQL).
+
 ## À approfondir
 - [x] Gestion des erreurs fatales et pool (S10, S11) ; reste : messages et codes d'erreur structurés (`SqlException` n'a qu'un message et un booléen).
 - [ ] Validation à l'emprunt : une connexion restée longtemps dans le pool peut avoir été fermée par le serveur (`wait_timeout` MySQL) ; elle n'est invalidée qu'à sa première utilisation, qui échoue.

@@ -37,6 +37,16 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `const FieldName&` ; `WriterContext::writeField(std::string_view)` still writes names known at run time (map keys).
 - anch-sql: result sets keep the names of their columns in a list (`ResultSet::_columnNames`, protected member
   filled by drivers) instead of the `_fields` map.
+- anch-sql: without transaction, `Connection::batchUpdate` executes a batch of several values in its own
+  transaction: an error (of the database, of the mapper, ...) leaves none of its rows (each value was committed on
+  its own and an error left the rows of the previous values). In a transaction, the rows of a batch are still part
+  of it.
+- anch-sql: a transaction begins on the database with its first statement: `Connection::startTransaction` (and
+  `begin`) sends nothing and the error to begin it, if any, is raised by the first statement ; `commit` and
+  `rollback` of a transaction without statement send nothing (PostgreSQL `now()` gives the time of the first
+  statement).
+- anch-sql: the PostgreSQL driver needs libpq 14 or later (pipeline mode) ; `PostgreSQLPreparedStatement` is built
+  with its `PostgreSQLConnection` instead of the `PGconn*`.
 
 ### Added
 
@@ -89,6 +99,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
   instead of a virtual call to the transport for each value.
 - anch-date: `DateFormatter::append`, appends a formatted date to a string.
+- anch-sql: drivers can execute the values of a batch together (`Connection::executeBatch`, protected virtual
+  method: values bound one after the other by a function) ; `Connection::ensureBegun`,
+  `PreparedStatement::prepareExecution` and `PreparedStatement::reshapes` (protected).
 - anch-json: `FieldName` (field name escaped and quoted once) and `WriterContext::writeField(const FieldName&)`.
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
   (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
@@ -140,6 +153,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   columns names in a list (one memory allocation instead of one per column). SQLite: 1001 rows read 40 % faster, a
   query of one row 18 % (11 memory allocations to 7) ; PostgreSQL: client CPU time of a query of one row 5 % lower
   (16 memory allocations to 7).
+- anch-sql: PostgreSQL sends `START TRANSACTION` with the first prepared statement of a transaction, and the values of
+  a batch together, with the `START TRANSACTION` and the `COMMIT` of its own transaction, in one round trip (libpq
+  pipeline mode): a transaction of 3 inserts takes 4 round trips instead of 5 (client CPU time 16 % lower), an insert
+  and a batch of 2 rows in a transaction 3 instead of 5 (30 %), a batch of 100 rows without transaction 1 round trip
+  and 1 commit instead of 100 (34 ms to 0.9 ms with a local server). SQLite: batch of 100 rows about 37 % faster (one
+  transaction).
 
 ### Fixed
 
@@ -148,6 +167,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-sql: columns of the same name (joins: `SELECT c.id, c.name, a.id, a.street`): result sets counted the
   distinct names only, the following columns could not be read by index (`Index out of range`) and
   `ResultSet::columns` lost them. `columnIndex` and `get` by name still give the last column of a name.
+- anch-sql: a PostgreSQL result set read until its end and deleted after another statement of its connection read
+  the results of this statement, which were lost (empty result set, without error).
 
 ## [0.4.0] - 2026-12-12
 

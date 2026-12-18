@@ -24,6 +24,7 @@
 #include "sql/postgresqlConnection.hpp"
 #include "sql/placeholders.hpp"
 #include "postgresqlTypes.hpp"
+#include "postgresqlPipeline.hpp"
 
 #include <sstream>
 #include <string_view>
@@ -41,9 +42,10 @@ using anch::sql::ResultSet;
 std::atomic<std::uint64_t> PostgreSQLPreparedStatement::_counter(0);
 
 // Constructors +
-PostgreSQLPreparedStatement::PostgreSQLPreparedStatement(PGconn* dbCon, const std::string& query):
+PostgreSQLPreparedStatement::PostgreSQLPreparedStatement(PostgreSQLConnection& connection, const std::string& query):
   PreparedStatement(),
-  _conn(dbCon),
+  _conn(connection._conn),
+  _session(connection),
   _stmtId(),
   _paramTypes(),
   _binaryResult(false),
@@ -124,12 +126,40 @@ PostgreSQLPreparedStatement::bindParamsAndSend() {
 
 ResultSet*
 PostgreSQLPreparedStatement::doExecuteQuery() {
+  if(!_session._beginQueued) {
+    anch::sql::postgresql::checkIdle(_conn);
+    bindParamsAndSend();
+    return new PostgreSQLResultSet(_conn);
+  }
+  // The transaction begins with this statement: START TRANSACTION is sent with it +
+  anch::sql::postgresql::Pipeline pipeline(_conn);
+  pipeline.command("START TRANSACTION");
+  _session._beginQueued = false;
   bindParamsAndSend();
-  return new PostgreSQLResultSet(_conn);
+  pipeline.sent();
+  pipeline.readCommand("Unable to start transaction");
+  ResultSet* res = new PostgreSQLResultSet(_conn);
+  pipeline.handOver(); // the result set ends the pipeline after the results of the query
+  return res;
+  // The transaction begins with this statement: START TRANSACTION is sent with it -
 }
 
 uint64_t
 PostgreSQLPreparedStatement::doExecuteUpdate() {
+  if(_session._beginQueued) { // the transaction begins with this statement: START TRANSACTION is sent with it
+    anch::sql::postgresql::Pipeline pipeline(_conn);
+    pipeline.command("START TRANSACTION");
+    _session._beginQueued = false;
+    bindParamsAndSend();
+    pipeline.sent();
+    PGresult* error = NULL;
+    const uint64_t nbRows = pipeline.finish(error);
+    if(error != NULL) {
+      raiseError(error);
+    }
+    return nbRows;
+  }
+  anch::sql::postgresql::checkIdle(_conn);
   bindParamsAndSend();
   // Read every result (the connection can not be used until the last one has been read) +
   PGresult* res = PQgetResult(_conn);
@@ -140,14 +170,19 @@ PostgreSQLPreparedStatement::doExecuteUpdate() {
   // Read every result (the connection can not be used until the last one has been read) -
   ExecStatusType status = PQresultStatus(res);
   if(status != PGRES_COMMAND_OK && status != PGRES_TUPLES_OK) {
-    if(anch::sql::postgresql::invalidatesStatement(res)) {
-      invalidate();
-    }
-    throw anch::sql::postgresql::error("Error while executing PostgreSQL command", _conn, res);
+    raiseError(res);
   }
   uint64_t nbRows = anch::sql::postgresql::affectedRows(res);
   PQclear(res);
   return nbRows;
+}
+
+void
+PostgreSQLPreparedStatement::raiseError(PGresult* error) {
+  if(anch::sql::postgresql::invalidatesStatement(error)) {
+    invalidate();
+  }
+  throw anch::sql::postgresql::error("Error while executing PostgreSQL command", _conn, error);
 }
 
 void

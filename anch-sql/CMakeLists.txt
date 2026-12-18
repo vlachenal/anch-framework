@@ -32,7 +32,7 @@ if(ANCH_SQL_MYSQL)
 endif()
 
 if(ANCH_SQL_POSTGRESQL)
-  find_package(PostgreSQL REQUIRED)
+  find_package(PostgreSQL 14 REQUIRED) # libpq pipeline mode
   anch_add_sql_driver(postgresql postgresql ANCH_SQL_POSTGRESQL PostgreSQL::PostgreSQL)
 endif()
 

@@ -28,6 +28,7 @@ using anch::sql::PreparedStatement;
 Connection::Connection(std::size_t statementCacheSize):
   _valid(true),
   _transaction(false),
+  _begun(false),
   _stmts(),
   _stmtsIndex(),
   _stmtsMax(statementCacheSize) {
@@ -47,24 +48,38 @@ Connection::~Connection() noexcept {
 void
 Connection::commit() {
   if(_transaction) {
-    guard([this]() { sendCommit(); });
+    if(_begun) { // a transaction without statement has not been sent
+      guard([this]() { sendCommit(); });
+    }
     _transaction = false;
+    _begun = false;
   }
 }
 
 void
 Connection::rollback() {
   if(_transaction) {
-    guard([this]() { sendRollback(); });
+    if(_begun) { // a transaction without statement has not been sent
+      guard([this]() { sendRollback(); });
+    }
     _transaction = false;
+    _begun = false;
   }
 }
 
 void
 Connection::startTransaction() {
-  if(!_transaction) {
-    guard([this]() { sendStartTransaction(); });
+  if(!_transaction) { // begun with its first statement (ensureBegun)
     _transaction = true;
+    _begun = false;
+  }
+}
+
+void
+Connection::ensureBegun() {
+  if(_transaction && !_begun) {
+    sendStartTransaction();
+    _begun = true;
   }
 }
 
@@ -100,6 +115,7 @@ Connection::checkConnection() const noexcept {
 ResultSet*
 Connection::query(const std::string& query) {
   return guard([this, &query]() {
+    ensureBegun();
     ResultSet* res = executeQuery(query);
     res->_connection = this;
     return res;
@@ -142,7 +158,10 @@ Connection::queryExtract(const std::string& sqlQuery, std::function<void(ResultS
 
 uint64_t
 Connection::update(const std::string& query) {
-  return guard([this, &query]() { return executeUpdate(query); });
+  return guard([this, &query]() {
+    ensureBegun();
+    return executeUpdate(query);
+  });
 }
 
 ResultSet*
@@ -167,6 +186,43 @@ Connection::update(const std::string& query, const anch::sql::Parameters& parame
   PreparedStatement& stmt = prepareStatement(query);
   stmt.set(parameters);
   return stmt.executeUpdate();
+}
+
+uint64_t
+Connection::executeBatch(PreparedStatement& stmt, const std::function<bool()>& next, bool commit) {
+  uint64_t nbRows = 0;
+  while(next()) {
+    nbRows += stmt.executeUpdate();
+  }
+  if(commit) {
+    this->commit();
+  }
+  return nbRows;
+}
+
+uint64_t
+Connection::batch(PreparedStatement& stmt, const std::function<bool()>& next, bool single) {
+  const bool own = !_transaction && !single; // atomic batch: an error leaves none of its rows
+  if(own) {
+    startTransaction();
+  }
+  try {
+    uint64_t nbRows = guard([this, &stmt, &next, own]() { return executeBatch(stmt, next, own); });
+    if(own) { // committed by executeBatch
+      _transaction = false;
+      _begun = false;
+    }
+    return nbRows;
+  } catch(...) {
+    if(own) {
+      try {
+	rollback();
+      } catch(...) { // unknown transaction state: connection must not be reused
+	_valid = false;
+      }
+    }
+    throw;
+  }
 }
 
 PreparedStatement&

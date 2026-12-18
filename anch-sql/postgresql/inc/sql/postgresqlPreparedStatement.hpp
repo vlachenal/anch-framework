@@ -29,6 +29,7 @@
 #include <vector>
 
 typedef struct pg_conn PGconn;
+typedef struct pg_result PGresult;
 
 
 namespace anch::sql {
@@ -46,6 +47,8 @@ namespace anch::sql {
    */
   class ANCH_POSTGRESQL_EXPORT PostgreSQLPreparedStatement: public PreparedStatement {
 
+    friend class PostgreSQLConnection;
+
     // Attributes +
   private:
     /*! Statement counter */
@@ -53,6 +56,9 @@ namespace anch::sql {
 
     /*! PostgreSQL database connection */
     PGconn* _conn;
+
+    /*! Connection which has prepared the statement (its transaction can begin with the statement) */
+    PostgreSQLConnection& _session;
 
     /** PostgreSQL statement identifier */
     std::string _stmtId;
@@ -81,12 +87,12 @@ namespace anch::sql {
     /*!
      * \ref PostgreSQLPreparedStatement constructor
      *
-     * \param dbCon the database connection
+     * \param connection the connection which prepares the statement
      * \param query the SQL query
      *
      * \throw SqlException any error
      */
-    PostgreSQLPreparedStatement(PGconn* dbCon, const std::string& query);
+    PostgreSQLPreparedStatement(PostgreSQLConnection& connection, const std::string& query);
     // Constructors -
 
     // Destructor +
@@ -109,7 +115,8 @@ namespace anch::sql {
     virtual void doPrepare(const std::string& query) override;
 
     /*!
-     * Execute prepared statement for SELECT statement
+     * Execute prepared statement for SELECT statement (with the \c START \c TRANSACTION of the transaction which
+     * begins with it, in one round trip)
      *
      * \return the result set
      *
@@ -118,7 +125,8 @@ namespace anch::sql {
     virtual ResultSet* doExecuteQuery() override;
 
     /*!
-     * Execute prepared statement for update database (INSERT, UPDATE, DELETE)
+     * Execute prepared statement for update database (INSERT, UPDATE, DELETE ; with the \c START \c TRANSACTION of
+     * the transaction which begins with it, in one round trip)
      *
      * \return the number of affected rows
      *
@@ -142,6 +150,16 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     void bindParamsAndSend();
+
+    /*!
+     * Raise the error of an execution: the statement is invalidated when the database can not execute it anymore
+     * (see \ref anch::sql::postgresql::invalidatesStatement )
+     *
+     * \param error the error result (cleared)
+     *
+     * \throw SqlException the error
+     */
+    [[noreturn]] void raiseError(PGresult* error);
     // Methods -
 
   };

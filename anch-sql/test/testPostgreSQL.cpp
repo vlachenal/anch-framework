@@ -23,12 +23,15 @@
 #include <limits>
 #include <functional>
 #include <list>
+#include <numeric>
+#include <vector>
 
 #include "ut/assert.hpp"
 #include "commonTests.hpp"
 #include "ut/unit.hpp"
 
 using anch::sql::Connection;
+using anch::sql::Parameters;
 using anch::sql::PostgreSQLConnection;
 using anch::sql::SqlException;
 using anch::sql::ResultSet;
@@ -482,6 +485,11 @@ testFields() {
 }
 
 void
+testBatches() {
+  testStmtBatches(*dbCon);
+}
+
+void
 testLists() {
   testStmtLists(*dbCon);
 }
@@ -569,6 +577,104 @@ testNativeTypes() {
 void
 testRows() {
   testStmtRows(*dbCon);
+}
+
+/*!
+ * Transactions which begin with a statement (START TRANSACTION sent with a prepared statement, in a pipeline)
+ */
+void
+testPipeline() {
+  const std::string insert = "INSERT INTO T_Test (first_name,last_name,birth_date) VALUES (:first,'Pipeline','2016-03-22')";
+  const std::string count = "SELECT COUNT(*) FROM T_Test WHERE last_name = 'Pipeline'";
+  const std::string select = "SELECT id FROM T_Test WHERE id <= :id ORDER BY id";
+  // Query not read until its end: its result set ends the pipeline
+  dbCon->begin();
+  ResultSet* res = dbCon->query(select, {{"id", 4}});
+  anch::ut::assertTrue(res->next(), "First row expected");
+  delete res;
+  dbCon->update(insert, {{"first", "Partial"}});
+  dbCon->rollback();
+  int64_t rows = countRows(*dbCon, count);
+  anch::ut::assertThat(rows == 0, "Rolled back transaction should leave no row: {} rows", rows);
+  // Query read until its end: the connection can be used while its result set is alive, which does not read the
+  // results of the next query
+  dbCon->begin();
+  ResultSet* first = dbCon->query(select, {{"id", 4}});
+  int firstRows = 0;
+  while(first->next()) {
+    ++firstRows;
+  }
+  ResultSet* second = dbCon->query("SELECT id FROM T_Test WHERE id <= :id", {{"id", 2}});
+  delete first;
+  int secondRows = 0;
+  while(second->next()) {
+    ++secondRows;
+  }
+  delete second;
+  dbCon->commit();
+  anch::ut::assertThat(firstRows == 4 && secondRows == 2, "Unexpected rows: {} and {}", firstRows, secondRows);
+  // Statement while a result set is not read until its end: refused (it would be queued in the pipeline)
+  dbCon->update(insert, {{"first", "Cached"}}); // prepared before
+  dbCon->begin();
+  res = dbCon->query(select, {{"id", 4}});
+  anch::ut::assertTrue(res->next(), "First row expected");
+  bool refused = false;
+  try {
+    dbCon->update(insert, {{"first", "Nested"}});
+  } catch(const SqlException& e) {
+    refused = e.isOK();
+  }
+  delete res;
+  dbCon->rollback();
+  rows = countRows(*dbCon, count);
+  anch::ut::assertThat(refused && rows == 1 && dbCon->isValid(), "Statement during a pipeline should be refused: {} rows", rows);
+  // Transaction which begins with a statement in error (no birth date): rolled back, connection still valid
+  dbCon->begin();
+  bool failed = false;
+  try {
+    dbCon->update("INSERT INTO T_Test (first_name,last_name) VALUES (:first,'Pipeline')", {{"first", "Error"}});
+  } catch(const SqlException& e) {
+    failed = e.isOK();
+  }
+  dbCon->rollback();
+  dbCon->update(insert, {{"first", "After"}});
+  rows = countRows(*dbCon, count);
+  anch::ut::assertThat(failed && rows == 2 && dbCon->isValid(), "Statement in error should be rolled back: {} rows", rows);
+  // Transaction which begins with a statement without parameters: START TRANSACTION sent alone
+  dbCon->begin();
+  dbCon->update("INSERT INTO T_Test (first_name,last_name,birth_date) VALUES ('Plain','Pipeline','2016-03-22')");
+  dbCon->rollback();
+  rows = countRows(*dbCon, count);
+  anch::ut::assertThat(rows == 2, "Rolled back transaction should leave 2 rows: {} rows", rows);
+}
+
+/*!
+ * Batches sent in pipelines: large batch, value which changes the query
+ */
+void
+testPipelineBatch() {
+  // Large batch: results are not read while the values are sent (libpq reads them when sending would block)
+  std::vector<int> values(20000);
+  std::iota(values.begin(), values.end(), 0);
+  const std::string prefix(200, 'n');
+  uint64_t nbRows = dbCon->batchUpdate<int>("INSERT INTO T_Test (first_name,last_name,birth_date) VALUES (:first,'Large','2016-03-22') RETURNING first_name",
+					    [&prefix](Parameters& params, const int& value) {
+					      params.add("first", prefix + std::to_string(value));
+					    }, values);
+  int64_t rows = countRows(*dbCon, "SELECT COUNT(*) FROM T_Test WHERE last_name = 'Large'");
+  anch::ut::assertThat(nbRows == 20000 && rows == 20000, "Large batch should insert 20000 rows: {} inserted, {} rows", nbRows, rows);
+  // A value which changes the query (list, then single value): an other pipeline, in the transaction of the batch
+  nbRows = dbCon->batchUpdate<int>("UPDATE T_Test SET email = :email WHERE first_name IN (:names)", [&prefix](Parameters& params, const int& value) {
+    params.add("email", "pipeline@anch.org");
+    if(value == 0) {
+      params.add("names", std::vector<std::string>{prefix + "0", prefix + "1"});
+    } else {
+      params.add("names", prefix + std::to_string(value));
+    }
+  }, std::vector<int>{0, 2, 3});
+  rows = countRows(*dbCon, "SELECT COUNT(*) FROM T_Test WHERE email = 'pipeline@anch.org'");
+  anch::ut::assertThat(nbRows == 4 && rows == 4, "Batch should update 4 rows: {} updated, {} rows", nbRows, rows);
+  anch::ut::assertTrue(dbCon->isValid(), "Connection should still be valid");
 }
 
 void
@@ -803,6 +909,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("19-stmt-named", testNamed)
     .add("20-builder-query", testBuilder)
     .add("21-stmt-fields", testFields)
+    .add("21-stmt-batches", testBatches)
     .add("22-stmt-lists", testLists)
     .add("23-stmt-dates", testDates)
     .add("24-stmt-uuids", testUuids)
@@ -812,5 +919,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("27-stmt-rows", testRows)
     .add("28-stmt-offset-times", testOffsetTimes)
     .add("29-stmt-strings", testStrings)
+    .add("30-pipeline", testPipeline)
+    .add("31-pipeline-batch", testPipelineBatch)
     ;
 }

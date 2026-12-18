@@ -29,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +39,7 @@
 #include "ut/unit.hpp"
 
 using anch::sql::Connection;
+using anch::sql::Parameters;
 using anch::sql::PreparedStatement;
 using anch::sql::ResultSet;
 using anch::sql::SqlException;
@@ -92,6 +94,7 @@ enum class Failure {
 /*! Calls recorded by mock connections */
 struct Calls {
   int created = 0;
+  int begins = 0;
   int commits = 0;
   int rollbacks = 0;
   int prepared = 0;
@@ -181,6 +184,8 @@ class MockConnection: public Connection {
 public:
   /*! Failure of next operations */
   Failure _failure = Failure::NONE;
+  /*! Failure of BEGIN */
+  Failure _beginFailure = Failure::NONE;
   /*! Failure of commit */
   Failure _commitFailure = Failure::NONE;
   /*! Failure of rollback */
@@ -206,7 +211,8 @@ protected:
     return 1;
   }
   virtual void sendStartTransaction() override {
-    raise(_failure);
+    raise(_beginFailure);
+    ++calls.begins;
   }
   virtual void sendCommit() override {
     raise(_commitFailure);
@@ -316,10 +322,107 @@ testReleaseRollsBack() {
 void
 testReleaseUnknownState() {
   MockConnection conn;
-  conn.begin();
   conn._rollbackFailure = Failure::SQL;
+  // Transaction without statement: nothing to roll back
+  conn.begin();
+  conn.release();
+  anch::ut::assertTrue(conn.isValid() && calls.rollbacks == 0, "Transaction without statement should not be rolled back");
+  // Transaction which can not be rolled back
+  conn.begin();
+  conn.update("UPDATE t SET a = 1");
   conn.release();
   anch::ut::assertFalse(conn.isValid(), "Transaction which can not be rolled back should invalidate connection");
+}
+
+void
+testDeferredBegin() {
+  MockConnection conn;
+  // Transaction without statement: nothing is sent
+  conn.begin();
+  conn.commit();
+  conn.begin();
+  conn.rollback();
+  conn.begin();
+  conn.release();
+  anch::ut::assertThat(calls.begins == 0 && calls.commits == 0 && calls.rollbacks == 0,
+		       "Transaction without statement should send nothing: {} begins, {} commits, {} rollbacks", calls.begins, calls.commits, calls.rollbacks);
+  // BEGIN sent once, before the first statement (statement without parameters, prepared statement, query)
+  conn.begin();
+  anch::ut::assertThat(calls.begins == 0, "BEGIN should be deferred: {} begins", calls.begins);
+  conn.update("UPDATE t SET a = 1");
+  conn.update("UPDATE t SET a = :a", {{"a", 1}});
+  conn.commit();
+  conn.begin();
+  delete conn.query("SELECT a FROM t WHERE b = :b", {{"b", 1}});
+  conn.rollback();
+  anch::ut::assertThat(calls.begins == 2 && calls.commits == 1 && calls.rollbacks == 1,
+		       "BEGIN should be sent with the first statement: {} begins, {} commits, {} rollbacks", calls.begins, calls.commits, calls.rollbacks);
+  // BEGIN in error: raised by the first statement, the transaction still has to be begun
+  conn.begin();
+  conn._beginFailure = Failure::SQL;
+  expectError([&conn]() { conn.update("UPDATE t SET a = 1"); }, "Statement should raise the error of BEGIN");
+  conn._beginFailure = Failure::NONE;
+  conn.update("UPDATE t SET a = 1");
+  conn.commit();
+  anch::ut::assertThat(calls.begins == 3 && calls.commits == 2, "BEGIN should be sent again: {} begins, {} commits", calls.begins, calls.commits);
+  anch::ut::assertTrue(conn.isValid(), "Connection should still be valid");
+}
+
+void
+testBatchTransaction() {
+  MockConnection conn;
+  const std::string query = "UPDATE t SET a = :a WHERE id = :id";
+  std::function<void(Parameters&, const int&)> mapper = [](Parameters& params, const int& value) {
+    params.add("a", value).add("id", value);
+  };
+  // Several values without transaction: own transaction
+  anch::ut::assertThat(conn.batchUpdate(query, mapper, std::vector<int>{1, 2, 3}) == 3, "Batch should update 3 rows");
+  anch::ut::assertThat(calls.begins == 1 && calls.commits == 1 && calls.rollbacks == 0,
+		       "Batch should have its own transaction: {} begins, {} commits, {} rollbacks", calls.begins, calls.commits, calls.rollbacks);
+  // Error of the second value: none of its rows is kept
+  std::function<void(Parameters&, const int&)> failing = [&conn](Parameters& params, const int& value) {
+    if(value == 2) {
+      conn._failure = Failure::SQL;
+    }
+    params.add("a", value).add("id", value);
+  };
+  expectError([&conn, &query, &failing]() { conn.batchUpdate(query, failing, std::vector<int>{1, 2, 3}); }, "Batch should fail");
+  conn._failure = Failure::NONE;
+  anch::ut::assertThat(calls.begins == 2 && calls.commits == 1 && calls.rollbacks == 1,
+		       "Batch in error should be rolled back: {} begins, {} commits, {} rollbacks", calls.begins, calls.commits, calls.rollbacks);
+  // Exception of the mapper: rolled back
+  std::function<void(Parameters&, const int&)> throwing = [](Parameters& params, const int& value) {
+    if(value == 2) {
+      throw std::runtime_error("Invalid value");
+    }
+    params.add("a", value).add("id", value);
+  };
+  bool thrown = false;
+  try {
+    conn.batchUpdate(query, throwing, std::vector<int>{1, 2, 3});
+  } catch(const std::runtime_error&) {
+    thrown = true;
+  }
+  anch::ut::assertThat(thrown && calls.begins == 3 && calls.commits == 1 && calls.rollbacks == 2,
+		       "Batch with mapper error should be rolled back: {} begins, {} commits, {} rollbacks", calls.begins, calls.commits, calls.rollbacks);
+  // One value (one statement) and no value: no transaction
+  anch::ut::assertThat(conn.batchUpdate(query, mapper, std::vector<int>{1}) == 1, "Batch should update 1 row");
+  anch::ut::assertThat(conn.batchUpdate(query, mapper, std::vector<int>{}) == 0, "Empty batch should update nothing");
+  anch::ut::assertThat(calls.begins == 3 && calls.commits == 1, "Batch of one value should not have a transaction: {} begins, {} commits",
+		       calls.begins, calls.commits);
+  // In a transaction: the rows of the batch are part of it
+  conn.begin();
+  anch::ut::assertThat(conn.batchUpdate(query, mapper, std::vector<int>{1, 2}) == 2, "Batch should update 2 rows");
+  anch::ut::assertThat(calls.begins == 4 && calls.commits == 1, "Batch should not commit the transaction: {} begins, {} commits",
+		       calls.begins, calls.commits);
+  conn.commit();
+  anch::ut::assertThat(calls.commits == 2, "Transaction should be committed: {} commits", calls.commits);
+  anch::ut::assertTrue(conn.isValid(), "Connection should still be valid");
+  // Batch which can not be rolled back: connection state unknown
+  conn._rollbackFailure = Failure::SQL;
+  expectError([&conn, &query, &failing]() { conn.batchUpdate(query, failing, std::vector<int>{1, 2, 3}); }, "Batch should fail");
+  conn._failure = Failure::NONE;
+  anch::ut::assertFalse(conn.isValid(), "Batch which can not be rolled back should invalidate connection");
 }
 
 void
@@ -794,6 +897,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("sql-error-keeps-valid", testSqlErrorKeepsValid)
     .add("release-rolls-back", testReleaseRollsBack)
     .add("release-unknown-state", testReleaseUnknownState)
+    .add("deferred-begin", testDeferredBegin)
+    .add("batch-transaction", testBatchTransaction)
     .add("prepared-statement-errors", testPreparedStatementErrors)
     .add("fields-of", testFieldsOf)
     .add("lists", testLists)

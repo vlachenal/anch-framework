@@ -22,6 +22,7 @@
 #include "sql/postgresqlResultSet.hpp"
 #include "sql/postgresqlConnection.hpp"
 #include "postgresqlTypes.hpp"
+#include "postgresqlPipeline.hpp"
 
 #include <stdexcept>
 
@@ -39,7 +40,8 @@ PostgreSQLResultSet::PostgreSQLResultSet(PGconn* conn) noexcept:
   _result(NULL),
   _currentRow(-1),
   _nbRows(-1),
-  _nbFields(-1) {
+  _nbFields(-1),
+  _ended(false) {
   // Nothing to do
 }
 // Constructors -
@@ -49,8 +51,11 @@ PostgreSQLResultSet::~PostgreSQLResultSet() noexcept {
   if(_result != NULL) {
     PQclear(_result);
   }
-  while((_result = PQgetResult(_conn)) != NULL) { // Clear possible not read result
-    PQclear(_result);
+  if(!_ended) { // results not read: the connection can not be used until the last one has been read
+    while((_result = PQgetResult(_conn)) != NULL) {
+      PQclear(_result);
+    }
+    anch::sql::postgresql::endPipeline(_conn);
   }
 }
 // Destructor -
@@ -105,9 +110,16 @@ PostgreSQLResultSet::fetchNext() {
   } else {
     if(_result != NULL) {
       PQclear(_result);
+      _result = NULL;
     }
-    _result = PQgetResult(_conn);
+    if(!_ended) {
+      _result = PQgetResult(_conn);
+    }
     hasMore = (_result != NULL);
+    if(!hasMore && !_ended) { // every result has been read
+      _ended = true;
+      anch::sql::postgresql::endPipeline(_conn);
+    }
     if(hasMore) {
       ExecStatusType status = PQresultStatus(_result);
       if(status != PGRES_TUPLES_OK && status != PGRES_SINGLE_TUPLE && status != PGRES_COMMAND_OK) {
@@ -117,6 +129,8 @@ PostgreSQLResultSet::fetchNext() {
 	while((next = PQgetResult(_conn)) != NULL) { // connection can not be used until the last result has been read
 	  PQclear(next);
 	}
+	_ended = true;
+	anch::sql::postgresql::endPipeline(_conn);
 	if(anch::sql::postgresql::invalidatesStatement(error)) {
 	  invalidateStatement();
 	}
