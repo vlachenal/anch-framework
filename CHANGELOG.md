@@ -92,6 +92,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
 - anch-json: serialization writes in a buffer of the writer context instead of a stream buffer call for each token,
   and looks for characters to escape 8 bytes at a time: list of 1001 objects written about 24 % faster.
+- Hardening options (`ANCH_HARDENING`): `-fstack-protector-strong` instead of `-fstack-protector-all`, without
+  `-ftrapv` (signed integer overflows no longer abort the process: they are checked by UndefinedBehaviorSanitizer in
+  the `asan`, `asan-clang` and `fuzz` presets), with `-fstack-clash-protection`, `-fcf-protection` (x86) and
+  `_FORTIFY_SOURCE=3` (level 2 with glibc < 2.34). Integer conversions and RFC 3339 parsing are about 4 times
+  faster, a REST request of one object and a formatted log message about 8 % faster (micro-benchmarks median: 4 %).
 
 ### Fixed
 

@@ -7,8 +7,12 @@ include_guard(GLOBAL)
 
 include(GNUInstallDirs)
 include(GenerateExportHeader)
+include(CheckCXXCompilerFlag)
 
 # Build options +
+# Control flow protection (-fcf-protection) exists only on x86 processors
+check_cxx_compiler_flag(-fcf-protection ANCH_HAVE_CF_PROTECTION)
+
 # Apply AnCH warnings and hardening options to a (non INTERFACE) target.
 # These options are PRIVATE: they are never propagated to library consumers.
 function(anch_target_build_options target)
@@ -23,11 +27,16 @@ function(anch_target_build_options target)
     target_compile_options(${target} PRIVATE -march=native)
   endif()
   if(ANCH_HARDENING)
+    # Stack protector of the distributions (functions with local arrays or local addresses taken). No -ftrapv: it
+    # made integer parsing 3 to 4 times slower (performance.todo) ; signed integer overflows are checked by
+    # UndefinedBehaviorSanitizer in asan, asan-clang and fuzz presets.
     target_compile_options(${target} PRIVATE
-      -fstack-protector-all -Wstack-protector --param=ssp-buffer-size=4 -ftrapv)
-    # _FORTIFY_SOURCE requires optimization: defining it in Debug makes glibc emit a #warning (error with -Werror)
+      -fstack-protector-strong -Wstack-protector -fstack-clash-protection
+      $<$<BOOL:${ANCH_HAVE_CF_PROTECTION}>:-fcf-protection>)
+    # _FORTIFY_SOURCE requires optimization: defining it in Debug makes glibc emit a #warning (error with -Werror).
+    # Level 3 also checks sizes known at run time only (glibc >= 2.34, level 2 before).
     target_compile_definitions(${target} PRIVATE
-      $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:_FORTIFY_SOURCE=2>)
+      $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:_FORTIFY_SOURCE=3>)
     # Linker hardening has to be passed to the linker, not to the compiler
     target_link_options(${target} PRIVATE LINKER:-z,relro,-z,now)
   endif()

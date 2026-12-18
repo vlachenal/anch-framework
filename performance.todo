@@ -99,10 +99,20 @@ Chaque phase : mesures avant / après en alternance, tests (MySQL et PostgreSQL 
 CHANGELOG (Changed avec les gains mesurés, Breaking changes s'il y a lieu), statuts mis à jour ici.
 Gains attendus : estimations (lecture), remplacées par les mesures à la fin de chaque phase.
 
-Phase 0 — outil de mesure et ce plan.
+Phase 0 — outil de mesure et ce plan — fait (4683640c).
 
-Phase 1 — options de compilation (Q1, Q5). Attendu : 5 à 8 % sur JSON et REST, conversions 3 à 4 fois plus
-rapides.
+Phase 1 — options de compilation (Q1, Q5) — fait
+- -fstack-protector-strong -fstack-clash-protection, -fcf-protection (x86, vérifié par
+  check_cxx_compiler_flag), _FORTIFY_SOURCE=3 (niveau 2 avec une glibc < 2.34) ; plus de -ftrapv ni de
+  --param=ssp-buffer-size=4 (sans effet hors -fstack-protector).
+- Coût de -fstack-clash-protection, -fcf-protection et _FORTIFY_SOURCE=3 par rapport à -strong seul :
+  0 à 3 %, dans le bruit des mesures (passages alternés) : gardés.
+- CI : workflow build (Arch Linux, GCC et Clang) configuré avec ANCH_BUILD_BENCH : benchmarks compilés et
+  lancés une fois en passage court par les tests (label bench).
+- Mesuré (2 passages alternés de toute la suite, médianes) : -4 % en médiane sur 55 benchmarks ;
+  tryConvert<int64_t> 34 -> 9 ns, rfc3339 parseDateTime 99 -> 19 ns, parseDate 28 -> 7 ns, percentDecode
+  91 -> 63 ns ; message de log formaté -8 % ; GET REST -8 % (pont nginx -7 %) ; écriture JSON d'un client
+  -5 % ; PostgreSQL inchangé (attente du serveur).
 
 Phase 2 — anch-utils, anch-date, anch-log
 - P1 (ResourcePool en LIFO, partie B) : connexions chaudes en production, plus d'allocation de la file.
@@ -151,19 +161,17 @@ Hors de cette PR : P3 (API de lectures enchaînées, conception à valider), P5 
 Non mesurés (hors du chemin d'un appel REST + SQL) : anch-xml, anch-csv, anch-msg, anch-cache, anch-crypto,
 anch-network, anch-events, anch-conf ; à ajouter à bench/ si besoin.
 
-Décisions à prendre
--------------------
+Décisions (acceptées le 2026-12-18)
+-----------------------------------
 Q1. Durcissement : -fstack-protector-strong au lieu de -fstack-protector-all, sans -ftrapv (dépassements
-    signés contrôlés par UBSan en CI) ? Proposition : oui ; mesurer aussi -fstack-clash-protection,
-    -fcf-protection et _FORTIFY_SOURCE=3 (ajoutés si leur coût est négligeable).
+    signés contrôlés par UBSan en CI) ; -fstack-clash-protection, -fcf-protection et _FORTIFY_SOURCE=3 ajoutés
+    si leur coût est négligeable (il l'est, phase 1).
 Q2. anch-log : Writer::write reçoit le niveau et le nom du logger (API des writers changée : Breaking changes),
-    les clés MDC "level" et "logger" ne sont plus renseignées. Proposition : oui.
+    les clés MDC "level" et "logger" ne sont plus renseignées.
 Q3. SQLite en mode multi-thread (SQLITE_OPEN_NOMUTEX) : une connexion ne doit pas servir à deux threads en même
     temps, ce qui est déjà le cas (cache des requêtes préparées sans verrou, pool) ; à documenter.
-    Proposition : oui.
-Q4. P2 dans la phase 4 (commit séparé) ou dans une PR dédiée ? Proposition : phase 4.
-Q5. CI : bench/ construit et passages courts lancés (label bench) dans le workflow build (Arch Linux, GCC) pour
-    qu'il reste compilable ? Proposition : oui, avec la phase 1.
+Q4. P2 dans la phase 4 (commit séparé).
+Q5. CI : bench/ construit et passages courts lancés (label bench) dans le workflow build, avec la phase 1.
 
 
 Partie B. Pile serveur : anch-sql, anch-utils, anch-rest/nginx (analyse du 2026-12-14)
