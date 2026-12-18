@@ -75,6 +75,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
   instead of a virtual call to the transport for each value.
+- Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
+  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
+  the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
+  PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in `performance.todo`.
 
 ### Changed
 

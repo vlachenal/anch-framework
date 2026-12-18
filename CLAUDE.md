@@ -10,7 +10,7 @@ Module details (design, options, drivers, limits) are in each module's `anch-<na
 
 ## Build
 
-Single CMake project (CMake >= 3.25): the root `CMakeLists.txt` adds every module in dependency order; modules depend on each other through targets (`anch::utils`, `anch::conf`, ...). Presets (`CMakePresets.json`, build dirs `build/<preset>`): `release`, `debug`, `no-db`, `asan` (GCC Debug), `asan-clang` (Clang `-O2`), `tsan` (suppressions in `cmake/sanitizers/tsan.supp`), `clang`, `coverage` (report: `cmake/coverage-report.sh`), `fuzz` (libFuzzer targets of `fuzz/`, Clang).
+Single CMake project (CMake >= 3.25): the root `CMakeLists.txt` adds every module in dependency order; modules depend on each other through targets (`anch::utils`, `anch::conf`, ...). Presets (`CMakePresets.json`, build dirs `build/<preset>`): `release`, `debug`, `no-db`, `asan` (GCC Debug), `asan-clang` (Clang `-O2`), `tsan` (suppressions in `cmake/sanitizers/tsan.supp`), `clang`, `coverage` (report: `cmake/coverage-report.sh`), `fuzz` (libFuzzer targets of `fuzz/`, Clang), `bench` (micro-benchmarks of `bench/`, `ANCH_BUILD_BENCH`; method and results in `performance.todo`).
 
 ```sh
 cmake --preset debug                                    # configure

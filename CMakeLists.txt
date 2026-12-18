@@ -29,6 +29,7 @@ set(ANCH_OPTIMIZATION_LEVEL 3 CACHE STRING "Optimization level of Release builds
 set_property(CACHE ANCH_OPTIMIZATION_LEVEL PROPERTY STRINGS 1 2 3)
 option(ANCH_NATIVE_ARCH "Optimize for the build machine (-march=native): binaries may not run on other CPUs" OFF)
 option(ANCH_BUILD_FUZZ "Build libFuzzer targets (Clang, see fuzz preset)" OFF)
+option(ANCH_BUILD_BENCH "Build micro-benchmarks (bench/, see bench preset)" OFF)
 option(ANCH_INSTALL_RPATH "Relative RPATH on installed binaries: libraries find their dependencies and SQL drivers next to them" ON)
 
 # Optional modules
@@ -181,6 +182,9 @@ if(ANCH_BUILD_OAS)
 endif()
 if(ANCH_BUILD_FUZZ)
   add_subdirectory(fuzz)
+endif()
+if(ANCH_BUILD_BENCH)
+  add_subdirectory(bench)
 endif()
 # Modules -
 

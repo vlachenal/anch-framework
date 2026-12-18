@@ -1,12 +1,179 @@
-Performances de la pile serveur (anch-sql, anch-utils, anch-rest/nginx) (analyse du 2026-12-14)
-=============================================================================================
+Performances d'AnCH Framework
+=============================
+
+Partie A : CPU par appel des bibliothèques, micro-benchmarks (analyse du 2026-12-18, branche performance)
+Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14)
+Statut : « lecture » = déduit du code et des mesures globales, pas encore profilé ; « vérifié » = mesuré ;
+« fait » = livré.
+
+
+Partie A. CPU par appel des bibliothèques (analyse du 2026-12-18)
+=================================================================
+
+But : meilleur compromis lisibilité / maintenabilité / performance, des bibliothèques de bas niveau
+(utilitaires, logs, dates, formats) jusqu'à l'exposition des endpoints. Une PR en brouillon, un commit relu
+par phase.
+
+Outil de mesure : bench/ (option ANCH_BUILD_BENCH, preset bench = release + bench/, sans tests)
+-----------------------------------------------------------------------------------------------
+- Un exécutable par domaine : anch-bench-utils, -log, -date, -uuid, -json, -codec, -sql, -rest.
+- Tours calibrés (7 x 100 ms par défaut) après une chauffe du processeur ; résultats : médiane du temps réel
+  par opération, temps CPU du thread (CLOCK_THREAD_CPUTIME_ID), allocations par opération (operator new
+  remplacé dans l'exécutable, compte aussi celles des bibliothèques partagées).
+- Options : -f filtre, -r tours, -t durée d'un tour (ms), -o CSV (ajout), -b CSV de référence (écart en %),
+  -q passage court (tests CTest bench-<nom>, label bench, quand les tests sont aussi construits).
+- PostgreSQL mesuré quand ANCH_BENCH_POSTGRESQL=user:password@host:port/database (sinon SQLite en mémoire).
+- Données : clients du bench Java vs C++ (Customer, Address, Phone ; contraintes anch-val ; date de naissance).
+- Méthode : processus épinglé sur un cœur (taskset -c 4), versions avant / après lancées en alternance.
+  Machine : portable AMD Ryzen 5 5600H, gouverneur powersave : ±3 % entre deux passages.
+
+Mesures de référence (master f504d3a9, preset bench, GCC 16.2, durcissement actuel) — vérifié
+---------------------------------------------------------------------------------------------
+Temps réel par opération (allocations par opération) :
+- utils : emprunt / retour d'un ResourcePool 21 ns (0,03 : la file FIFO, std::deque de std::shared_ptr,
+  alloue un bloc toutes les 32 opérations) ; ThreadPool 1000 tâches 92 µs (89) ; percentDecode 78 ns (1) ;
+  percentEncode 107 ns (2) ; tryConvert<int64_t> 34 ns.
+- log : niveau désactivé 2,6 ns ; message formaté avec "$D{...} [$t] $p $c - $m" 1 230 ns (4), dont ~870 ns
+  pour les éléments autres que le message ; écrit dans un fichier 2,8 µs ; à 4 threads 2,9 µs ; writer basse
+  priorité 2,6 µs.
+- date : DateFormatter format 620 à 740 ns, parse 1 750 ns ; rfc3339 formatDateTime UTC 400 ns, local 620 ns,
+  formatDate 160 ns, parseDateTime 96 ns, parseDate 27 ns.
+- uuid : random 42 ns ; toString 17 ns (1) ; parse 19 ns.
+- json : client complet (456 octets) écrit en 630 ns (2), lu en 1 320 ns (18), lu sans contraintes 1 000 ns
+  (12) ; liste de 1001 clients (112 Ko) écrite en 88 µs, lue en 432 µs (1031).
+- codec : MediaType::parse 123 ns (3) ; Accept d'un navigateur analysé et négocié 765 ns (15) ; Accept JSON
+  156 ns (4).
+- sql SQLite en mémoire : requête d'une ligne 1,4 µs (11) ; 1001 lignes 285 µs (1007) ; update 1,3 µs (9) ;
+  transaction de 3 insertions 12,9 µs (32).
+- sql PostgreSQL local : requête d'une ligne 25,5 µs réel / 8,2 µs CPU (16) ; 1001 lignes 310 / 169 µs ;
+  update 356 / 14 µs ; transaction de 3 insertions 484 / 58 µs (50). Le temps réel des écritures est celui du
+  COMMIT côté serveur (écriture du WAL), pas celui du client.
+- rest, Api::handle sans réseau : GET /rest/customer/{id} 2,8 µs (56) ; client inconnu 1,3 µs (31) ; POST
+  3,1 µs (48) ; liste de 1001 clients 135 µs (1048) ; route inconnue 2,4 µs (22, dont ~1,1 µs d'exception) ;
+  par le pont nginx (module simulé) : GET 3,3 µs (62), POST 3,8 µs (55), liste 134 µs.
+
+Profils (perf record -e cycles:u) — vérifié
+-------------------------------------------
+- log : 35 % dans std::format (éléments de date de DateFormatter : format_to avec largeur dynamique, chaîne de
+  format analysée à chaque appel), 17 % dans les flux (deux ostringstream par message : le message, puis la
+  ligne formatée). Logger::write met "level" et "logger" dans le MDC (std::map) à chaque message, relus par
+  Writer::format (MDC.get().at puis LABEL_LEVEL.at).
+- json, lecture d'un client : 27 % dans lexStringContent (parcours des chaînes octet par octet avec une table),
+  13 % d'allocations, 3 % de std::regex (contrainte pattern du code postal) ; champs cherchés dans une std::map.
+- json, écriture de la liste : valeurs chaînes 20 %, noms de champs 14 % (échappés et mis entre guillemets à
+  chaque écriture), tableaux vides 6 %, std::function des champs 13 %.
+- rest, GET d'un client : allocations 16 % ; en-têtes 12 % (std::map insensible à la casse, vecteur de valeurs
+  par en-tête) ; types de médias 10 % (MediaType::parse / parseAccept / split / toLower / negotiate ;
+  contentTypeOf<C> analyse le type du codec à chaque réponse) ; routage 9 % (Api::match, std::function
+  récursive, découpage du chemin) ; date de naissance 6 % (rfc3339::formatDate par std::format) ; noms de
+  champs JSON 5 %.
+- sql SQLite, 1001 lignes : getValue 15 % (std::string par colonne texte), verrous 14 % (connexions ouvertes en
+  mode sérialisé : un mutex à chaque appel sqlite3_column_*).
+- sql PostgreSQL, requête d'une ligne : CPU client partagé entre noyau (send / recv) 26 %, libpq 19 %, libc
+  19 % et anch-sql 16 % (clearParameters, bind, Parameters::put, set(Parameters), cache des requêtes).
+
+Options de durcissement (Release) — vérifié
+-------------------------------------------
+cmake/AnchHelpers.cmake : -fstack-protector-all --param=ssp-buffer-size=4 -ftrapv, _FORTIFY_SOURCE=2,
+-z relro -z now. Temps réel (ns, µs pour la liste) des variantes, passages alternés :
+
+  benchmark                 actuel  sans -ftrapv  -strong sans -ftrapv  sans durcissement
+  tryConvert<int64_t>           34             9                     8                  8
+  rfc3339 parseDateTime         96            21                    20                 20
+  percentDecode                 78            63                    62                 61
+  log, message formaté        1227          1170                  1143               1149
+  json, écriture client        629           603                   580                579
+  rest, GET client            2801          2836                  2648               2658
+  rest, liste 1001 (µs)        135           132                   125                126
+
+- -ftrapv : chaque opération signée appelle une fonction de libgcc (__addvdi3, __mulvdi3...) et bloque les
+  optimisations : analyses et conversions de nombres 3 à 4 fois plus lentes. Les dépassements signés sont déjà
+  contrôlés par UBSan (-fsanitize=undefined -fno-sanitize-recover=all) des presets asan, asan-clang et fuzz.
+- -fstack-protector-strong (défaut de GCC dans la plupart des distributions : canari dans les fonctions avec
+  tableaux locaux ou adresses de variables locales) ne coûte rien de mesurable ici ; -all coûte 3 à 7 % de plus
+  sur les chemins JSON et REST.
+
+Plan par phases (une phase = un commit relu, poussé dans la PR en brouillon)
+----------------------------------------------------------------------------
+Chaque phase : mesures avant / après en alternance, tests (MySQL et PostgreSQL quand anch-sql change),
+CHANGELOG (Changed avec les gains mesurés, Breaking changes s'il y a lieu), statuts mis à jour ici.
+Gains attendus : estimations (lecture), remplacées par les mesures à la fin de chaque phase.
+
+Phase 0 — outil de mesure et ce plan.
+
+Phase 1 — options de compilation (Q1, Q5). Attendu : 5 à 8 % sur JSON et REST, conversions 3 à 4 fois plus
+rapides.
+
+Phase 2 — anch-utils, anch-date, anch-log
+- P1 (ResourcePool en LIFO, partie B) : connexions chaudes en production, plus d'allocation de la file.
+- anch-date : nombres à largeur fixe écrits sans std::format (fonction interne commune) dans rfc3339
+  (formatDate, formatDateTime, formatTime, OffsetTime) et dans les éléments de DateFormatter.
+  Attendu : formatDate 160 -> ~15 ns, formatDateTime UTC 400 -> ~60 ns, DateFormatter 620 -> ~150 ns.
+- anch-log (Q2) :
+  - niveau et nom du logger passés aux writers au lieu du MDC (plus de std::map à chaque message) ;
+  - message construit dans un flux réutilisé par thread (remis à zéro, flux local pour les appels imbriqués :
+    un argument dont l'operator<< journalise) au lieu d'un ostringstream par message ;
+  - ligne formatée dans une std::string réutilisée (éléments du motif écrits sans flux) ;
+  - inchangé : flush des fichiers après chaque message (messages visibles et conservés en cas d'arrêt brutal).
+  Attendu : message formaté 1 230 -> ~400 ns, 4 -> 1 allocation.
+- Hors périmètre : DateFormatter::parse (mktime, hors chemins chauds), ThreadPool.
+
+Phase 3 — anch-json, anch-codec
+- Écriture : noms de champs préparés une fois ("nom": échappé) quand l'objet est décrit ; état des séparateurs
+  sans std::vector<bool>.
+- Lecture : chaînes parcourues 8 octets à la fois (comme findEscaped à l'écriture) ; recherche des champs dans
+  une table plate.
+- MediaType : analyse sans vecteur intermédiaire ni conversion en minuscules inutile ; type de média des codecs
+  calculé une fois (contentTypeOf<C>).
+- Gardés : std::function des champs (lisibilité des descriptions d'objets), std::regex des contraintes pattern
+  d'anch-val (portable, ~3 % d'une lecture avec un pattern).
+  Attendu : écriture -15 à -25 %, lecture -20 à -30 %, Accept d'un navigateur 765 -> ~300 ns.
+
+Phase 4 — anch-sql
+- SQLite : SQLITE_OPEN_NOMUTEX (Q3) ; textes lus sans anch::sql::Value intermédiaire (readString, comme le
+  pilote PostgreSQL).
+- Allocations à chaque exécution : PreparedStatement (reshape, Parameters, clearParameters), bindParamsAndSend
+  (vecteurs gardés par la requête préparée).
+- P2 (partie B : pipeline libpq pour batchUpdate, BEGIN différé), commit séparé (Q4).
+  Attendu : SQLite 1001 lignes -15 %, requête d'une ligne -20 % de CPU ; transaction de 3 insertions en 3
+  allers-retours au lieu de 5.
+
+Phase 5 — anch-rest (serveur et pont nginx)
+- Routage : 404 / 405 sans exception, chemin parcouru sans vecteur, paramètres de chemin sans std::map.
+- En-têtes : comparaison insensible à la casse plus rapide, moins d'allocations (représentation à choisir :
+  Headers expose son std::map par begin() / end() et getAll()).
+- Négociation : Accept analysé une fois par requête ; types de médias des codecs en cache.
+- Pont nginx (P4 de la partie B) : tampon de sortie réutilisé, copies des en-têtes et du corps,
+  CStreambuf::xsputn.
+  Attendu : GET 2,8 -> ~1,5 µs et 56 -> ~25 allocations ; route inconnue 2,4 -> ~0,5 µs.
+
+Hors de cette PR : P3 (API de lectures enchaînées, conception à valider), P5 (PostgreSQL asynchrone).
+Non mesurés (hors du chemin d'un appel REST + SQL) : anch-xml, anch-csv, anch-msg, anch-cache, anch-crypto,
+anch-network, anch-events, anch-conf ; à ajouter à bench/ si besoin.
+
+Décisions à prendre
+-------------------
+Q1. Durcissement : -fstack-protector-strong au lieu de -fstack-protector-all, sans -ftrapv (dépassements
+    signés contrôlés par UBSan en CI) ? Proposition : oui ; mesurer aussi -fstack-clash-protection,
+    -fcf-protection et _FORTIFY_SOURCE=3 (ajoutés si leur coût est négligeable).
+Q2. anch-log : Writer::write reçoit le niveau et le nom du logger (API des writers changée : Breaking changes),
+    les clés MDC "level" et "logger" ne sont plus renseignées. Proposition : oui.
+Q3. SQLite en mode multi-thread (SQLITE_OPEN_NOMUTEX) : une connexion ne doit pas servir à deux threads en même
+    temps, ce qui est déjà le cas (cache des requêtes préparées sans verrou, pool) ; à documenter.
+    Proposition : oui.
+Q4. P2 dans la phase 4 (commit séparé) ou dans une PR dédiée ? Proposition : phase 4.
+Q5. CI : bench/ construit et passages courts lancés (label bench) dans le workflow build (Arch Linux, GCC) pour
+    qu'il reste compilable ? Proposition : oui, avec la phase 1.
+
+
+Partie B. Pile serveur : anch-sql, anch-utils, anch-rest/nginx (analyse du 2026-12-14)
+======================================================================================
 
 Source : campagnes webservices-bench Java vs C++ sur le desktop (AMD Ryzen 7 7800X3D, 8 cœurs, 16 threads),
 de 1 à 64 appels simultanés :
 - results-java-vs-cpp-desktop-scale.md (AnCH 0.4.0, 16 threads nginx, pool de 25 connexions) ;
 - results-cpp-anch-optimizations-desktop.md et results-java-vs-cpp-desktop-full.md (après PR #80) ;
 - results-java-vs-cpp-desktop-pool80.md (80 threads, pool de 80 connexions).
-Statut : « lecture » = déduit des mesures et du code, pas encore profilé ; « vérifié » = mesuré.
 
 Constat principal
 -----------------
@@ -75,10 +242,11 @@ PQsetnonblocking + socket libpq surveillé par les événements nginx : plus de 
 allers-retours, plus de plafond « threads x latence ». Gros chantier (API asynchrone dans anch-sql et
 anch-rest) ; à ne lancer que si P1 à P3 ne suffisent pas.
 
-Hors priorité : CPU par appel
------------------------------
+CPU par appel
+-------------
 Allocations par exécution (bindParamsAndSend), Parameters par nom, sérialisation : réelles mais sans effet
-sur le débit tant que les threads attendent PostgreSQL (leçon de la PR #80).
+sur le débit tant que les threads attendent PostgreSQL (leçon de la PR #80). Traité par la partie A, avec
+P1, P2 et P4.
 
 Méthode de mesure
 -----------------
