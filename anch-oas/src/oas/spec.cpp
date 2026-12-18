@@ -323,8 +323,7 @@ namespace {
 	context.next();
 	context.beginObject();
 	for(const auto& [name, scopes] : requirement.schemes) {
-	  context.next();
-	  context.writeField(name);
+	  context.writeField(name); // writes the separator
 	  context.beginArray();
 	  for(const std::string& scope : scopes) {
 	    context.next();

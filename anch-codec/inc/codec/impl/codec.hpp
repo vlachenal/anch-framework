@@ -43,6 +43,22 @@ namespace anch::codec::detail {
     return std::move(*res);
   }
 
+  /*!
+   * Get codec media type, parsed once
+   *
+   * \tparam C the codec type
+   *
+   * \return the codec media type
+   *
+   * \throw std::invalid_argument when media type is invalid
+   */
+  template<typename C>
+  const anch::codec::MediaType&
+  codecMediaType() {
+    static const anch::codec::MediaType mediaType = anch::codec::detail::codecMediaType(C::mediaType());
+    return mediaType;
+  }
+
 }
 
 namespace anch::codec {
@@ -78,7 +94,7 @@ namespace anch::codec {
     if constexpr (requires { { C::contentType(value) } -> std::convertible_to<anch::codec::MediaType>; }) {
       return C::contentType(value);
     } else {
-      return anch::codec::detail::codecMediaType(C::mediaType());
+      return anch::codec::detail::codecMediaType<C>();
     }
   }
 

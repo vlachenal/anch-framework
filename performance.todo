@@ -147,16 +147,61 @@ Phase 2 — anch-utils, anch-date, anch-log — fait
   - médiane -2,3 % sur 55 benchmarks (les autres modules ne changent pas : écarts de ±5 % dans le bruit).
 - Hors périmètre : DateFormatter::parse (mktime, hors chemins chauds), ThreadPool.
 
-Phase 3 — anch-json, anch-codec
-- Écriture : noms de champs préparés une fois ("nom": échappé) quand l'objet est décrit ; état des séparateurs
-  sans std::vector<bool>.
-- Lecture : chaînes parcourues 8 octets à la fois (comme findEscaped à l'écriture) ; recherche des champs dans
-  une table plate.
-- MediaType : analyse sans vecteur intermédiaire ni conversion en minuscules inutile ; type de média des codecs
-  calculé une fois (contentTypeOf<C>).
-- Gardés : std::function des champs (lisibilité des descriptions d'objets), std::regex des contraintes pattern
-  d'anch-val (portable, ~3 % d'une lecture avec un pattern).
-  Attendu : écriture -15 à -25 %, lecture -20 à -30 %, Accept d'un navigateur 765 -> ~300 ns.
+Phase 3 — anch-json, anch-codec — fait
+Profils de départ (phase 2, hors chauffe du banc) :
+- écriture d'un client : WriterContext::writeField 23 % (nom échappé à chaque écriture : boucle octet par octet
+  pour les noms de moins de 8 caractères), valeurs chaînes 18 %, std::function des champs 10 %, construction
+  du flux 5 % ; 2 allocations par écriture : la std::deque<bool> des séparateurs (tableau des blocs + un bloc).
+- lecture de la liste : lexStringContent 28 % (dont la moitié dans la boucle octet par octet), recherche des
+  champs ~20 % (std::map : arbre parcouru, memcmp de la libc à chaque nœud).
+Fait :
+- anch::json::FieldName (json/fieldName.hpp) : nom du champ et son préfixe JSON ("nom": échappé), construit une
+  fois par ObjectMapper ; WriterContext::writeField(const FieldName&) écrit le préfixe d'un coup. Les noms connus
+  à l'exécution (clés des std::map, anch-oas) passent par writeField(std::string_view), qui échappe.
+  Rupture : GenericMapper::serialize(field, value, context), WriterContext::writeNull, writeEmptyArray et
+  writeEmptyObject (maintenant inline) prennent un const FieldName&.
+- ObjectMapper : fonctions d'écriture appelées avec le FieldName de leur champ (std::function<bool(const T&,
+  const FieldName&, WriterContext&)>) : les lambdas ne copient plus la clé (les plus simples tiennent dans le
+  stockage local de std::function).
+- WriterContext : std::deque<bool> remplacée par un booléen (premier élément du conteneur courant) et une
+  profondeur (indentation) : fermer un conteneur revient au parent, qui a déjà au moins un élément (celui qu'on
+  ferme, précédé de next()). Sorties compacte et indentée identiques octet par octet à la phase 2 (test
+  json-ser-prettify : l'indentation n'était pas testée).
+- Lecture : lexStringContent cherche le prochain caractère d'arrêt 8 octets à la fois (guillemet, \, caractères
+  de contrôle dont la sentinelle '\0', octets non ASCII), dans les limites du tampon ; lecteurs dans un
+  std::vector dans l'ordre d'enregistrement, recherche à partir du champ qui suit le dernier trouvé (une
+  comparaison par champ pour un JSON écrit avec la même description).
+- anch-val (ajout au plan) : codePoints (minLength, length) compte les octets de continuation 8 à la fois : la
+  boucle vectorisée par GCC traite octet par octet les chaînes de moins de 16 octets (~14 ns pour un nom de
+  12 octets, 7 % de la lecture de la liste).
+- anch-codec : MediaType::parse et parseAccept découpent les parties une à une (plus de vecteur), q lu pendant
+  l'analyse (plus d'insertion puis de suppression dans la std::map), vecteur réservé, tri seulement si les
+  qualités ne sont pas décroissantes (std::stable_sort alloue un tampon) ; detail::codecMediaType<C>() : type
+  de média du codec analysé une fois (variable statique locale, comme les mappers d'anch::json::Factory),
+  utilisé par contentTypeOf<C> et Codecs.
+- Tests : json-ser-field-names, json-ser-prettify, json-deser-fields-order ; Accept (q insensible à la casse,
+  entre guillemets, paramètres après q, séparateurs entre guillemets, ordre stable) ; codePoints sur plusieurs
+  blocs de 8 octets.
+- Écarté : lecture des éléments d'un std::vector en place (emplace_back puis lecture) : 0 % sur la liste,
+  -4 à -7 % (bruité) sur la liste complète, pour un try / catch et un cas particulier de std::vector<bool>.
+- Gardés : std::function des champs (lisibilité des descriptions d'objets), std::regex des contraintes pattern.
+- Mesuré (2 passages alternés de toute la suite, médianes, phase 2 -> phase 3) :
+  - json : écriture d'un client 494 -> 397 ns (3 -> 1 allocation ; vers un flux 398 -> 312 ns, 2 -> 0), liste
+    de 1001 clients 83,3 -> 65,1 µs (-22 %, plus d'allocation), liste complète 35,8 -> 28,7 µs ; lecture d'un
+    client 1 272 -> 1 057 ns (-17 %, sans contraintes -19,5 %), liste 439 -> 375 µs (-15 %), liste complète
+    131 -> 112 µs (-15 %) ;
+  - codec : MediaType::parse 116 -> 98 ns (3 -> 1 allocation), Accept d'un navigateur analysé et négocié
+    731 -> 377 ns (15 -> 1), Accept JSON 153 -> 90 ns (4 -> 1) ;
+  - effets sur REST : GET d'un client 2 384 -> 2 101 ns (-12 %, 56 -> 50 allocations), POST -10 %, liste de
+    1001 clients -16 % ; pont nginx : GET -9,5 %, POST -8 %, liste -17 % ;
+  - médiane -0,2 % sur 55 benchmarks (les autres modules ne changent pas).
+  - SQLite : +3 à +12 % entre les deux builds alors que le code est identique (sections .text des bibliothèques
+    et du banc identiques octet par octet, mêmes adresses) ; test A/A (même binaire deux fois) : -10,8 % sur
+    query-list-1001, qui a deux régimes (~237 et ~265 µs) ; écarts d'emplacement mémoire, pas de code.
+- anch-oas (demandé le 2026-12-18) : SecurityRequirementsMapper::serializeValue appelait next() avant writeField
+  (virgule en trop : [{,"a":[],,"b":[...]}], illisible) ; corrigé. Pas de test permanent : ce mapper n'est
+  joignable par aucune API publique (anch-oas ne fait que lire les documents) ; vérifié par un programme
+  ponctuel qui inclut spec.cpp (écriture puis relecture d'exigences à plusieurs schémas, avant / après).
 
 Phase 4 — anch-sql
 - SQLite : SQLITE_OPEN_NOMUTEX (Q3) ; textes lus sans anch::sql::Value intermédiaire (readString, comme le
@@ -171,7 +216,8 @@ Phase 5 — anch-rest (serveur et pont nginx)
 - Routage : 404 / 405 sans exception, chemin parcouru sans vecteur, paramètres de chemin sans std::map.
 - En-têtes : comparaison insensible à la casse plus rapide, moins d'allocations (représentation à choisir :
   Headers expose son std::map par begin() / end() et getAll()).
-- Négociation : Accept analysé une fois par requête ; types de médias des codecs en cache.
+- Négociation : Accept analysé une fois par requête (types de médias des codecs en cache : fait en phase 3,
+  contentTypeOf<C>).
 - Pont nginx (P4 de la partie B) : tampon de sortie réutilisé, copies des en-têtes et du corps,
   CStreambuf::xsputn.
   Attendu : GET 2,8 -> ~1,5 µs et 56 -> ~25 allocations ; route inconnue 2,4 -> ~0,5 µs.

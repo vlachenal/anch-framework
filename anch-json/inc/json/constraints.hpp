@@ -36,6 +36,9 @@ namespace anch::json {
   // Writer context early declaration
   class WriterContext;
 
+  // Field name early declaration
+  class FieldName;
+
 }  // anch::json
 
 namespace anch::json::detail {
@@ -93,7 +96,7 @@ namespace anch::json::detail {
    * \return \c true when an empty value has been written, \c false when value is not empty (it has to be written)
    */
   template<typename P>
-  bool writeEmptyRequired(const std::string& key, const P& value, anch::json::WriterContext& context);
+  bool writeEmptyRequired(const anch::json::FieldName& key, const P& value, anch::json::WriterContext& context);
 
 }  // anch::json::detail
 

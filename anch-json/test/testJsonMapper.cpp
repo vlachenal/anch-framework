@@ -1230,6 +1230,114 @@ testSerEscapeMapKey() {
 }
 // String escaping -
 
+// Field names, fields order and indentation +
+struct TestFields {
+  std::string _quoted;
+  int32_t _first = 0;
+  std::vector<int32_t> _values;
+  std::optional<TestStr> _nested;
+  std::map<std::string,std::string> _map;
+  std::vector<int32_t> _empty;
+};
+
+template<>
+struct anch::Mapping<TestFields> {
+  static void
+  registerObject(anch::ObjectMapper<TestFields> auto& mapper) {
+    mapper
+      .registerField("quo\"ted\tname", &TestFields::_quoted)
+      .registerField("first", &TestFields::_first)
+      .registerField("values", &TestFields::_values)
+      .registerField("nested", &TestFields::_nested)
+      .registerField("map", &TestFields::_map)
+      .registerField("empty", &TestFields::_empty)
+      ;
+  }
+};
+
+/*!
+ * Objects with every kind of field: first one is full, second one has empty and null values
+ */
+std::vector<TestFields>
+testFields() {
+  return std::vector<TestFields>{
+    TestFields{._quoted = "v", ._first = 1, ._values = {1, 2}, ._nested = TestStr{._s = "n"}, ._map = {{"k", "w"}, {"l", "x"}}, ._empty = {}},
+    TestFields{._quoted = "", ._first = 2, ._values = {}, ._nested = std::nullopt, ._map = {}, ._empty = {}}
+  };
+}
+
+void
+testSerFieldNames() {
+  // Field names are escaped once, when objects are described
+  const TestFields value = testFields()[0];
+  const std::string expected = "{\"quo\\\"ted\\tname\":\"v\",\"first\":1,\"values\":[1,2],\"nested\":{\"s\":\"n\"},"
+    "\"map\":{\"k\":\"w\",\"l\":\"x\"},\"empty\":[]}";
+  const anch::json::MappingOptions options;
+  const std::string json = anch::json::serialize(value, options);
+  anch::ut::assertThat(json == expected, "Expected {} ; found {}", expected, json);
+  // Round trip: escaped field names are read back +
+  anch::json::JSONMapper mapper(options);
+  std::istringstream input(json);
+  TestFields res = mapper.deserialize<TestFields>(input);
+  anch::ut::assertThat(res._quoted == "v" && res._first == 1 && res._values == std::vector<int32_t>{1, 2}
+		       && res._nested.has_value() && res._nested->_s == "n" && res._map == value._map && res._empty.empty(),
+		       "Round trip failed");
+  // Round trip -
+}
+
+void
+testSerPrettify() {
+  anch::json::MappingOptions options;
+  options.prettify_nbs = 2;
+  const std::string expected =
+    "[\n"
+    "  {\n"
+    "    \"quo\\\"ted\\tname\": \"v\",\n"
+    "    \"first\": 1,\n"
+    "    \"values\": [\n"
+    "      1,\n"
+    "      2\n"
+    "    ],\n"
+    "    \"nested\": {\n"
+    "      \"s\": \"n\"\n"
+    "    },\n"
+    "    \"map\": {\n"
+    "      \"k\": \"w\",\n"
+    "      \"l\": \"x\"\n"
+    "    },\n"
+    "    \"empty\": []\n"
+    "  },\n"
+    "  {\n"
+    "    \"quo\\\"ted\\tname\": \"\",\n"
+    "    \"first\": 2,\n"
+    "    \"values\": [],\n"
+    "    \"map\": {},\n"
+    "    \"empty\": []\n"
+    "  }\n"
+    "]";
+  const std::string json = anch::json::serialize(testFields(), options);
+  anch::ut::assertThat(json == expected, "Expected {} ; found {}", expected, json);
+}
+
+void
+testDeserFieldsOrder() {
+  // Fields are looked up from the field which follows the last found one: other orders, repeated fields (the last
+  // value is kept) and unknown fields
+  anch::json::MappingOptions options;
+  options.deserialize_ignore_unknown_field = true;
+  const std::string json = "{\"empty\":[3],\"map\":{\"k\":\"w\"},\"nested\":{\"s\":\"n\"},\"unknown\":[1,{\"first\":4}],"
+    "\"values\":[1,2],\"first\":1,\"quo\\\"ted\\tname\":\"v\",\"first\":3,\"other\":null}";
+  anch::json::JSONMapper mapper(options);
+  std::istringstream input(json);
+  TestFields res = mapper.deserialize<TestFields>(input);
+  anch::ut::assertThat(res._quoted == "v" && res._first == 3 && res._values == std::vector<int32_t>{1, 2}
+		       && res._nested.has_value() && res._nested->_s == "n" && res._map.size() == 1 && res._map["k"] == "w"
+		       && res._empty == std::vector<int32_t>{3},
+		       "Unexpected values: quoted={} first={} values={} empty={}", res._quoted, res._first, res._values.size(),
+		       res._empty.size());
+}
+// Field names, fields order and indentation -
+
 // Nesting depth +
 struct TestNode {
   std::vector<TestNode> _children;
@@ -2419,6 +2527,9 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("json-deser-unknown-str-strict", testDeserUnknownStrStrict)
     .add("json-ser-escape", testSerEscape)
     .add("json-ser-escape-map-key", testSerEscapeMapKey)
+    .add("json-ser-field-names", testSerFieldNames)
+    .add("json-ser-prettify", testSerPrettify)
+    .add("json-deser-fields-order", testDeserFieldsOrder)
     .add("json-deser-max-depth-unknown", testDeserMaxDepthUnknown)
     .add("json-deser-max-depth-unknown-limit", testDeserMaxDepthUnknownLimit)
     .add("json-deser-max-depth-mapped", testDeserMaxDepthMapped)

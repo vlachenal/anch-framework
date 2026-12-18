@@ -158,7 +158,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const T& value,
 		   anch::json::WriterContext& context) const;
 
@@ -171,7 +171,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const std::optional<T>& value,
 		   anch::json::WriterContext& context) const;
 
@@ -184,7 +184,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const T* const value,
 		   anch::json::WriterContext& context) const;
 
@@ -197,7 +197,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const std::shared_ptr<T>& value,
 		   anch::json::WriterContext& context) const;
 
@@ -210,7 +210,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const std::vector<T>& value,
 		   anch::json::WriterContext& context) const;
 
@@ -223,7 +223,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const std::list<T>& value,
 		   anch::json::WriterContext& context) const;
 
@@ -236,7 +236,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const std::set<T>& value,
 		   anch::json::WriterContext& context) const;
 
@@ -249,7 +249,7 @@ namespace anch::json {
      *
      * \return \c true when field has been write, \c false otherwise
      */
-    bool serialize(const std::string& field,
+    bool serialize(const anch::json::FieldName& field,
 		   const std::map<std::string,T>& value,
 		   anch::json::WriterContext& context) const;
     // With field -

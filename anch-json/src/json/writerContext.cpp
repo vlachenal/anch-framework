@@ -28,7 +28,7 @@ using anch::json::WriterContext;
 
 // Constructors +
 WriterContext::WriterContext(std::ostream& os, const anch::json::MappingOptions& options) noexcept:
-  output(os), _options(options), _firsts(), _sbuf(os.rdbuf()), _buffered(0) { // buffer content is not initialized
+  output(os), _options(options), _first(true), _depth(0), _sbuf(os.rdbuf()), _buffered(0) { // buffer content is not initialized
   // set output stream formatter for integer, float and boolean
   output << std::dec << std::defaultfloat << std::boolalpha;
 }
@@ -72,39 +72,10 @@ WriterContext::writeLarge(std::string_view str) {
   }
 }
 
-bool
-WriterContext::writeNull(const std::string& field) {
-  if(_options.serialize_null) {
-    writeField(field);
-    write("null");
-  }
-  return _options.serialize_null;
-}
-
-bool
-WriterContext::writeEmptyArray(const std::string& field) {
-  if(_options.serialize_empty_col) {
-    writeField(field);
-    write(anch::json::ARRAY_BEGIN);
-    write(anch::json::ARRAY_END);
-  }
-  return _options.serialize_empty_col;
-}
-
-bool
-WriterContext::writeEmptyObject(const std::string& field) {
-  if(_options.serialize_empty_col) {
-    writeField(field);
-    write(anch::json::OBJECT_BEGIN);
-    write(anch::json::OBJECT_END);
-  }
-  return _options.serialize_empty_col;
-}
-
 void
 WriterContext::indent() {
   write('\n');
-  for(uint32_t i = 0 ; i < _firsts.size() * _options.prettify_nbs ; ++i) {
+  for(std::size_t i = 0 ; i < _depth * _options.prettify_nbs ; ++i) {
     write(' ');
   }
 }

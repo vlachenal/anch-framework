@@ -20,7 +20,9 @@
 #include "json/lexer.hpp"
 
 #include <array>
+#include <bit>
 #include <cstdint>
+#include <cstring>
 
 #include "json/mappingError.hpp"
 #include "json/constants.hpp"
@@ -46,6 +48,41 @@ namespace {
     }
     return stops;
   }();
+
+  /*!
+   * Find the next stop character ( \c STOP_CHARS ) in the reader buffer: 8 characters are checked at once on
+   * little-endian processors
+   *
+   * \param iter the first character
+   * \param end the end of the reader buffer, after its sentinel ('\0': it stops the search)
+   *
+   * \return the first stop character
+   */
+  inline const char*
+  findStop(const char* iter, const char* end) noexcept {
+    if constexpr (std::endian::native == std::endian::little) {
+      constexpr uint64_t ONES = 0x0101010101010101ULL;
+      constexpr uint64_t HIGHS = 0x8080808080808080ULL;
+      while(end - iter >= 8) {
+	uint64_t word;
+	std::memcpy(&word, iter, sizeof(word));
+	// High bit set for the non ASCII bytes, for the bytes lower than 0x20 and for the bytes equal to '"' or '\\'
+	// (null after XOR). Subtraction borrows come only from stop characters: they can flag following bytes, never
+	// a previous one.
+	const uint64_t quote = word ^ (ONES * static_cast<unsigned char>(anch::json::STRING_DELIMITER));
+	const uint64_t backslash = word ^ (ONES * static_cast<unsigned char>('\\'));
+	const uint64_t found = (word | (word - ONES * 0x20) | (quote - ONES) | (backslash - ONES)) & HIGHS;
+	if(found != 0) {
+	  return iter + (std::countr_zero(found) / 8);
+	}
+	iter += 8;
+      }
+    }
+    while(!STOP_CHARS[static_cast<unsigned char>(*iter)]) {
+      ++iter;
+    }
+    return iter;
+  }
 
   /*!
    * Get the number of continuation bytes of an UTF-8 sequence and the allowed range of its second byte
@@ -115,21 +152,20 @@ namespace {
    * Strings without non ASCII characters never enter this function, which keeps the ASCII copy loop small.
    *
    * \param iter the first byte to scan (>= 0x80)
+   * \param end the end of the reader buffer, after its sentinel
    *
    * \return the first byte which is not part of the scanned characters (stop character, invalid sequence or
    *         sequence which does not end in the buffer)
    */
   [[gnu::noinline]] const char*
-  scanUtf8InBuffer(const char* iter) {
+  scanUtf8InBuffer(const char* iter, const char* end) {
     while(true) {
       std::size_t length = utf8InBuffer(iter);
       if(length == 0) {
 	return iter;
       }
       iter += length;
-      while(!STOP_CHARS[static_cast<unsigned char>(*iter)]) {
-	++iter;
-      }
+      iter = findStop(iter, end);
       if(static_cast<unsigned char>(*iter) < 0x80) {
 	return iter;
       }
@@ -301,14 +337,12 @@ namespace {
 void
 anch::json::lexStringContent(std::string& value, anch::json::ReaderContext& context) {
   value.clear();
+  const char* end = context.buffer + context.options.buffer_size + 1; // buffer[buffer_size] is always '\0'
   char current;
   do {
-    // Copy characters until next stop character (buffer[buffer_size] is always '\0') +
+    // Copy characters until next stop character +
     const char* begin = context.buffer + context.offset;
-    const char* iter = begin;
-    while(!STOP_CHARS[static_cast<unsigned char>(*iter)]) {
-      ++iter;
-    }
+    const char* iter = findStop(begin, end);
     value.append(begin, static_cast<std::size_t>(iter - begin));
     context.offset = static_cast<uint32_t>(iter - context.buffer);
     // Copy characters until next stop character -
@@ -330,10 +364,10 @@ anch::json::lexStringContent(std::string& value, anch::json::ReaderContext& cont
       if(byte >= 0x80) {
 	// Sequences in buffer (fast path) or across buffer refill and invalid sequences (slow path)
 	const char* start = context.buffer + context.offset - 1;
-	const char* end = scanUtf8InBuffer(start);
-	if(end != start) {
-	  value.append(start, static_cast<std::size_t>(end - start));
-	  context.offset = static_cast<uint32_t>(end - context.buffer);
+	const char* stop = scanUtf8InBuffer(start, end);
+	if(stop != start) {
+	  value.append(start, static_cast<std::size_t>(stop - start));
+	  context.offset = static_cast<uint32_t>(stop - context.buffer);
 	} else {
 	  lexUtf8(value, byte, context);
 	}

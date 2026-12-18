@@ -164,7 +164,7 @@ namespace anch::codec {
 
   /*!
    * Get content type of a value serialized with codec: its \c contentType(value) function is used when it is
-   * defined, \c mediaType() otherwise
+   * defined, \c mediaType() otherwise (parsed once)
    *
    * \tparam C the codec type
    * \tparam T the value type

@@ -20,6 +20,8 @@
 #include "val/constraints.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <ostream>
 #include <map>
 #include <memory>
@@ -410,13 +412,25 @@ anch::val::detail::matchesFormat(const std::string& name, std::string_view value
 
 std::size_t
 anch::val::detail::codePoints(std::string_view str) {
-  std::size_t count = 0;
-  for(char c : str) {
-    if((static_cast<unsigned char>(c) & 0xC0) != 0x80) { // UTF-8 continuation bytes are not counted
-      ++count;
+  // UTF-8 continuation bytes (10xxxxxx) are not counted. They are counted 8 at once: strings are often shorter
+  // than the 16 bytes blocks of the vectorized loop, which then checks them byte by byte.
+  constexpr uint64_t ONES = 0x0101010101010101ULL;
+  constexpr uint64_t HIGHS = 0x8080808080808080ULL;
+  std::size_t continuations = 0;
+  const char* iter = str.data();
+  const char* end = iter + str.size();
+  for(; end - iter >= 8 ; iter += 8) {
+    uint64_t word;
+    std::memcpy(&word, iter, sizeof(word));
+    const uint64_t marks = word & ~(word << 1) & HIGHS; // high bit set and second bit clear: continuation bytes
+    continuations += static_cast<std::size_t>(((marks >> 7) * ONES) >> 56); // sum of the bytes (8 at most)
+  }
+  for(; iter != end ; ++iter) {
+    if((static_cast<unsigned char>(*iter) & 0xC0) == 0x80) {
+      ++continuations;
     }
   }
-  return count;
+  return str.size() - continuations;
 }
 
 std::optional<std::pair<std::size_t, std::size_t>>

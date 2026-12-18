@@ -32,7 +32,11 @@ target_link_libraries(my-app PRIVATE anch::json)
  * With \c ANCH_UUID and \c ANCH_DATE options, \c anch::UUID , \c anch::date::DateTime and
  * \c anch::date::Date , \c anch::date::Time and \c anch::date::OffsetTime are mapped as strings (RFC 3339 for dates and
  * times: \c full-time , with its offset, for \c OffsetTime ). Value types mapped by \c anch::ScalarMapping
- * (enumerations, identifiers, ...) are JSON strings: their text is shared by every format.
+ * (enumerations, identifiers, ...) are JSON strings: their text is shared by every format.\n
+ * \n
+ * The mapper of a type is built once, on first use: field names are escaped and quoted at this time
+ * ( \ref anch::json::FieldName ). Fields are read in any order ; they are looked up from the field which follows
+ * the last one found, so JSON written from the same description is read with one comparison per field.
  *
  * \section json_example_sec Examples
  *

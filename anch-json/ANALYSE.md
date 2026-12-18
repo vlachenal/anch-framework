@@ -152,7 +152,7 @@ Correction :
 - `next()`, `writeField()`, `beginObject()`, `endObject()`, `beginArray()` et `endArray()` sont `inline` dans `impl/writerContext.hpp` (seule `indent()` reste dans le `.cpp`). Ces symboles ne sont plus exportés par `libanch-json.so` : un binaire compilé avec les anciens en-têtes doit être recompilé.
 - Mesures séparées : la suppression de `_indent` seule exécute moins d'instructions (callgrind) mais était ~5 % plus lente (placement du code) ; la copie évitée seule gagne 1-2 %. Avec le passage en `inline`, l'ensemble gagne 5-6 %.
 - Résultat : écriture vers un flux de ~420 µs à ~399 µs ; vers une `std::string` de ~426 µs à ~400 µs. Sorties compacte et indentée (`prettify_nbs = 2`) identiques octet par octet à la version d'origine sur `data_set.json` ; 74 tests `json` passent.
-- Aucun test ne couvre l'indentation : à ajouter.
+- Aucun test ne couvre l'indentation : ajouté le 2026-12-18 (`json-ser-prettify`, sortie identique à celle de la version précédente, voir P8).
 
 ### P6. Chaînes copiées caractère par caractère, puis recopiées — **corrigé le 2026-10-31**
 `lexStringContent` ajoutait chaque caractère à `pbuf` (`pbuf += current`), puis `lexString` et `lexField` copiaient `pbuf` dans la valeur.
@@ -172,6 +172,16 @@ Correction :
 - Tests : `lexer-number-buffer` (entier signé, non signé, flottants, buffers de 1 à 12 octets et décalages), `lexer-double-format-ko`, `lexer-int-format-ko`.
 - Résultat : 200 000 doubles de 13,6 ms à 10,1 ms (**-26 %**) ; 200 000 entiers 64 bits de 13,5 ms à 12,1 ms (-10 %). Peu d'effet sur `data_set.json`, qui contient peu de nombres.
 - `parseUnknownNumber` (champs ignorés) avait ses propres règles : voir J11.
+
+### P8. Noms de champs, séparateurs, chaînes et recherche des champs — **corrigé le 2026-12-18**
+Chantier performances (phase 3, détail et mesures dans `performance.todo`, bancs `bench/`) :
+- Écriture : noms des champs décrits échappés une fois (`anch::json::FieldName`, préfixe `"nom":` écrit en un
+  `memcpy`) ; état des séparateurs dans un booléen et une profondeur au lieu d'une `std::deque<bool>` (deux allocations
+  par écriture).
+- Lecture : caractère d'arrêt des chaînes cherché 8 octets à la fois ; lecteurs des champs dans un `std::vector` dans
+  l'ordre d'enregistrement, recherche à partir du champ qui suit le dernier trouvé (une comparaison par champ pour un
+  JSON écrit avec la même description) au lieu d'une `std::map`.
+- Tests : `json-ser-field-names`, `json-ser-prettify`, `json-deser-fields-order`.
 
 ### J10. `max_payload` n'était jamais appliqué — vérifié — **corrigé le 2026-10-31**
 `ReaderContext` préparait `_checkSize`, mais rien ne l'appelait : une entrée de taille quelconque était acceptée, quelle que soit l'option.

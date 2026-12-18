@@ -144,13 +144,55 @@ namespace anch::json {
 
   inline
   void
-  WriterContext::writeField(const std::string& field) {
+  WriterContext::writeField(const anch::json::FieldName& field) {
+    next();
+    write(field.prefix());
+    if(_options.prettify_nbs != 0) {
+      write(' ');
+    }
+  }
+
+  inline
+  void
+  WriterContext::writeField(std::string_view field) {
     next();
     writeString(field);
     write(anch::json::FIELD_VALUE_SEPARATOR);
     if(_options.prettify_nbs != 0) {
       write(' ');
     }
+  }
+
+  inline
+  bool
+  WriterContext::writeNull(const anch::json::FieldName& field) {
+    if(_options.serialize_null) {
+      writeField(field);
+      write(std::string_view("null"));
+    }
+    return _options.serialize_null;
+  }
+
+  inline
+  bool
+  WriterContext::writeEmptyArray(const anch::json::FieldName& field) {
+    if(_options.serialize_empty_col) {
+      writeField(field);
+      write(anch::json::ARRAY_BEGIN);
+      write(anch::json::ARRAY_END);
+    }
+    return _options.serialize_empty_col;
+  }
+
+  inline
+  bool
+  WriterContext::writeEmptyObject(const anch::json::FieldName& field) {
+    if(_options.serialize_empty_col) {
+      writeField(field);
+      write(anch::json::OBJECT_BEGIN);
+      write(anch::json::OBJECT_END);
+    }
+    return _options.serialize_empty_col;
   }
 
   inline
@@ -170,13 +212,16 @@ namespace anch::json {
   void
   WriterContext::beginArray() {
     write(anch::json::ARRAY_BEGIN);
-    _firsts.push_back(true);
+    _first = true;
+    ++_depth;
   }
 
   inline
   void
   WriterContext::endArray() {
-    _firsts.pop_back();
+    // Back to the enclosing object or array, which is not empty: this array is one of its values
+    _first = false;
+    --_depth;
     if(_options.prettify_nbs != 0) {
       indent();
     }
@@ -187,13 +232,16 @@ namespace anch::json {
   void
   WriterContext::beginObject() {
     write(anch::json::OBJECT_BEGIN);
-    _firsts.push_back(true);
+    _first = true;
+    ++_depth;
   }
 
   inline
   void
   WriterContext::endObject() {
-    _firsts.pop_back();
+    // Back to the enclosing object or array, which is not empty: this object is one of its values
+    _first = false;
+    --_depth;
     if(_options.prettify_nbs != 0) {
       indent();
     }
@@ -203,11 +251,10 @@ namespace anch::json {
   [[gnu::always_inline]] inline // called for each value: has to be inlined whatever the code size of the unit is
   void
   WriterContext::next() {
-    if(!_firsts.back()) {
+    if(!_first) {
       write(anch::json::FIELD_SEPARATOR);
-    } else {
-      _firsts.back() = false;
     }
+    _first = false;
     if(_options.prettify_nbs != 0) {
       indent();
     }

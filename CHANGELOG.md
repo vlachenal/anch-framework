@@ -32,6 +32,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `Logger::write` takes a `std::string_view`.
 - anch-date: `IDatePartFormatter::format` (custom parts of `DateFormatter`) appends to a `std::string` instead of
   writing in a `std::ostream`, and can throw `std::bad_alloc`.
+- anch-json: names of described fields are prepared once (`anch::json::FieldName`): `GenericMapper::serialize(field,
+  value, context)` and `WriterContext::writeNull`, `writeEmptyArray` and `writeEmptyObject` take a
+  `const FieldName&` ; `WriterContext::writeField(std::string_view)` still writes names known at run time (map keys).
 
 ### Added
 
@@ -84,6 +87,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
   instead of a virtual call to the transport for each value.
 - anch-date: `DateFormatter::append`, appends a formatted date to a string.
+- anch-json: `FieldName` (field name escaped and quoted once) and `WriterContext::writeField(const FieldName&)`.
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
   (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
   the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
@@ -118,6 +122,15 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   message is about 4 times faster (1.1 µs to 0.29 µs) and no longer allocates memory, a message written in a file
   1.6 times faster, by the low priority writer 3 times ; a disabled level costs a comparison (`Logger::isEnabled`
   is inline).
+- anch-json: names of described fields are escaped once, separators are tracked without `std::deque` (no memory
+  allocation to write an object in a stream), strings are read 8 bytes at a time and fields of described objects
+  are looked up from the field which follows the last one found (instead of a `std::map`): objects are written
+  about 20 % faster and read 15 to 20 % faster.
+- anch-val: code points of `minLength` and `length` constraints are counted 8 bytes at a time.
+- anch-codec: `MediaType::parse` and `MediaType::parseAccept` without intermediate vectors (an `Accept` header of
+  a browser is parsed and negotiated about twice faster, with one memory allocation instead of 15) ; codec media
+  types are parsed once (`contentTypeOf`, `Codecs`). REST requests of one object are about 10 % faster, of a list
+  of 1001 objects 16 %.
 
 ### Fixed
 
