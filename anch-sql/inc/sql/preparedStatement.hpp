@@ -309,6 +309,17 @@ namespace anch::sql {
 
   private:
     /*!
+     * Index of a parameter name
+     *
+     * \param name the parameter name
+     *
+     * \return the index in \c _names
+     *
+     * \throw SqlException unknown parameter (non fatal, with the parameters of the query)
+     */
+    std::size_t slotOf(std::string_view name) const;
+
+    /*!
      * Bind value
      *
      * \param name the parameter name

@@ -101,7 +101,8 @@ testStmtNull(anch::sql::Connection& conn) {
 /*!
  * Named parameters: a name used several times is bound once (PostgreSQL infers the type of a parameter from its first
  * use: 'column = :name' before ':name IS NULL') (MySQL: each '?' points to the same value), missing and
- * unknown parameters are reported with their names, positional parameters are refused
+ * unknown parameters are reported with their names, positional parameters are refused, values of a statement executed
+ * again replace the previous ones
  *
  * \param conn the connection
  * \param positional a query with a positional parameter of the database ('?' is a jsonb operator in PostgreSQL: '$1')
@@ -127,6 +128,20 @@ testStmtNamed(anch::sql::Connection& conn, const std::string& positional = "SELE
   expectMessage([&conn, &query]() { countRows(conn, query, {{"id", 1}}); }, "parameters 'name', 'email' have not been bound");
   expectMessage([&conn, &query]() { countRows(conn, query, {{"id", 1}, {"mail", "x"}}); }, "no parameter 'mail' in query (parameters: id, name, email)");
   expectMessage([&conn, &positional]() { countRows(conn, positional); }, "positional parameters (");
+  // Statement executed again: strings are assigned to the previous ones (shorter, then longer), the parameters which
+  // are not given are unbound
+  const std::string insert = "INSERT INTO T_Test (first_name,last_name,birth_date,email) VALUES(:first,:last,:birth,:email)";
+  const std::vector<std::string> names{"Reused values: a name longer than the small string buffer", "Reused", "Reused again, longer"};
+  for(const std::string& name : names) {
+    conn.update(insert, {{"first", "Reused"}, {"last", name}, {"birth", "2016-03-22"}, {"email", name + "@example.com"}});
+  }
+  for(const std::string& name : names) {
+    count = countRows(conn, "SELECT COUNT(*) FROM T_Test WHERE first_name = :first AND last_name = :last AND email = :email",
+		      {{"first", "Reused"}, {"last", name}, {"email", name + "@example.com"}});
+    anch::ut::assertThat(count == 1, "Found {} rows named '{}' instead of 1", count, name);
+  }
+  expectMessage([&conn, &insert]() { conn.update(insert, {{"first", "Reused"}, {"birth", "2016-03-22"}}); },
+		"parameters 'last', 'email' have not been bound");
   anch::ut::assertTrue(conn.isValid(), "Parameters errors should not invalidate connection");
 }
 
@@ -343,6 +358,13 @@ inline void
 testStmtResultTypes(anch::sql::Connection& conn, const std::string& doubleType, const std::string& boolExpr) {
   conn.queryMapRow("SELECT 1 AS one, 2 AS two", [](anch::sql::ResultSet& res) {
     anch::ut::assertTrue(res.columns() == std::vector<std::string>{"one", "two"} && res.columnIndex("two") == 1, "Unexpected columns");
+  });
+  conn.queryMapRow("SELECT 1 AS a, 2 AS a, 3 AS b", [](anch::sql::ResultSet& res) { // columns of the same name (joins)
+    anch::ut::assertTrue(res.columns() == std::vector<std::string>{"a", "a", "b"} && res.columnIndex("a") == 1 && res.columnIndex("b") == 2,
+			 "Unexpected columns of the same name");
+    std::optional<int64_t> last = res.get<int64_t>(2);
+    std::optional<int64_t> named = res.get<int64_t>("a");
+    anch::ut::assertThat(last == 3 && named == 2, "Unexpected values {} and {} of columns of the same name", last.value_or(0), named.value_or(0));
   });
   std::optional<double> number;
   std::optional<float> single;

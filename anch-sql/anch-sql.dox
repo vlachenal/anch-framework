@@ -117,7 +117,10 @@ target_link_libraries(my-app PRIVATE anch::sql)
  *
  * SQL connection pools are configured in configuration file dbCon.conf\n
  * When a connection is returned to its pool, \c Connection::release rolls back its unfinished transaction, then invalid
- * connections are destroyed instead of being reused.
+ * connections are destroyed instead of being reused.\n
+ * A connection, its prepared statements and its result sets are used by one thread at a time (a pool lends each
+ * connection to one thread at a time): they are not locked, SQLite connections are opened in multi-thread mode
+ * ( \c SQLITE_OPEN_NOMUTEX ).
  *
  * \subsection sql_conception_sqlite_sec SQLite3 databases
  *

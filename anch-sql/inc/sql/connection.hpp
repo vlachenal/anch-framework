@@ -110,7 +110,10 @@ namespace anch::sql {
    * sets is alive: the cache can then temporarily exceed its maximum size. An evicted statement is deallocated on the
    * server side. A statement is not executed again while one of its result sets is alive (nested queries with the
    * same SQL text): an other statement is prepared for the same query. A statement invalidated by the database
-   * (PostgreSQL: result type changed by a schema change) is prepared again.
+   * (PostgreSQL: result type changed by a schema change) is prepared again.\n
+   * \n
+   * Threads: a connection, its prepared statements and its result sets are used by one thread at a time (a connection
+   * pool lends each connection to one thread at a time). They are not locked.
    *
    * \author Vincent Lachenal
    *

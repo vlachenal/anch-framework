@@ -62,6 +62,18 @@ namespace anch::sql {
 
     /*! Result in binary format: every column type is decoded by the driver (text format otherwise) */
     bool _binaryResult;
+
+    /*! Values of the parameters sent to the server (kept between executions, as the arrays below) */
+    std::vector<const char*> _sentValues;
+
+    /*! Lengths of the parameters sent to the server */
+    std::vector<int> _sentLengths;
+
+    /*! Formats of the parameters sent to the server ( \c 1 : binary, \c 0 : text) */
+    std::vector<int> _sentFormats;
+
+    /*! Parameters encoded for the server (binary format, or text of the values which are neither strings nor bytes) */
+    std::vector<std::string> _encoded;
     // Attributes -
 
     // Constructors +
@@ -120,6 +132,16 @@ namespace anch::sql {
      * is deallocated with the session anyway.
      */
     virtual void deallocate() noexcept override;
+
+  private:
+    /*!
+     * Bind parameters and send query to the server: values are encoded in binary format for the types inferred by
+     * the server, strings are sent as text and bytes in binary format from the bound values (libpq copies them),
+     * other values are sent as text
+     *
+     * \throw SqlException any error
+     */
+    void bindParamsAndSend();
     // Methods -
 
   };

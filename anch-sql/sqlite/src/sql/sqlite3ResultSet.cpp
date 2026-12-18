@@ -77,6 +77,25 @@ SQLite3ResultSet::getValue(std::size_t idx) {
   }
 }
 
+bool
+SQLite3ResultSet::readString(std::size_t idx, std::string& out) {
+  const int col = static_cast<int>(idx);
+  switch(sqlite3_column_type(_stmt, col)) {
+  case SQLITE_NULL:
+    return true;
+  case SQLITE_TEXT:
+    {
+      const unsigned char* data = sqlite3_column_text(_stmt, col);
+      if(data == NULL) { // out of memory
+	throw anch::sql::sqlite::error("Error while reading column " + std::to_string(idx), sqlite3_db_handle(_stmt), SQLITE_NOMEM);
+      }
+      out.assign(reinterpret_cast<const char*>(data), static_cast<std::size_t>(sqlite3_column_bytes(_stmt, col)));
+      return false;
+    }
+  default: // numbers and BLOB: converted from their value
+    return ResultSet::readString(idx, out);
+  }
+}
 
 bool
 SQLite3ResultSet::fetchNext() {
@@ -85,10 +104,16 @@ SQLite3ResultSet::fetchNext() {
     throw anch::sql::sqlite::error("Error while fetching row", sqlite3_db_handle(_stmt), res);
   }
   bool hasMore = (res == SQLITE_ROW);
-  if(hasMore && _fields.empty()) {
+  if(hasMore && _columnNames.empty()) {
     _nbFields = sqlite3_column_count(_stmt);
-    for(std::size_t i = 0 ; i < static_cast<std::size_t>(_nbFields) ; ++i) {
-      _fields[sqlite3_column_name(_stmt, static_cast<int>(i))] = i;
+    _columnNames.reserve(static_cast<std::size_t>(_nbFields));
+    for(int i = 0 ; i < _nbFields ; ++i) {
+      const char* name = sqlite3_column_name(_stmt, i);
+      if(name == NULL) { // out of memory
+	_columnNames.clear();
+	throw anch::sql::sqlite::error("Error while reading columns names", sqlite3_db_handle(_stmt), SQLITE_NOMEM);
+      }
+      _columnNames.emplace_back(name);
     }
   }
   return hasMore;

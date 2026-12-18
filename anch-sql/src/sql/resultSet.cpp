@@ -35,7 +35,7 @@
 using anch::sql::ResultSet;
 
 
-ResultSet::ResultSet() noexcept: _fields(), _connection(NULL), _statement(NULL) {
+ResultSet::ResultSet() noexcept: _columnNames(), _connection(NULL), _statement(NULL) {
   // Nothing to do
 }
 
@@ -62,22 +62,17 @@ ResultSet::~ResultSet() noexcept {
 
 std::vector<std::string>
 ResultSet::columns() const {
-  std::vector<std::string> names(_fields.size());
-  for(const auto& [name, idx] : _fields) {
-    if(idx < names.size()) {
-      names[idx] = name;
-    }
-  }
-  return names;
+  return _columnNames;
 }
 
 std::optional<std::size_t>
 ResultSet::columnIndex(const std::string& name) const {
-  auto iter = _fields.find(name);
-  if(iter == _fields.end()) {
-    return std::nullopt;
+  for(std::size_t idx = _columnNames.size() ; idx > 0 ; --idx) { // the last column of this name
+    if(_columnNames[idx - 1] == name) {
+      return idx - 1;
+    }
   }
-  return iter->second;
+  return std::nullopt;
 }
 
 const anch::date::DateFormatter&
@@ -443,12 +438,30 @@ namespace {
 // SQL field conversion specializations +
 void
 ResultSet::checkIndex(std::size_t idx) const {
-  if(idx >= _fields.size()) {
+  if(idx >= _columnNames.size()) {
     std::ostringstream msg;
     msg << "Index out of range: try to retrieve index " << idx
-	<< " but result set contains " << _fields.size() << " fields";
+	<< " but result set contains " << _columnNames.size() << " fields";
     throw SqlException(msg.str(), true);
   }
+}
+
+std::size_t
+ResultSet::fieldIndex(const std::string& field) const {
+  std::optional<std::size_t> idx = columnIndex(field);
+  if(!idx.has_value()) {
+    std::ostringstream msg;
+    msg << "Field " << field << " does not exist in result set. Available fields are [";
+    for(std::size_t i = 0 ; i < _columnNames.size() ; ++i) {
+      if(i > 0) {
+	msg << ',';
+      }
+      msg << _columnNames[i];
+    }
+    msg << ']';
+    throw SqlException(msg.str());
+  }
+  return *idx;
 }
 
 anch::sql::Value

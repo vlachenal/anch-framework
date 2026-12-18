@@ -125,10 +125,11 @@ PostgreSQLResultSet::fetchNext() {
       _currentRow = 0;
       _nbRows = PQntuples(_result);
       hasMore = (_nbRows > 0);
-      if(hasMore && _fields.empty()) {
+      if(hasMore && _columnNames.empty()) {
 	_nbFields = PQnfields(_result);
-	for(std::size_t i = 0 ; i < static_cast<std::size_t>(_nbFields) ; ++i) {
-	  _fields[PQfname(_result, static_cast<int>(i))] = i;
+	_columnNames.reserve(static_cast<std::size_t>(_nbFields));
+	for(int i = 0 ; i < _nbFields ; ++i) {
+	  _columnNames.emplace_back(PQfname(_result, i));
 	}
       }
     }

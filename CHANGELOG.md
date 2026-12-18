@@ -35,6 +35,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: names of described fields are prepared once (`anch::json::FieldName`): `GenericMapper::serialize(field,
   value, context)` and `WriterContext::writeNull`, `writeEmptyArray` and `writeEmptyObject` take a
   `const FieldName&` ; `WriterContext::writeField(std::string_view)` still writes names known at run time (map keys).
+- anch-sql: result sets keep the names of their columns in a list (`ResultSet::_columnNames`, protected member
+  filled by drivers) instead of the `_fields` map.
 
 ### Added
 
@@ -131,11 +133,21 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   a browser is parsed and negotiated about twice faster, with one memory allocation instead of 15) ; codec media
   types are parsed once (`contentTypeOf`, `Codecs`). REST requests of one object are about 10 % faster, of a list
   of 1001 objects 16 %.
+- anch-sql: SQLite connections are opened in multi-thread mode (`SQLITE_OPEN_NOMUTEX`: SQLite does not lock them, a
+  connection is used by one thread at a time as every connection) and read texts without intermediate
+  `anch::sql::Value` ; prepared statements keep their parameters values (strings reuse their buffers) and their
+  sending arrays between executions, PostgreSQL strings and bytes are sent without copy ; result sets keep their
+  columns names in a list (one memory allocation instead of one per column). SQLite: 1001 rows read 40 % faster, a
+  query of one row 18 % (11 memory allocations to 7) ; PostgreSQL: client CPU time of a query of one row 5 % lower
+  (16 memory allocations to 7).
 
 ### Fixed
 
 - anch-rest: `rest/anch_rest_nginx.h` (nginx module C ABI, included by `rest/nginxApplication.hpp`) is installed
   with the public headers: nginx applications could not be built with an installed framework.
+- anch-sql: columns of the same name (joins: `SELECT c.id, c.name, a.id, a.street`): result sets counted the
+  distinct names only, the following columns could not be read by index (`Index out of range`) and
+  `ResultSet::columns` lost them. `columnIndex` and `get` by name still give the last column of a name.
 
 ## [0.4.0] - 2026-12-12
 

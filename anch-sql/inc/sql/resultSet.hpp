@@ -79,8 +79,8 @@ namespace anch::sql {
 
     // Attributes +
   protected:
-    /*! Result set fields */
-    std::map<std::string, std::size_t> _fields;
+    /*! Columns names, in order of their indices (set by the driver when it knows them) */
+    std::vector<std::string> _columnNames;
 
   private:
     /*! Connection which has executed the query (errors are reported to it ; \c NULL when unknown) */
@@ -158,21 +158,7 @@ namespace anch::sql {
      */
     template<typename T>
     bool get(const std::string field, T& out) {
-      auto search = _fields.find(field);
-      if(search == _fields.end()) {
-	std::ostringstream msg;
-	msg << "Field " << field << " does not exist in result set. "
-	  "Available fields are [";
-	for(auto iter = _fields.cbegin() ; iter != _fields.cend() ; ++iter) {
-	  if(iter != _fields.cbegin()) {
-	    msg << ',';
-	  }
-	  msg << iter->first;
-	}
-	msg << ']';
-	throw SqlException(msg.str());
-      }
-      return get<T>(search->second, out);
+      return get<T>(fieldIndex(field), out);
     }
 
     /*!
@@ -222,27 +208,14 @@ namespace anch::sql {
      */
     template<typename T>
     const std::optional<T> get(const std::string field) {
-      auto search = _fields.find(field);
-      if(search == _fields.end()) {
-	std::ostringstream msg;
-	msg << "Field " << field << " does not exist in result set. "
-	  "Available fields are [";
-	for(auto iter = _fields.cbegin() ; iter != _fields.cend() ; ++iter) {
-	  if(iter != _fields.cbegin()) {
-	    msg << ',';
-	  }
-	  msg << iter->first;
-	}
-	msg << ']';
-	throw SqlException(msg.str());
-      }
-      return get<T>(search->second);
+      return get<T>(fieldIndex(field));
     }
 
     /*!
      * Columns names, in order of their indices (aliases when they are given ; PostgreSQL gives unquoted names in
-     * lowercase). A name given to several columns is the name of the last one only. SQLite and PostgreSQL know the
-     * columns once the first row has been fetched ( \ref next ).
+     * lowercase). Several columns can have the same name (columns of joined tables): \ref columnIndex and \c get
+     * by name give the last one. SQLite and PostgreSQL know the columns once the first row has been fetched
+     * ( \ref next ).
      *
      * \return the names
      *
@@ -251,7 +224,7 @@ namespace anch::sql {
     std::vector<std::string> columns() const;
 
     /*!
-     * Column index
+     * Column index (the last column of this name)
      *
      * \param name the column name (exact)
      *
@@ -328,6 +301,17 @@ namespace anch::sql {
      * \throw SqlException index out of range (non fatal)
      */
     void checkIndex(std::size_t idx) const;
+
+    /*!
+     * Index of a field (the last column of this name)
+     *
+     * \param field the field name
+     *
+     * \return the index
+     *
+     * \throw SqlException unknown field (non fatal, with the columns of the result set)
+     */
+    std::size_t fieldIndex(const std::string& field) const;
 
     /*!
      * Value of a field of the current row

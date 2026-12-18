@@ -203,7 +203,7 @@ Fait :
   joignable par aucune API publique (anch-oas ne fait que lire les documents) ; vérifié par un programme
   ponctuel qui inclut spec.cpp (écriture puis relecture d'exigences à plusieurs schémas, avant / après).
 
-Phase 4 — anch-sql
+Phase 4 — anch-sql — en cours
 - SQLite : SQLITE_OPEN_NOMUTEX (Q3) ; textes lus sans anch::sql::Value intermédiaire (readString, comme le
   pilote PostgreSQL).
 - Allocations à chaque exécution : PreparedStatement (reshape, Parameters, clearParameters), bindParamsAndSend
@@ -211,6 +211,41 @@ Phase 4 — anch-sql
 - P2 (partie B : pipeline libpq pour batchUpdate, BEGIN différé), commit séparé (Q4).
   Attendu : SQLite 1001 lignes -15 %, requête d'une ligne -20 % de CPU ; transaction de 3 insertions en 3
   allers-retours au lieu de 5.
+Profils de départ (phase 3, hors chauffe du banc) :
+- SQLite, 1001 lignes : SQLite3ResultSet::getValue 15 % (std::string dans une anch::sql::Value, puis déplacée),
+  verrous ~12 % (pthread_mutex_lock, sqlite3_mutex_enter / leave : connexion en mode sérialisé), readString
+  5 %, sqlite3_column_* 6 %.
+- SQLite, requête d'une ligne (11 allocations) : petites allocations partout : Parameters (copie de la liste
+  d'initialisation, valeur copiée deux fois), set (valeurs libérées par clearParameters puis copiées), reshape
+  (vecteur de formes à chaque exécution), résultat (std::map des colonnes : un nœud par colonne).
+- Vu en lisant : ResultSet::_fields (std::map nom -> indice) perd les colonnes de même nom : SELECT 1 AS a,
+  2 AS a, 3 AS b donne 2 champs, l'indice 2 (b) est refusé (« Index out of range ») et columns() rend
+  ['', 'a'] ; cas des jointures (SELECT c.id, c.name, a.id, a.street : street inaccessible). Défaut de 0.4.0.
+Conception, 4a (premier commit) :
+- SQLite : SQLITE_OPEN_NOMUTEX (mode multi-thread : une connexion et ses requêtes préparées ne servent qu'à un
+  thread à la fois, ce qu'impose déjà Connection, dont le cache de requêtes n'a pas de verrou ; documenté) ;
+  SQLite3ResultSet::readString copie le texte de la colonne directement.
+- ResultSet : colonnes dans un std::vector<std::string> (_columns, dans l'ordre) au lieu de la std::map
+  (_fields) : une allocation par résultat au lieu d'une par colonne ; toutes les colonnes sont lisibles par
+  indice, columns() les rend toutes, columnIndex et get par nom prennent la dernière colonne de ce nom (comme
+  avant). Rupture pour les pilotes (membre protégé) ; correction du défaut ci-dessus (Fixed).
+- PreparedStatement : reshape ne construit le vecteur des formes que si une liste a changé de taille ;
+  set(Parameters) affecte les valeurs aux emplacements existants (une chaîne réutilise le tampon de la
+  précédente) puis remet à NULL les paramètres non liés (même sémantique que clearParameters + bind).
+- Parameters : liste d'initialisation copiée directement (plus de BoundValue ni de Parameter intermédiaires).
+- PostgreSQL : tableaux de bindParamsAndSend (valeurs, longueurs, formats, valeurs encodées) gardés par la
+  requête préparée ; chaînes et octets envoyés depuis la valeur liée, sans copie (libpq les copie dans son
+  tampon d'envoi) ; encodages binaires écrits dans des tampons réutilisés (encode(value, type, out)).
+- MySQL : MYSQL_BIND et tampons des paramètres gardés par la requête préparée.
+Fait (4a) : comme la conception ci-dessus ; plus les tests suivants : colonnes de même nom (SQLite, PostgreSQL, MySQL,
+échoue avant correction), valeurs d'une requête exécutée de nouveau (chaînes plus courtes puis plus longues,
+paramètres absents de nouveau signalés), lecture en texte des nombres et de NULL par SQLite.
+- Mesuré (3 passages alternés, médianes, phase 3 -> 4a) : SQLite 1001 lignes 273 -> 163 µs (-40 %), requête d'une
+  ligne 1 392 -> 1 140 ns (-18 %, 11 -> 7 allocations), update 1 277 -> 1 207 ns (9 -> 6), transaction de 3
+  insertions -3 % (32 -> 23) ; PostgreSQL (temps CPU du client) : requête d'une ligne 8,3 -> 7,9 µs (-5 %, 16 -> 7
+  allocations), update -5 % (15 -> 6), transaction -4 % (50 -> 23), 1001 lignes inchangé ; temps réel
+  PostgreSQL : celui du serveur (-1 à -2 %).
+Conception, 4b (P2, second commit) : à écrire après la relecture de 4a.
 
 Phase 5 — anch-rest (serveur et pont nginx)
 - Routage : 404 / 405 sans exception, chemin parcouru sans vecteur, paramètres de chemin sans std::map.

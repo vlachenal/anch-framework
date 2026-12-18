@@ -130,9 +130,9 @@ protected:
   virtual bool fetchNext() override {
     raise(_failure);
     // Columns are known once the first row has been fetched (as SQLite and PostgreSQL)
-    if(_rows > 0 && _fields.empty()) {
-      for(std::size_t i = 0 ; i < mockRow.size() ; ++i) {
-	_fields[mockRow[i].first] = i;
+    if(_rows > 0 && _columnNames.empty()) {
+      for(const auto& column : mockRow) {
+	_columnNames.push_back(column.first);
       }
     }
     return _rows-- > 0;

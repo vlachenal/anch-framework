@@ -26,6 +26,9 @@
 #include "sql/mysqlConnection.hpp"
 
 #include <atomic>
+#include <string>
+#include <vector>
+
 #include "mysql.h"
 
 //typedef struct st_mysql_stmt MYSQL_STMT;
@@ -56,6 +59,26 @@ namespace anch::sql {
 
     /*! MySQL statement identifier */
     std::string _stmtId;
+
+    /*!
+     * \brief Storage of a parameter value which is not given by the statement
+     */
+    struct ParamBuffer {
+      /*! Booleans ( \c MYSQL_TYPE_TINY ) */
+      signed char flag = 0;
+
+      /*! Dates, times and points in time */
+      MYSQL_TIME time{};
+
+      /*! Texts of other values ( \c anch::date::OffsetTime , \c anch::UUID , ...) */
+      std::string text;
+    };
+
+    /*! Parameters bindings (kept between executions, as their buffers) */
+    std::vector<MYSQL_BIND> _binds;
+
+    /*! Buffers of the parameters (bindings point to them) */
+    std::vector<ParamBuffer> _buffers;
     // Attributes -
 
     // Constructors +
@@ -107,6 +130,23 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     virtual uint64_t doExecuteUpdate() override;
+
+  private:
+    /*!
+     * Bind parameters and execute statement
+     *
+     * \throw SqlException any error
+     */
+    void bindParamsAndSend();
+
+    /*!
+     * Bind a parameter
+     *
+     * \param bind the MySQL binding
+     * \param buffer the storage of the value when it is not given by the statement
+     * \param value the value
+     */
+    static void bindValue(MYSQL_BIND& bind, ParamBuffer& buffer, const anch::sql::Value& value);
     // Methods -
 
   };

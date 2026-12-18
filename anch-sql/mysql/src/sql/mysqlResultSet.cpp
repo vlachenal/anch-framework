@@ -42,12 +42,10 @@ MySQLResultSet::MySQLResultSet(MYSQL* conn, MYSQL_RES* result) noexcept:
   _conn(conn),
   _result(result),
   _row() {
+  _columnNames.reserve(mysql_num_fields(_result));
   MYSQL_FIELD* field;
-  std::vector<std::string> fields;
-  std::size_t i = 0;
   while((field = mysql_fetch_field(_result))) {
-    _fields[field->name] = i;
-    ++i;
+    _columnNames.emplace_back(field->name);
   }
 }
 
