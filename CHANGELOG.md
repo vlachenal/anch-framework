@@ -47,6 +47,16 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   statement).
 - anch-sql: the PostgreSQL driver needs libpq 14 or later (pipeline mode) ; `PostgreSQLPreparedStatement` is built
   with its `PostgreSQLConnection` instead of the `PGconn*`.
+- anch-rest: `Headers` keeps the header fields (name and value) in insertion order instead of a `std::map` of the
+  values by name (`Headers::Map` is removed): headers are iterated by field, one by value
+  (`for(const auto& [name, value] : headers)`, `Headers::Field`), `getAll` returns `std::vector<std::string_view>`,
+  `size()` counts the fields, `set()` keeps the place of the first field of the header and `operator==` compares the
+  fields in order (names case insensitive).
+- anch-rest-server: an unknown path is answered with a `404` response instead of an `HttpException` thrown through
+  the filters: filters get it from `next()`, as `405` responses.
+- anch-rest: `Request::getPathParameters()` and `setPathParameters()` use the names and decoded values in pattern
+  order (`std::vector<std::pair<std::string, std::string>>`) instead of a `std::map` ; `Route::handle(Request&)` reads
+  the path parameters in the request (the vector of values argument is removed).
 
 ### Added
 
@@ -103,6 +113,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   method: values bound one after the other by a function) ; `Connection::ensureBegun`,
   `PreparedStatement::prepareExecution` and `PreparedStatement::reshapes` (protected).
 - anch-json: `FieldName` (field name escaped and quoted once) and `WriterContext::writeField(const FieldName&)`.
+- anch-rest: `Headers::count` (number of values of a header), `Headers::reserve`, `anch::rest::equalsIgnoreCase`
+  (header names, authentication schemes).
+- anch-codec: `ValueContentType` concept (codecs which give the content type of each value, such as multipart).
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
   (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
   the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
@@ -159,6 +172,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   and a batch of 2 rows in a transaction 3 instead of 5 (30 %), a batch of 100 rows without transaction 1 round trip
   and 1 commit instead of 100 (34 ms to 0.9 ms with a local server). SQLite: batch of 100 rows about 37 % faster (one
   transaction).
+- anch-rest: routes are searched on the request path segments without copy (decoded copies only for a
+  percent-encoded path) nor exception (`404` response), path parameters are kept in a vector ; headers are fields in
+  a vector (case insensitive comparison without intermediate ordering) ; an `Accept` header is parsed in place ; the
+  content type of an endpoint response is formatted once by codec and a body writer owns the endpoint result (no
+  shared copy) ; the nginx bridge reuses the reading and writing areas of each thread. Request of one object about
+  40 % faster (2.1 µs to 1.3 µs, 50 memory allocations to 19 ; by the nginx bridge 2.4 µs to 1.5 µs), creation 30 %,
+  unknown object 50 %, unknown path 8 times (2.3 µs to 0.29 µs, 22 memory allocations to 4).
 
 ### Fixed
 

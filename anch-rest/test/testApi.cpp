@@ -35,6 +35,7 @@
 #include <utility>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "uuid.hpp"
@@ -233,6 +234,19 @@ testRouting() {
   expectStatus(call(api, Method::GET, "/owners"), Status::NOT_FOUND);
   expectStatus(call(api, Method::GET, "/pets/a/b"), Status::NOT_FOUND);
   expectStatus(call(api, Method::GET, "/pets/%zz"), Status::BAD_REQUEST);
+  expectStatus(call(api, Method::GET, "/owners/%zz"), Status::BAD_REQUEST); // whole path is decoded before routing
+  anch::ut::assertThat(bodyOf(call(api, Method::GET, "/pets/min%65")) == "mine", "Literal segment has to match decoded segment");
+  // Literal segment which leads nowhere: parameter is tried
+  api.get("/pets/{name}/toys", [](std::string name) { return Response().body("toys of " + name); });
+  api.get("/pets/mine/food", []() { return Response().body("food"); });
+  anch::ut::assertThat(bodyOf(call(api, Method::GET, "/pets/mine/toys")) == "toys of mine", "Parameter has to be tried after literal");
+  anch::ut::assertThat(bodyOf(call(api, Method::GET, "/pets/mine/food")) == "food", "Literal path has to be used");
+  // Paths of more than 16 segments
+  api.get("/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/{r}", [](std::string r) { return Response().body(r); });
+  anch::ut::assertThat(bodyOf(call(api, Method::GET, "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/last")) == "last", "18 segments have to be routed");
+  anch::ut::assertThat(bodyOf(call(api, Method::GET, "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/%71/l%61st")) == "last",
+		       "18 encoded segments have to be routed");
+  expectStatus(call(api, Method::GET, "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s"), Status::NOT_FOUND);
 }
 
 void
@@ -258,6 +272,12 @@ testHead() {
   const std::string length = std::to_string(call(api, Method::GET, "/pets/1").content().size());
   anch::ut::assertThat(response.getHeaders().get("Content-Length") == length, "HEAD Content-Length {} expected, found '{}'",
 		       length, response.getHeaders().get("Content-Length").value_or(""));
+  // GET of a parameter segment when the literal segment has no GET, HEAD endpoint before GET
+  api.del("/pets/mine", []() {});
+  api.route(Method::HEAD, "/owners/{id}", [](uint64_t) { return Response(Status::NO_CONTENT); });
+  api.get("/owners/{id}", [](uint64_t) { return Response().body("owner"); });
+  expectStatus(call(api, Method::HEAD, "/pets/mine"), Status::BAD_REQUEST); // GET /pets/{id}: invalid identifier
+  expectStatus(call(api, Method::HEAD, "/owners/1"), Status::NO_CONTENT);
 }
 
 void
@@ -273,6 +293,25 @@ testPathParameters() {
   expectStatus(call(api, Method::GET, "/owners/" + uuid + "/pets/12x"), Status::BAD_REQUEST);
   expectStatus(call(api, Method::GET, "/owners/" + uuid + "/pets/40000"), Status::BAD_REQUEST);
   expectStatus(call(api, Method::GET, "/owners/not-a-uuid/pets/1"), Status::BAD_REQUEST);
+  // Names and decoded values, in pattern order
+  auto& endpoint = api.get("/owners/{owner}/pets/{id}/{tag}", [](const Request& request, std::string, int, std::string) {
+    std::string res;
+    for(const auto& [name, value] : request.getPathParameters()) {
+      res += name + '=' + value + ';';
+    }
+    return Response().body(res);
+  });
+  response = call(api, Method::GET, "/owners/Ann%20B/pets/3/%7Bx%7D");
+  anch::ut::assertThat(bodyOf(response) == "owner=Ann B;id=3;tag={x};", "Unexpected path parameters '{}'", bodyOf(response));
+  // Route without router: path parameters are not set
+  Request direct(Method::GET, "/owners/a/pets/1/b");
+  bool refused = false;
+  try {
+    endpoint.handle(direct);
+  } catch(const std::logic_error&) {
+    refused = true;
+  }
+  anch::ut::assertThat(refused, "Path parameters have to be checked");
 }
 
 void
@@ -409,6 +448,17 @@ testFilters() {
   Response response = api.handle(request);
   anch::ut::assertThat(calls == std::vector<std::string>({"first", "second", "endpoint"}), "Filters have to be executed in order");
   anch::ut::assertThat(response.getHeaders().get("X-Request-ID") == "42", "Filter has to change response");
+  // Unknown path and method: responses of next()
+  for(const auto& [method, target, status] : std::vector<std::tuple<Method, std::string, Status>>{
+      {Method::GET, "/unknown", Status::NOT_FOUND}, {Method::PUT, "/pets", Status::METHOD_NOT_ALLOWED}}) {
+    calls.clear();
+    Request routed(method, target);
+    routed.getHeaders().set("Authorization", "Bearer token");
+    response = api.handle(routed);
+    expectStatus(response, status);
+    anch::ut::assertThat(calls == std::vector<std::string>({"first", "second"}) && response.getHeaders().get("X-Request-ID") == "42",
+			 "{} {}: response has to go through filters", anch::rest::toString(method), target);
+  }
 }
 
 void

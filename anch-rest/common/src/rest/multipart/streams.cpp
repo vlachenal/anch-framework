@@ -142,10 +142,8 @@ namespace anch::rest::detail::multipart {
 	part.setMediaType(std::move(*headers.mediaType));
       }
     }
-    for(const auto& [header, values] : headers.others) {
-      for(const std::string& value : values) {
-	part.getHeaders().add(header, value);
-      }
+    for(const auto& [header, value] : headers.others) {
+      part.getHeaders().add(header, value);
     }
     return part;
   }

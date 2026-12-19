@@ -51,7 +51,8 @@
  *
  * Errors: invalid path parameter or body \c 400 , unknown path \c 404 , unknown method \c 405 (with
  * \c Allow ), not acceptable \c 406 , unsupported media type \c 415 , \ref anch::rest::HttpException "HttpException"
- * status, other exceptions \c 500 . \c OPTIONS without endpoint is answered with \c 204 and \c Allow .
+ * status, other exceptions \c 500 . \c OPTIONS without endpoint is answered with \c 204 and \c Allow . Filters get
+ * \c 404 and \c 405 responses from \c next as endpoint responses.
  *
  * Media types without codec are read as a stream: a <tt>std::istream&</tt> last argument receives the raw
  * body whatever its \c Content-Type is (absent included, empty stream without body). The client sends a
@@ -329,6 +330,8 @@ http {
  *   response) ;
  * - an application can stream a large response with \ref anch::rest::Response::stream "Response::stream" ; the
  *   request outlives the response body writer, which can read the request body ;
+ * - each thread keeps its reading and writing areas (the size of an \c anch_rest_buffers buffer each) for its next
+ *   requests ;
  * - a slow client keeps a thread pool thread busy while it sends its request body, or receives the end of a
  *   response larger than buffers: thread pool size, \c client_body_timeout and \c send_timeout bound it ;
  * - without thread pool (\c anch_rest_thread_pool \c off ), the handler is executed in the event loop: the request

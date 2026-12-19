@@ -21,6 +21,7 @@
 #include "customers.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -125,6 +126,9 @@ namespace {
     return makeApi(*SERVICE);
   }
 
+  /*! nginx module output buffer: allocated with the request pool by nginx (not cleared) */
+  std::array<char, 16 * 1024> MODULE_BUFFER;
+
   /*!
    * \brief nginx module simulation: request in memory, response body copied in module buffers
    */
@@ -134,7 +138,6 @@ namespace {
     std::size_t offset = 0;
     unsigned int status = 0;
     std::size_t written = 0;
-    std::vector<char> buffer = std::vector<char>(16 * 1024);
 
     static std::size_t
     read(void* ctx, char* data, std::size_t size) {
@@ -154,8 +157,8 @@ namespace {
     static std::size_t
     write(void* ctx, const char* data, std::size_t len) {
       Module& self = *static_cast<Module*>(ctx);
-      const std::size_t count = std::min(len, self.buffer.size());
-      std::memcpy(self.buffer.data(), data, count); // copy in nginx buffer
+      const std::size_t count = std::min(len, MODULE_BUFFER.size());
+      std::memcpy(MODULE_BUFFER.data(), data, count); // copy in nginx buffer
       self.written += count;
       return count;
     }
@@ -176,6 +179,7 @@ namespace {
     Module module;
     module.body = body;
     const std::string length = std::to_string(body.size());
+    module.headers.reserve(HEADERS.size() + 2);
     for(const auto& [name, value] : HEADERS) {
       module.headers.push_back(anch_rest_header_t{{name.data(), name.size()}, {value.data(), value.size()}});
     }

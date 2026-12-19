@@ -22,7 +22,6 @@
 #include "anch-rest-common-export.hpp"
 
 #include <istream>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -66,8 +65,8 @@ namespace anch::rest {
     /*! Body */
     std::unique_ptr<std::istream> _body;
 
-    /*! Path parameters (decoded), set by router */
-    std::map<std::string, std::string, std::less<>> _pathParameters;
+    /*! Path parameters (names and decoded values, in pattern order), set by router */
+    std::vector<std::pair<std::string, std::string>> _pathParameters;
     // Attributes -
 
     // Constructors +
@@ -240,16 +239,16 @@ namespace anch::rest {
     /*!
      * Path parameters getter
      *
-     * \return the path parameters
+     * \return the path parameters: names and decoded values, in pattern order
      */
-    const std::map<std::string, std::string, std::less<>>& getPathParameters() const noexcept;
+    const std::vector<std::pair<std::string, std::string>>& getPathParameters() const noexcept;
 
     /*!
      * Path parameters setter
      *
-     * \param parameters the path parameters
+     * \param parameters the path parameters: names and decoded values, in pattern order
      */
-    void setPathParameters(std::map<std::string, std::string, std::less<>> parameters);
+    void setPathParameters(std::vector<std::pair<std::string, std::string>> parameters);
     // Accessors -
 
   };

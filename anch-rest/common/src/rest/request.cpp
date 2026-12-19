@@ -110,11 +110,12 @@ Request::addQueryParameter(std::string_view name, std::string_view value) {
 
 std::optional<std::string_view>
 Request::getPathParameter(std::string_view name) const {
-  auto iter = _pathParameters.find(name);
-  if(iter == _pathParameters.end()) {
-    return std::nullopt;
+  for(const auto& [key, value] : _pathParameters) {
+    if(key == name) {
+      return std::string_view(value);
+    }
   }
-  return std::string_view(iter->second);
+  return std::nullopt;
 }
 
 std::optional<std::string_view>
@@ -131,11 +132,15 @@ std::vector<std::pair<std::string_view, std::string_view>>
 Request::getCookies() const {
   // cookie-string = cookie-pair *( ";" SP cookie-pair ), cookie-pair = name "=" ["] value ["]
   std::vector<std::pair<std::string_view, std::string_view>> cookies;
-  for(std::string_view header : _headers.getAll(anch::rest::header::COOKIE)) {
-    while(!header.empty()) {
-      const std::size_t end = std::min(header.find(';'), header.size());
-      const std::string_view pair = trim(header.substr(0, end));
-      header.remove_prefix(std::min(end + 1, header.size()));
+  for(const auto& [name, header] : _headers) {
+    if(!anch::rest::equalsIgnoreCase(name, anch::rest::header::COOKIE)) {
+      continue;
+    }
+    std::string_view rest = header;
+    while(!rest.empty()) {
+      const std::size_t end = std::min(rest.find(';'), rest.size());
+      const std::string_view pair = trim(rest.substr(0, end));
+      rest.remove_prefix(std::min(end + 1, rest.size()));
       const std::size_t equal = pair.find('=');
       if(equal == std::string_view::npos) {
 	continue;
@@ -161,7 +166,11 @@ Request::getContentType() const {
 
 std::vector<MediaType>
 Request::getAccept() const {
-  std::optional<std::string> header = _headers.format(anch::rest::header::ACCEPT);
+  if(_headers.count(anch::rest::header::ACCEPT) > 1) {
+    return MediaType::parseAccept(*_headers.format(anch::rest::header::ACCEPT));
+  }
+  // One header (in most cases) is parsed in place
+  std::optional<std::string_view> header = _headers.get(anch::rest::header::ACCEPT);
   if(!header) {
     return std::vector<MediaType>();
   }
@@ -226,13 +235,13 @@ Request::getHeaders() const noexcept {
   return _headers;
 }
 
-const std::map<std::string, std::string, std::less<>>&
+const std::vector<std::pair<std::string, std::string>>&
 Request::getPathParameters() const noexcept {
   return _pathParameters;
 }
 
 void
-Request::setPathParameters(std::map<std::string, std::string, std::less<>> parameters) {
+Request::setPathParameters(std::vector<std::pair<std::string, std::string>> parameters) {
   _pathParameters = std::move(parameters);
 }
 // Request -

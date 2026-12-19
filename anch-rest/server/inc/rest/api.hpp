@@ -24,7 +24,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -50,7 +49,8 @@ namespace anch::rest {
    * Endpoint arguments and results are described in \ref Endpoint .\n
    * \n
    * \ref handle never throws: an \ref HttpException is answered with its status, any other exception
-   * with \c 500 . No route for path is \c 404 , no route for method is \c 405 (with \c Allow header).
+   * with \c 500 . No route for path is \c 404 , no route for method is \c 405 (with \c Allow header): these
+   * responses go through filters as endpoint responses do.
    * \c HEAD requests are answered by \c GET endpoints without body. \c OPTIONS requests without
    * \c OPTIONS endpoint are answered with \c 204 and the \c Allow header ( \c OPTIONS \c * with
    * \c 204 ).\n
@@ -70,9 +70,6 @@ namespace anch::rest {
 
     /*! Routing tree node */
     struct Node;
-
-    /*! Node matching request path, with path parameter values */
-    struct Match;
 
     // Attributes +
   private:
@@ -188,8 +185,8 @@ namespace anch::rest {
     anch::rest::Endpoint<std::decay_t<F>>& del(std::string_view pattern, F&& function);
 
     /*!
-     * Add filter. Filters are executed in declaration order around endpoints (and around routing
-     * errors).
+     * Add filter. Filters are executed in declaration order around routing and endpoints: \c 404 and \c 405
+     * responses are returned by \c next as endpoint responses are.
      *
      * \param filter the filter
      *
@@ -289,33 +286,13 @@ namespace anch::rest {
     void addRoute(std::unique_ptr<anch::rest::Route> route);
 
     /*!
-     * Find routing tree nodes matching request path: literal segments first, then parameters
-     *
-     * \param request the request
-     *
-     * \return the matching nodes
-     *
-     * \throw HttpException \c 400 when path encoding is invalid
-     */
-    std::vector<Match> match(const anch::rest::Request& request) const;
-
-    /*!
-     * Get methods allowed on matching nodes ( \c HEAD with \c GET , and \c OPTIONS )
-     *
-     * \param matches the matching nodes
-     *
-     * \return the allowed methods
-     */
-    static std::set<anch::rest::Method> allowedMethods(const std::vector<Match>& matches);
-
-    /*!
      * Answer CORS preflight request
      *
      * \param request the request
      *
-     * \return the response
+     * \return the response ( \c 404 when path is unknown)
      *
-     * \throw HttpException \c 404 when path is unknown
+     * \throw HttpException \c 400 when path encoding is invalid
      */
     anch::rest::Response preflight(const anch::rest::Request& request) const;
 
@@ -362,11 +339,14 @@ namespace anch::rest {
     void authorize(const anch::rest::Route& route) const;
 
     /*!
-     * Route request to endpoint
+     * Route request to endpoint: the first route of the method in the routing tree, literal segments before parameters
+     * (depth first)
      *
      * \param request the request
      *
-     * \return the response
+     * \return the response ( \c 404 when path is unknown, \c 405 when method is not allowed)
+     *
+     * \throw HttpException \c 400 when path encoding is invalid, access and endpoint errors
      */
     anch::rest::Response dispatch(anch::rest::Request& request);
 

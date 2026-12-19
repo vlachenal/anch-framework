@@ -19,9 +19,11 @@
 */
 #include "rest/nginxApplication.hpp"
 
+#include <array>
 #include <cstdio>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -50,28 +52,89 @@ namespace {
     return anch_rest_str_t{value.data(), value.size()};
   }
 
+  /*! Stream area of a thread, reused from one request to the next */
+  struct ThreadArea {
+    /*! Memory */
+    std::unique_ptr<char[]> data;
+    /*! Memory size */
+    std::size_t size = 0;
+    /*! Area is used by a request */
+    bool used = false;
+  };
+
+  /*! Request body reading area of the thread */
+  thread_local ThreadArea INPUT;
+
+  /*! Response body writing area of the thread */
+  thread_local ThreadArea OUTPUT;
+
+  /*!
+   * Stream area of a request: area of the thread, or its own memory when the area of the thread is used (request
+   * handled during another one on the same thread)
+   */
+  class Area {
+  private:
+    /*! Area of the thread, \c nullptr when it is not used */
+    ThreadArea* _thread;
+    /*! Own memory */
+    std::unique_ptr<char[]> _owned;
+    /*! Area */
+    char* _data;
+
+  public:
+    Area(ThreadArea& thread, std::size_t size): _thread(nullptr), _owned(), _data(nullptr) {
+      if(thread.used) {
+	_owned = std::make_unique_for_overwrite<char[]>(size);
+	_data = _owned.get();
+	return;
+      }
+      if(thread.size < size) {
+	thread.data = std::make_unique_for_overwrite<char[]>(size);
+	thread.size = size;
+      }
+      thread.used = true;
+      _thread = &thread;
+      _data = thread.data.get();
+    }
+
+    Area(const Area&) = delete;
+
+    ~Area() {
+      if(_thread != nullptr) {
+	_thread->used = false;
+      }
+    }
+
+    char*
+    data() const noexcept {
+      return _data;
+    }
+  };
+
   /*!
    * Build request: its body is read in stream from module reader
    *
    * \param in the module request
+   * \param area the reading area (when request has a body)
    * \param bufferSize the reading area size
    *
    * \return the request, empty when method is unknown
    */
   std::optional<Request>
-  request(const anch_rest_request_t& in, std::size_t bufferSize) {
+  request(const anch_rest_request_t& in, char* area, std::size_t bufferSize) {
     std::optional<Method> method = anch::rest::parseMethod(view(in.method));
     if(!method) {
       return std::nullopt;
     }
     std::optional<Request> request(std::in_place, *method, view(in.target));
+    request->getHeaders().reserve(in.headers_count);
     for(std::size_t i = 0 ; i < in.headers_count ; ++i) {
       request->getHeaders().add(view(in.headers[i].name), view(in.headers[i].value));
     }
     if(in.has_body) {
       const anch_rest_body_reader_t reader = in.body;
       anch::cutils::cbuffer buffer{
-	.data = nullptr,
+	.data = area,
 	.size = bufferSize,
 	.read = [reader](char* data, std::size_t size) -> std::size_t {
 	  const std::size_t read = reader.read(reader.ctx, data, size);
@@ -145,13 +208,20 @@ namespace {
     bool
     start(long long length) {
       _started = true;
-      std::vector<anch_rest_header_t> headers;
-      for(const auto& [name, values] : _response->getHeaders()) {
-	for(const std::string& value : values) {
-	  headers.push_back(anch_rest_header_t{str(name), str(value)});
-	}
+      // Headers are given on the stack (in memory when there are many)
+      const anch::rest::Headers& fields = _response->getHeaders();
+      std::array<anch_rest_header_t, 16> stack;
+      std::vector<anch_rest_header_t> heap;
+      anch_rest_header_t* headers = stack.data();
+      if(fields.size() > stack.size()) {
+	heap.resize(fields.size());
+	headers = heap.data();
       }
-      if(_writer.start(_writer.ctx, anch::rest::code(_response->getStatus()), headers.data(), headers.size(), length) != 0) {
+      std::size_t count = 0;
+      for(const auto& [name, value] : fields) {
+	headers[count++] = anch_rest_header_t{str(name), str(value)};
+      }
+      if(_writer.start(_writer.ctx, anch::rest::code(_response->getStatus()), headers, count, length) != 0) {
 	_cancelled = true;
       }
       return !_cancelled;
@@ -250,8 +320,9 @@ namespace {
       return;
     }
     // Declared out of try block: destructor flush is done after failure is known (pending data are dropped)
+    const Area area(OUTPUT, bufferSize);
     anch::cutils::COStream out(anch::cutils::cbuffer{
-	.data = nullptr,
+	.data = area.data(),
 	.size = bufferSize,
 	.read = nullptr,
 	.write = [&sender](const char* data, std::size_t len) { return sender.write(data, len); }
@@ -299,7 +370,11 @@ anch::rest::nginx::handle(void* app, const anch_rest_request_t* in, const anch_r
   Sender sender(*writer, bufferSize);
   try {
     // Request is kept until response body has been written: body writers can read it
-    std::optional<Request> request = ::request(*in, bufferSize);
+    std::optional<Area> area;
+    if(in->has_body) {
+      area.emplace(INPUT, bufferSize);
+    }
+    std::optional<Request> request = ::request(*in, area ? area->data() : nullptr, bufferSize);
     const Response response = request ? static_cast<Api*>(app)->handle(*request) : Response(Status::NOT_IMPLEMENTED);
     send(sender, response, bufferSize, request && request->getMethod() == anch::rest::Method::HEAD);
   } catch(...) {

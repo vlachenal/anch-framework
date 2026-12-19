@@ -341,7 +341,7 @@ Fait (4b) : comme la conception ci-dessus ; plus :
 - Création du webservices-bench (client, adresse, batchUpdate de 2 téléphones) : 4 allers-retours attendus (comme
   Java) au lieu de 6, à mesurer avec ce banc.
 
-Phase 5 — anch-rest (serveur et pont nginx)
+Phase 5 — anch-rest (serveur et pont nginx) — fait (2026-12-19)
 - Routage : 404 / 405 sans exception, chemin parcouru sans vecteur, paramètres de chemin sans std::map.
 - En-têtes : comparaison insensible à la casse plus rapide, moins d'allocations (représentation à choisir :
   Headers expose son std::map par begin() / end() et getAll()).
@@ -350,6 +350,94 @@ Phase 5 — anch-rest (serveur et pont nginx)
 - Pont nginx (P4 de la partie B) : tampon de sortie réutilisé, copies des en-têtes et du corps,
   CStreambuf::xsputn.
   Attendu : GET 2,8 -> ~1,5 µs et 56 -> ~25 allocations ; route inconnue 2,4 -> ~0,5 µs.
+Départ (commit 0bf17fab, médianes de 7 tours ; Api::handle sans réseau, requête construite par le banc comme par
+le pont) : GET d'un client 2,14 µs (50 allocations), client inconnu 1,09 µs (28), POST 2,75 µs (47), liste de
+1001 clients 111 µs (1042), route inconnue 2,39 µs (22) ; par le pont nginx (module simulé) : GET 2,67 µs (56),
+POST 3,46 µs (54), liste 108 µs (1040).
+Profils (perf, hors chauffe du banc) — vérifié :
+- GET : allocations 17,5 %, en-têtes 17 % (std::map insensible à la casse, un vecteur de valeurs par nom), JSON
+  14 %, routage 12,5 %, types de médias 8,5 %, endpoint et réponse 5,5 %, copie du client par le handler du banc
+  3 %.
+- Route inconnue : exception du 404 56 % (~1,35 µs : levée, déroulement de la pile, rattrapage dans Api::handle).
+- Liste : JSON 51 à 55 %, copie des 1001 clients par le handler du banc 7 à 8 %, pont 0,6 % : le temps passé hors
+  du handler en charge (P4) n'est pas dans le code C++ du pont ; à profiler sur un nginx réel, hors de cette phase.
+Allocations d'un GET (gdb : pile de chaque operator new d'un appel) — vérifié :
+- routage 15 : chemin découpé en vecteur, segments décodés dans un vecteur de chaînes, std::function récursive,
+  paramètres copiés dans chaque Match puis dans une std::map ;
+- endpoint 11 : Accept copié (format) puis analysé, paramètre copié, deux make_shared, MediaType::toString,
+  4 pour Headers::set du Content-Type (nœud, vecteur, chaîne construite puis copiée depuis la liste
+  d'initialisation), std::function du corps ;
+- requête 15 : 6 en-têtes (nœud, vecteur, valeurs de plus de 15 caractères), chemin ;
+- hors framework : copie du client par le handler du banc 7, Response::content du banc 2 ;
+- pont : en plus, un tampon de sortie de 16 Ko par requête (et un d'entrée avec un corps), le vecteur des
+  en-têtes de la réponse.
+Conception :
+1. Routage sans exception ni allocation pendant la recherche :
+   - 404 rendu comme réponse, comme le 405 aujourd'hui : les filtres le voient comme une réponse (statut lisible
+     après next()) au lieu d'une HttpException qui les traverse (rupture de comportement listée) ; 400 d'un chemin
+     mal encodé : exception (rare).
+   - Segments : vues sur le chemin, copies décodées seulement quand le chemin contient '%' ; jusqu'à 16 segments
+     dans un tableau sur la pile (au-delà : vecteur).
+   - Recherche en profondeur par une fonction membre récursive (plus de std::function), segment littéral avant
+     paramètre : premier nœud qui a une route pour la méthode (HEAD : puis GET), dans le même ordre qu'aujourd'hui ;
+     méthodes permises (405, OPTIONS, prévol CORS) rassemblées seulement sur ces chemins d'erreur.
+   - Paramètres de chemin relevés sur la pile pendant la recherche, copiés une fois dans la requête :
+     Request::getPathParameters() rend un std::vector<std::pair<std::string, std::string>> (nom, valeur décodée)
+     au lieu d'une std::map ; Route::handle(Request&) les lit dans la requête (plus de vecteur en paramètre).
+     Ruptures : types de getPathParameters / setPathParameters, signature de Route::handle (seul Endpoint
+     l'implémente) ; getPathParameter(name) inchangé.
+2. En-têtes : champs (nom, valeur) dans un vecteur, dans l'ordre d'ajout (comme nginx, ngx_list_t) :
+   - recherche linéaire insensible à la casse, longueur comparée d'abord (moins de 20 champs en pratique) ; le
+     premier add() réserve 8 champs ; reserve(n) (pont : nombre d'en-têtes donnés par le module).
+   - API : itération sur les champs, une entrée par valeur (for(const auto& [name, value] : headers)) ;
+     getAll(name) rend un std::vector<std::string_view> ; count(name), nombre de valeurs (la sécurité refuse
+     plusieurs Authorization sans construire de vecteur) ; size() compte les champs ; operator== compare les
+     champs dans l'ordre ; Headers::Map retiré. Ruptures listées ; utilisateurs mis à jour (client et transport
+     curl, pont nginx, sécurité, cookies, multipart, gRPC et protobuf, erreurs de l'API, tests, exemples).
+3. Endpoints et réponses :
+   - Accept : un seul en-tête est analysé en place (format() ne copie que quand il y en a plusieurs).
+   - Type de contenu d'un codec sans contentType(value) (JSON, ...) : texte calculé une fois par endpoint (plus de
+     MediaType::toString par réponse), MediaType du codec partagé (statique) ; codecs qui dépendent de la valeur :
+     inchangé.
+   - Fonction du corps : valeur déplacée dans la fonction quand elle est copiable (une allocation, celle de
+     std::function), partagée sinon (comme aujourd'hui).
+   - Response : corps texte gardé en std::string (plus de make_shared ni de std::function) ; content() le rend
+     sans ostringstream.
+4. Pont nginx :
+   - tampons des flux (corps de la requête, réponse) réutilisés par thread au lieu de 16 Ko alloués par requête ;
+   - en-têtes de la réponse passés au module depuis un tableau sur la pile (16 en-têtes, vecteur au-delà) ;
+   - en-têtes de la requête : reserve(nombre d'en-têtes du module).
+   Écartés : écriture directe dans les tampons nginx (ABI C à changer ; les copies font moins de 3 % de la liste),
+   double tampon pour éviter la copie du premier bloc des corps de plus de 16 Ko (~1 µs sur 30 µs et plus).
+5. Banc : module nginx simulé sans remise à zéro de 16 Ko par appel (std::vector<char> créé à chaque appel :
+   memset de 16 Ko, ~4 % du GET par le pont, absent de nginx) : tampon créé une fois ; référence (0bf17fab)
+   construite avec le nouveau banc.
+6. Tests : routage (priorité littéral / paramètre, HEAD -> GET, 404 / 405 / OPTIONS, 404 vu par un filtre, chemin
+   encodé, plus de 16 segments, paramètres lus par getPathParameter), en-têtes (ordre, plusieurs valeurs, set,
+   remove, count, casse), corps texte et content(), pont (tampons réutilisés d'une requête à l'autre, corps de
+   plus d'un bloc) ; tests existants adaptés à la nouvelle itération des en-têtes.
+Attendu (estimation) : GET 2,1 -> ~1,4 µs et 50 -> ~21 allocations ; route inconnue 2,4 -> ~0,7 µs ; POST
+2,75 -> ~2,0 µs ; pont GET 2,7 -> ~1,7 µs ; liste inchangée (JSON).
+Fait (5) : comme la conception ci-dessus ; plus :
+- anch::rest::equalsIgnoreCase public (anch-rest-common) : remplace les copies locales de l'API, de la sécurité,
+  du multipart et du transport curl (et une comparaison par CaseInsensitiveLess de formCodec).
+- Concept anch::codec::ValueContentType (codecs qui donnent le type de contenu de chaque valeur : multipart) :
+  contentTypeOf<C> et les endpoints le testent.
+- Endpoint::handle appelé sans paramètres de chemin dans la requête (route appelée directement, hors de l'Api) :
+  std::logic_error au lieu d'une lecture hors du vecteur.
+- Pont : zone du thread déjà prise (requête traitée pendant une autre sur le même thread : application qui
+  appelle handle() depuis un endpoint) : zone allouée pour la requête (test anch-rest-nginx-areas).
+- Mesuré (5 passages alternés, médianes, 4b -> 5, même banc des deux côtés) : GET 2,13 -> 1,28 µs (-40 %,
+  50 -> 19 allocations), client inconnu 1,05 -> 0,52 µs (-50 %, 28 -> 6), POST 2,68 -> 1,86 µs (-31 %,
+  47 -> 23), route inconnue 2,34 -> 0,29 µs (-88 %, 22 -> 4), liste de 1001 -1 % (1042 -> 1018) ; par le pont
+  nginx : GET 2,36 -> 1,46 µs (-38 %, 52 -> 20), POST 3,10 -> 2,18 µs (-30 %, 50 -> 23), liste inchangée.
+- Allocations restantes d'un GET (gdb) : 2 paramètres de chemin (nom et valeur copiés dans la requête),
+  1 analyse de l'Accept, 1 conversion du paramètre, 2 en-têtes de la réponse, 1 fonction du corps ; hors
+  framework : 7 copie du client par le handler du banc, 4 requête construite par le banc, 1 corps lu en chaîne
+  par le banc (Response::content).
+- Profil d'un GET (perf, hors chauffe) : JSON 25 %, allocations 11 %, types de médias 11 %, en-têtes 7 %,
+  routage 6 % ; le serveur réel reste limité par l'attente de PostgreSQL (partie B) : ce gain réduit le CPU
+  serveur, pas la durée d'un appel qui lit la base.
 
 Hors de cette PR : P3 (API de lectures enchaînées, conception à valider), P5 (PostgreSQL asynchrone).
 Non mesurés (hors du chemin d'un appel REST + SQL) : anch-xml, anch-csv, anch-msg, anch-cache, anch-crypto,

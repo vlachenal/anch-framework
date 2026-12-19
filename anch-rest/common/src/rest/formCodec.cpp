@@ -99,8 +99,7 @@ void
 FormUrlEncoded::deserialize(Form& form, std::istream& input, const MediaType& contentType, Side side) {
   const anch::rest::FormLimits& limits = FormUrlEncoded::limits(side);
   std::optional<std::string_view> charset = contentType.getParameter("charset");
-  const anch::rest::CaseInsensitiveLess less;
-  if(charset && (less(*charset, "utf-8") || less("utf-8", *charset))) {
+  if(charset && !anch::rest::equalsIgnoreCase(*charset, "utf-8")) {
     throw std::invalid_argument("Unsupported form charset '" + std::string(*charset) + "'");
   }
   const std::string content = anch::codec::readContent(input, limits.maxSize);

@@ -22,6 +22,7 @@
 #include <dlfcn.h>
 
 #include <algorithm>
+#include <optional>
 
 #include <string>
 #include <string_view>
@@ -129,6 +130,21 @@ namespace {
     result.handled = ops->handle(app, &request, &writer);
     return result;
   }
+
+  /*! Module reader which handles another request on its first call: request handled during another one */
+  struct NestedReader {
+    Reader reader;
+    std::optional<Result> nested;
+
+    static std::size_t
+    read(void* ctx, char* buffer, std::size_t size) {
+      NestedReader& self = *static_cast<NestedReader*>(ctx);
+      if(!self.nested) {
+	self.nested = call("POST", "/api/echo", {}, "nested body");
+      }
+      return Reader::read(&self.reader, buffer, size);
+    }
+  };
 
   /*! Expected pattern of /api/stream */
   std::string
@@ -282,6 +298,28 @@ testCrash() {
 }
 
 void
+testAreas() {
+  // Stream areas of the thread are reused from one request to the next
+  for(const std::size_t size : {std::size_t(100000), std::size_t(10), std::size_t(5000), std::size_t(0), 3 * BUFFER_SIZE}) {
+    const std::string body = pattern(size);
+    Result result = call("POST", "/api/echo", {}, body.c_str());
+    anch::ut::assertThat(result.handled == 0 && result.status == 200 && result.body == body, "Echo of {} bytes: {} {} {} bytes", size,
+			 result.handled, result.status, result.body.size());
+  }
+  // Request handled while the areas of the thread are used: it has its own areas
+  const std::string body = pattern(3 * BUFFER_SIZE);
+  NestedReader reader;
+  reader.reader.data = body;
+  anch_rest_request_t request{str("POST"), str("/api/echo"), nullptr, 0, 1, anch_rest_body_reader_t{&reader, &NestedReader::read}};
+  Result result;
+  anch_rest_response_writer_t writer{&result, BUFFER_SIZE, &Result::start, &Result::write};
+  result.handled = ops->handle(app, &request, &writer);
+  anch::ut::assertThat(reader.nested && reader.nested->status == 200 && reader.nested->body == "nested body", "Unexpected nested response");
+  anch::ut::assertThat(result.handled == 0 && result.status == 200 && result.body == body, "Unexpected response {} {} of {} bytes",
+		       result.handled, result.status, result.body.size());
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH REST nginx bridge unit tests")
@@ -300,5 +338,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("read-error", testReadError)
     .add("write-cancelled", testWriteCancelled)
     .add("crash", testCrash)
+    .add("areas", testAreas)
     ;
 }

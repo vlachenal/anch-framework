@@ -23,6 +23,7 @@
 #include "codec/text.hpp"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <ostream>
 #include <set>
@@ -44,29 +45,7 @@ using anch::rest::Route;
 using anch::rest::SecurityContext;
 using anch::rest::SecurityOptions;
 using anch::rest::Status;
-
-// Routing tree node +
-struct Api::Node {
-  /*! Literal segment children */
-  std::map<std::string, std::unique_ptr<Node>, std::less<>> literals;
-
-  /*! Parameter segment child */
-  std::unique_ptr<Node> parameter;
-
-  /*! Routes ending on this node by method */
-  std::map<Method, std::unique_ptr<Route>> routes;
-};
-// Routing tree node -
-
-// Match +
-struct Api::Match {
-  /*! Matching node */
-  Node* node;
-
-  /*! Path parameter values, in pattern order */
-  std::vector<std::string> parameters;
-};
-// Match -
+using anch::rest::equalsIgnoreCase;
 
 namespace {
 
@@ -91,20 +70,99 @@ namespace {
     }
   };
 
+  /*! Call function with each path segment ('/' separated), empty segments are ignored */
+  template<typename F>
+  void
+  forEachSegment(std::string_view path, F&& function) {
+    while(!path.empty()) {
+      const std::size_t slash = path.find('/');
+      if(slash != 0) {
+	function(path.substr(0, slash));
+      }
+      path = (slash == std::string_view::npos) ? std::string_view() : path.substr(slash + 1);
+    }
+  }
+
   /*! Split path on '/', empty segments are ignored */
   std::vector<std::string_view>
   splitPath(std::string_view path) {
     std::vector<std::string_view> segments;
-    while(!path.empty()) {
-      const std::size_t slash = path.find('/');
-      std::string_view segment = path.substr(0, slash);
-      if(!segment.empty()) {
-	segments.push_back(segment);
-      }
-      path = (slash == std::string_view::npos) ? std::string_view() : path.substr(slash + 1);
-    }
+    forEachSegment(path, [&segments](std::string_view segment) { segments.push_back(segment); });
     return segments;
   }
+
+  /*!
+   * Request path segments (empty segments are ignored): views on the path, or on their decoded copies when the path
+   * is percent-encoded. The first segments are kept on the stack.
+   */
+  class Path {
+  private:
+    /*! First segments */
+    std::array<std::string_view, 16> _first;
+    /*! Other segments */
+    std::vector<std::string_view> _others;
+    /*! Decoded segments (percent-encoded path) */
+    std::vector<std::string> _decoded;
+    /*! Number of segments */
+    std::size_t _size;
+
+  public:
+    /*!
+     * Split path
+     *
+     * \param path the percent-encoded path
+     *
+     * \throw HttpException \c 400 when path encoding is invalid
+     */
+    explicit Path(std::string_view path): _first(), _others(), _decoded(), _size(0) {
+      if(path.find('%') == std::string_view::npos) {
+	forEachSegment(path, [this](std::string_view segment) { push(segment); });
+	return;
+      }
+      forEachSegment(path, [this](std::string_view segment) {
+	std::optional<std::string> decoded = anch::percentDecode(segment);
+	if(!decoded) {
+	  throw HttpException(Status::BAD_REQUEST, "Invalid path encoding");
+	}
+	_decoded.push_back(std::move(*decoded));
+      });
+      for(const std::string& segment : _decoded) { // once every segment is decoded: vector growth moves them
+	push(segment);
+      }
+    }
+
+    /*! Segments are views on its own strings */
+    Path(const Path&) = delete;
+
+    std::size_t
+    size() const noexcept {
+      return _size;
+    }
+
+    std::string_view
+    operator[](std::size_t index) const noexcept {
+      return index < _first.size() ? _first[index] : _others[index - _first.size()];
+    }
+
+  private:
+    void
+    push(std::string_view segment) {
+      if(_size < _first.size()) {
+	_first[_size] = segment;
+      } else {
+	_others.push_back(segment);
+      }
+      ++_size;
+    }
+  };
+
+  /*! Path parameter value captured while searching a route: values are linked on the stack, from the last one */
+  struct Captured {
+    /*! Value */
+    std::string_view value;
+    /*! Previous value, \c nullptr for the first one */
+    const Captured* previous;
+  };
 
   bool
   isParameter(std::string_view segment) noexcept {
@@ -135,13 +193,6 @@ namespace {
       res += value;
     }
     return res;
-  }
-
-  /*! Compare strings ignoring case */
-  bool
-  equalsIgnoreCase(std::string_view left, std::string_view right) noexcept {
-    const anch::rest::CaseInsensitiveLess less;
-    return !less(left, right) && !less(right, left);
   }
 
   /*! Check if list contains "*" */
@@ -176,6 +227,111 @@ namespace {
   }
 
 }
+
+// Routing tree node +
+struct Api::Node {
+  /*! Literal segment children */
+  std::map<std::string, std::unique_ptr<Node>, std::less<>> literals;
+
+  /*! Parameter segment child */
+  std::unique_ptr<Node> parameter;
+
+  /*! Routes ending on this node by method */
+  std::map<Method, std::unique_ptr<Route>> routes;
+
+  /*!
+   * Find the route of a method: route of the first node which matches the path, literal segments before parameters
+   * (depth first). The path parameters of the route are set in the request.
+   *
+   * \param path the path segments
+   * \param depth the number of segments matched by this node
+   * \param method the method
+   * \param captured the path parameter values matched by this node
+   * \param request the request
+   *
+   * \return the route, \c nullptr when no node has a route for the method
+   */
+  Route* find(const Path& path, std::size_t depth, Method method, const Captured* captured, Request& request) const;
+
+  /*!
+   * Get methods allowed on the nodes which match the path ( \c HEAD with \c GET , and \c OPTIONS )
+   *
+   * \param path the path segments
+   *
+   * \return the allowed methods, empty when no node matches the path
+   */
+  std::set<Method> allowedMethods(const Path& path) const;
+
+  /*!
+   * Add methods of the nodes which match the path ( \c HEAD with \c GET )
+   *
+   * \param path the path segments
+   * \param depth the number of segments matched by this node
+   * \param methods the methods
+   */
+  void collectMethods(const Path& path, std::size_t depth, std::set<Method>& methods) const;
+};
+
+Route*
+Api::Node::find(const Path& path, std::size_t depth, Method method, const Captured* captured, Request& request) const {
+  if(depth == path.size()) {
+    auto route = routes.find(method);
+    if(route == routes.end()) {
+      return nullptr;
+    }
+    // One captured value by parameter of the pattern
+    const std::vector<std::string>& names = route->second->getParameterNames();
+    std::vector<std::pair<std::string, std::string>> parameters(names.size());
+    for(std::size_t i = names.size() ; i > 0 ; --i, captured = captured->previous) {
+      parameters[i - 1].first = names[i - 1];
+      parameters[i - 1].second = captured->value;
+    }
+    request.setPathParameters(std::move(parameters));
+    return route->second.get();
+  }
+  auto literal = literals.find(path[depth]);
+  if(literal != literals.end()) {
+    if(Route* route = literal->second->find(path, depth + 1, method, captured, request)) {
+      return route;
+    }
+  }
+  if(parameter) {
+    const Captured value{path[depth], captured};
+    return parameter->find(path, depth + 1, method, &value, request);
+  }
+  return nullptr;
+}
+
+std::set<Method>
+Api::Node::allowedMethods(const Path& path) const {
+  std::set<Method> methods;
+  collectMethods(path, 0, methods);
+  if(!methods.empty()) {
+    methods.insert(Method::OPTIONS);
+  }
+  return methods;
+}
+
+void
+Api::Node::collectMethods(const Path& path, std::size_t depth, std::set<Method>& methods) const {
+  if(depth == path.size()) {
+    for(const auto& [method, route] : routes) {
+      methods.insert(method);
+      if(method == Method::GET) {
+	methods.insert(Method::HEAD);
+      }
+    }
+    return;
+  }
+  auto literal = literals.find(path[depth]);
+  if(literal != literals.end()) {
+    literal->second->collectMethods(path, depth + 1, methods);
+  }
+  if(parameter) {
+    parameter->collectMethods(path, depth + 1, methods);
+  }
+}
+// Routing tree node -
 
 // Constructors +
 Api::Api(): _root(std::make_unique<Node>()), _filters(), _cors(), _security() {
@@ -413,10 +569,8 @@ Api::error(const Request& request, Status status, const char* message, const Hea
     if(*message != '\0') {
       response.contentType(anch::codec::Text::mediaType()).body(message);
     }
-    for(const auto& [name, values] : headers) {
-      for(const std::string& value : values) {
-	response.getHeaders().add(name, value);
-      }
+    for(const auto& [name, value] : headers) {
+      response.getHeaders().add(name, value);
     }
     if(status == Status::UNAUTHORIZED && _security && !response.getHeaders().has(anch::rest::header::WWW_AUTHENTICATE)) {
       for(const std::shared_ptr<const anch::rest::Authenticator>& authenticator : _security->authenticators) {
@@ -465,11 +619,10 @@ Api::preflight(const Request& request) const {
   }
 
   // Method
-  std::vector<Match> matches = match(request);
-  if(matches.empty()) {
-    throw HttpException(Status::NOT_FOUND);
+  const std::set<Method> allowed = _root->allowedMethods(Path(request.getPath()));
+  if(allowed.empty()) {
+    return error(request, Status::NOT_FOUND, "", Headers());
   }
-  const std::set<Method> allowed = allowedMethods(matches);
   std::optional<Method> method = anch::rest::parseMethod(*request.getHeaders().get(anch::rest::header::ACCESS_CONTROL_REQUEST_METHOD));
   if(!method || !allowed.contains(*method)) {
     return forbidden;
@@ -520,105 +673,44 @@ Api::next(Request& request, std::size_t index) {
   });
 }
 
-std::vector<Api::Match>
-Api::match(const Request& request) const {
-  // Decode path segments
-  std::vector<std::string> segments;
-  for(std::string_view segment : splitPath(request.getPath())) {
-    std::optional<std::string> decoded = anch::percentDecode(segment);
-    if(!decoded) {
-      throw HttpException(Status::BAD_REQUEST, "Invalid path encoding");
-    }
-    segments.push_back(std::move(*decoded));
-  }
-
-  // Find matching nodes: literal segments first, then parameters (depth first)
-  std::vector<Match> matches;
-  std::vector<std::string> parameters;
-  std::function<void(Node*, std::size_t)> explore = [&](Node* node, std::size_t depth) {
-    if(depth == segments.size()) {
-      if(!node->routes.empty()) {
-	matches.push_back(Match{node, parameters});
-      }
-      return;
-    }
-    auto literal = node->literals.find(segments[depth]);
-    if(literal != node->literals.end()) {
-      explore(literal->second.get(), depth + 1);
-    }
-    if(node->parameter) {
-      parameters.push_back(segments[depth]);
-      explore(node->parameter.get(), depth + 1);
-      parameters.pop_back();
-    }
-  };
-  explore(_root.get(), 0);
-  return matches;
-}
-
-std::set<Method>
-Api::allowedMethods(const std::vector<Match>& matches) {
-  std::set<Method> allowed{Method::OPTIONS};
-  for(const Match& match : matches) {
-    for(const auto& [method, route] : match.node->routes) {
-      allowed.insert(method);
-      if(method == Method::GET) {
-	allowed.insert(Method::HEAD);
-      }
-    }
-  }
-  return allowed;
-}
-
 Response
 Api::dispatch(Request& request) {
   const Method method = request.getMethod();
   if(method == Method::OPTIONS && request.getPath() == "*") {
     return Response(Status::NO_CONTENT);
   }
-  std::vector<Match> matches = match(request);
-  if(matches.empty()) {
-    throw HttpException(Status::NOT_FOUND);
+  const Path path(request.getPath());
+  Route* route = _root->find(path, 0, method, nullptr, request);
+  const bool fallback = route == nullptr && method == Method::HEAD; // HEAD falls back to GET
+  if(fallback) {
+    route = _root->find(path, 0, Method::GET, nullptr, request);
   }
 
-  // Select route for method (HEAD falls back to GET)
-  for(const bool fallback : {false, true}) {
-    if(fallback && method != Method::HEAD) {
-      break;
+  // No route for method: path exists for other methods (OPTIONS without endpoint is answered with Allow) or not
+  if(route == nullptr) {
+    const std::set<Method> allowed = _root->allowedMethods(path);
+    if(allowed.empty()) {
+      return Response(Status::NOT_FOUND);
     }
-    const Method wanted = fallback ? Method::GET : method;
-    for(Match& match : matches) {
-      auto iter = match.node->routes.find(wanted);
-      if(iter == match.node->routes.end()) {
-	continue;
-      }
-      Route& route = *iter->second;
-      authorize(route);
-      std::map<std::string, std::string, std::less<>> named;
-      for(std::size_t i = 0 ; i < match.parameters.size() ; ++i) {
-	named.emplace(route.getParameterNames()[i], match.parameters[i]);
-      }
-      request.setPathParameters(std::move(named));
-      Response response = route.handle(request, match.parameters);
-      if(fallback && response.hasBody()) {
-	// HEAD has the headers of GET: body is written without being kept to give its length (as servlets do)
-	if(!response.getHeaders().has(anch::rest::header::CONTENT_LENGTH)) {
-	  CountingBuffer counter;
-	  std::ostream out(&counter);
-	  response.writeBody(out);
-	  response.header(anch::rest::header::CONTENT_LENGTH, std::to_string(counter.count));
-	}
-	response.clearBody();
-      }
-      return response;
+    const std::string allow = formatMethods(allowed);
+    if(method == Method::OPTIONS) {
+      return Response(Status::NO_CONTENT).header(anch::rest::header::ALLOW, allow);
     }
+    return Response(Status::METHOD_NOT_ALLOWED).header(anch::rest::header::ALLOW, allow);
   }
 
-  // Path exists for other methods (OPTIONS without endpoint is answered with Allow)
-  const std::string allow = formatMethods(allowedMethods(matches));
-  if(method == Method::OPTIONS) {
-    return Response(Status::NO_CONTENT).header(anch::rest::header::ALLOW, allow);
+  authorize(*route);
+  Response response = route->handle(request);
+  if(fallback && response.hasBody()) {
+    // HEAD has the headers of GET: body is written without being kept to give its length (as servlets do)
+    if(!response.getHeaders().has(anch::rest::header::CONTENT_LENGTH)) {
+      CountingBuffer counter;
+      std::ostream out(&counter);
+      response.writeBody(out);
+      response.header(anch::rest::header::CONTENT_LENGTH, std::to_string(counter.count));
+    }
+    response.clearBody();
   }
-  return Response(Status::METHOD_NOT_ALLOWED).header(anch::rest::header::ALLOW, allow);
+  return response;
 }
 // Methods -

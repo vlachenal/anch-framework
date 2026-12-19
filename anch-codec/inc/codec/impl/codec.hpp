@@ -91,7 +91,7 @@ namespace anch::codec {
   requires anch::codec::Serializer<C, T>
   anch::codec::MediaType
   contentTypeOf(const T& value) {
-    if constexpr (requires { { C::contentType(value) } -> std::convertible_to<anch::codec::MediaType>; }) {
+    if constexpr (anch::codec::ValueContentType<C, T>) {
       return C::contentType(value);
     } else {
       return anch::codec::detail::codecMediaType<C>();

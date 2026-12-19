@@ -41,10 +41,10 @@ namespace anch::rest::detail {
    */
   template<typename T>
   T
-  convertPathParameter(const std::string& value) {
+  convertPathParameter(std::string_view value) {
     std::optional<T> res = anch::rest::ParamConverter<T>::convert(value);
     if(!res) {
-      throw anch::rest::HttpException(anch::rest::Status::BAD_REQUEST, "Invalid path parameter '" + value + "'");
+      throw anch::rest::HttpException(anch::rest::Status::BAD_REQUEST, "Invalid path parameter '" + std::string(value) + "'");
     }
     return std::move(*res);
   }
@@ -144,14 +144,22 @@ namespace anch::rest {
     static_assert(Sig::SERIALIZED, "produces() needs an endpoint which returns a value (not void nor anch::rest::Response)");
     static_assert(anch::codec::Serializer<C, Value>, "Codec can not serialize endpoint result");
     _produced.push_back(anch::codec::detail::codecMediaType(C::mediaType()));
-    _serializers.push_back(Writer{
-	[](const Value& value) {
-	  return anch::codec::contentTypeOf<C>(value);
-	},
-	[](const Value& value, std::ostream& out, const anch::codec::MediaType& contentType) {
-	  anch::codec::serialize<C>(value, out, contentType, anch::codec::Side::SERVER);
-	}
-      });
+    Writer writer{
+      .mediaType = nullptr,
+      .contentType = std::string(),
+      .contentTypeOf = [](const Value& value) {
+	return anch::codec::contentTypeOf<C>(value);
+      },
+      .write = [](const Value& value, std::ostream& out, const anch::codec::MediaType& contentType) {
+	anch::codec::serialize<C>(value, out, contentType, anch::codec::Side::SERVER);
+      }
+    };
+    if constexpr (!anch::codec::ValueContentType<C, Value>) {
+      // Same content type for every result: formatted once
+      writer.mediaType = &anch::codec::detail::codecMediaType<C>();
+      writer.contentType = writer.mediaType->toString();
+    }
+    _serializers.push_back(std::move(writer));
     return *this;
   }
 
@@ -170,7 +178,7 @@ namespace anch::rest {
 
   template<typename F>
   anch::rest::Response
-  Endpoint<F>::handle(anch::rest::Request& request, std::vector<std::string>& parameters) {
+  Endpoint<F>::handle(anch::rest::Request& request) {
     // Negotiate response media type before endpoint execution
     std::size_t produced = 0;
     if constexpr (Sig::SERIALIZED) {
@@ -182,30 +190,34 @@ namespace anch::rest {
     }
     auto sequence = std::make_index_sequence<Sig::PATH_COUNT>();
     if constexpr (std::is_void_v<typename Sig::Result>) {
-      invoke(request, parameters, sequence);
+      invoke(request, sequence);
       return anch::rest::Response(_status.value_or(anch::rest::Status::NO_CONTENT));
     } else if constexpr (!Sig::SERIALIZED) {
-      return invoke(request, parameters, sequence);
+      return invoke(request, sequence);
     } else if constexpr (Sig::OPTIONAL) {
-      typename Sig::Result result = invoke(request, parameters, sequence);
+      typename Sig::Result result = invoke(request, sequence);
       if(!result) {
 	return anch::rest::Response(anch::rest::Status::NOT_FOUND);
       }
       return serialize(std::move(*result), produced);
     } else {
-      return serialize(invoke(request, parameters, sequence), produced);
+      return serialize(invoke(request, sequence), produced);
     }
   }
 
   template<typename F>
   template<std::size_t... I>
   typename Endpoint<F>::Sig::Result
-  Endpoint<F>::invoke(anch::rest::Request& request,
-		      [[maybe_unused]] std::vector<std::string>& parameters,
-		      std::index_sequence<I...>) {
+  Endpoint<F>::invoke(anch::rest::Request& request, std::index_sequence<I...>) {
+    [[maybe_unused]] const std::vector<std::pair<std::string, std::string>>& parameters = request.getPathParameters();
+    if constexpr (Sig::PATH_COUNT > 0) {
+      if(parameters.size() != Sig::PATH_COUNT) {
+	throw std::logic_error("Route " + _pattern + ": request path parameters are not set");
+      }
+    }
     // Braced initialization: path parameters are converted in order
     std::tuple<typename Sig::template PathArg<I>...> values{
-      anch::rest::detail::convertPathParameter<typename Sig::template PathArg<I>>(parameters[I])...
+      anch::rest::detail::convertPathParameter<typename Sig::template PathArg<I>>(parameters[I].second)...
     };
     auto prefix = [&request]() {
       static_cast<void>(request); // used by some instantiations only
@@ -256,16 +268,31 @@ namespace anch::rest {
   template<typename F>
   anch::rest::Response
   Endpoint<F>::serialize(Value value, std::size_t index) const {
-    // Body writer has to be copyable: value is shared
-    // Content type is computed before writing: headers are sent before the body is streamed
-    auto shared = std::make_shared<const Value>(std::move(value));
-    auto contentType = std::make_shared<const anch::codec::MediaType>(_serializers[index].contentType(*shared));
-    std::function<void(const Value&, std::ostream&, const anch::codec::MediaType&)> write = _serializers[index].write;
-    return anch::rest::Response(_status.value_or(anch::rest::Status::OK))
-      .contentType(contentType->toString())
-      .stream([shared, contentType, write](std::ostream& out) {
+    const Writer& writer = _serializers[index];
+    anch::rest::Response response(_status.value_or(anch::rest::Status::OK));
+    // Content type is computed before writing (headers are sent before the body is streamed): the same for every result
+    // of most codecs (formatted once)
+    std::shared_ptr<const anch::codec::MediaType> valueType;
+    if(writer.mediaType != nullptr) {
+      response.contentType(writer.contentType);
+    } else {
+      valueType = std::make_shared<const anch::codec::MediaType>(writer.contentTypeOf(value));
+      response.contentType(valueType->toString());
+    }
+    const anch::codec::MediaType* contentType = valueType ? valueType.get() : writer.mediaType;
+    // Body writer has to be copyable: it owns the value when the value can be copied, shares it otherwise (valueType
+    // owns the content type when it depends on the value)
+    if constexpr (std::is_copy_constructible_v<Value>) {
+      response.stream([value = std::move(value), valueType, contentType, write = writer.write](std::ostream& out) {
+	write(value, out, *contentType);
+      });
+    } else {
+      auto shared = std::make_shared<const Value>(std::move(value));
+      response.stream([shared, valueType, contentType, write = writer.write](std::ostream& out) {
 	write(*shared, out, *contentType);
       });
+    }
+    return response;
   }
 
   template<typename F>

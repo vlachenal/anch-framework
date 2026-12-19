@@ -163,6 +163,21 @@ namespace anch::codec {
 	});
 
   /*!
+   * Codec which gives the content type of each serialized value ( \c contentType(const T&) , see
+   * \ref anch::codec::Serializer "Serializer" ): the content type of other codecs is their media type, the same for
+   * every value
+   *
+   * \tparam C the codec type
+   * \tparam T the value type
+   *
+   * \since 0.5
+   */
+  template<typename C, typename T>
+  concept ValueContentType = requires(const T& value) {
+    { C::contentType(value) } -> std::convertible_to<anch::codec::MediaType>;
+  };
+
+  /*!
    * Get content type of a value serialized with codec: its \c contentType(value) function is used when it is
    * defined, \c mediaType() otherwise (parsed once)
    *

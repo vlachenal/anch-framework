@@ -104,14 +104,12 @@ namespace {
       }
       RpcContext context(std::move(metadata));
       std::string response = service->second->call(std::string_view(path).substr(slash + 1), request, RpcFormat::BINARY, context);
-      for(const auto& [name, values] : context.getResponseMetadata()) {
+      for(const auto& [name, value] : context.getResponseMetadata()) {
 	std::string key(name);
 	for(char& c : key) {
 	  c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	}
-	for(const std::string& value : values) {
-	  _context->AddInitialMetadata(key, value);
-	}
+	_context->AddInitialMetadata(key, value);
       }
       grpc::Slice slice(response);
       _response = grpc::ByteBuffer(&slice, 1);
