@@ -125,6 +125,11 @@ testStrings() {
   anch::ut::assertThat(violation(anch::val::minLength(4), std::string_view("été")) == "Length 3 is lower than minLength 4",
 		       "Unexpected message '{}'", violation(anch::val::minLength(4), std::string_view("été")));
   anch::ut::assertThat(violation(anch::val::maxLength(2), "abc") == "Length 3 is greater than maxLength 2", "maxLength");
+  // Longer than 8 bytes (counted 8 bytes at once): 2, 3 and 4 bytes sequences across 8 bytes blocks
+  const std::string mixed = "Ça a été un été très chaud — 🌞 à Noël";
+  const std::size_t points = anch::val::detail::codePoints(mixed);
+  anch::ut::assertThat(points == 37 && mixed.size() == 50, "{} code points in {} bytes", points, mixed.size());
+  anch::ut::assertThat(anch::val::detail::codePoints(std::string(17, 'a')) == 17, "ASCII");
   anch::val::Pattern digits = anch::val::pattern("^[0-9]+$");
   anch::ut::assertThat(violation(digits, std::string("123")).empty() && violation(digits, std::string("12a")) == "Value does not match pattern ^[0-9]+$",
 		       "pattern");

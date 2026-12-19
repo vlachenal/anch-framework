@@ -19,8 +19,6 @@
 */
 #include "log/fmt/messageFormatter.hpp"
 
-#include <sstream>
-
 #include "log/fmt/levelFormatter.hpp"
 #include "log/fmt/constFormatter.hpp"
 #include "log/fmt/stringFormatter.hpp"
@@ -32,7 +30,6 @@
 
 using anch::log::fmt::MessageFormatter;
 using anch::log::fmt::IFormatter;
-using anch::log::fmt::FormatterType;
 using anch::log::fmt::LevelFormatter;
 using anch::log::fmt::ConstFormatter;
 using anch::log::fmt::StringFormatter;
@@ -110,41 +107,18 @@ MessageFormatter::addFormatter(const std::string& strFormatter) {
   }
 }
 
-const std::string
-MessageFormatter::formatMessage(const std::string& category,
-				const Level& level,
-				const std::string& message) const {
-  std::ostringstream out;
-  for(size_t i = 0 ; i < _formatters.size() ; i++) {
-    const IFormatter* formatter = _formatters[i];
-    switch(formatter->getType()) {
-    case FormatterType::LEVEL:
-      formatter->formatValue(&level, out);
-      break;
-
-    case FormatterType::STRING:
-      formatter->formatValue(&message, out);
-      break;
-
-    case FormatterType::CATEGORY:
-      formatter->formatValue(&category, out);
-      break;
-
-    case FormatterType::THREAD_ID:
-    case FormatterType::CONST:
-    case FormatterType::DATE:
-    case FormatterType::PRECISE_DATE:
-    case FormatterType::MDC:
-      formatter->formatValue(NULL, out);
-      break;
-
-    default:
-      // We do nothing
-      break;
-    }
+void
+MessageFormatter::format(const anch::log::Record& record, std::string& line) const {
+  for(const IFormatter* formatter : _formatters) {
+    formatter->format(record, line);
   }
+}
 
-  return out.str();
+std::string
+MessageFormatter::formatMessage(std::string_view category, anch::log::Level level, std::string_view message) const {
+  std::string line;
+  format(anch::log::Record{category, level, message}, line);
+  return line;
 }
 
 void

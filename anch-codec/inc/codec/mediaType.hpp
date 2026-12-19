@@ -127,6 +127,18 @@ namespace anch::codec {
      * \return \c true when media types are equal
      */
     bool operator==(const anch::codec::MediaType& other) const noexcept;
+
+  private:
+    /*!
+     * Parse media type or media range of an \c Accept header
+     *
+     * \param value the value to parse
+     * \param quality where the value of the \c q parameter (weight of an \c Accept header media range) is set
+     *        instead of being added to the parameters, \c NULL to parse a media type
+     *
+     * \return the media type, \c std::nullopt when value is not valid
+     */
+    static std::optional<anch::codec::MediaType> parseType(std::string_view value, std::optional<std::string>* quality);
     // Methods -
 
     // Accessors +

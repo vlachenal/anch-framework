@@ -31,12 +31,6 @@ namespace anch::rest::detail::multipart {
     return value.substr(first, value.find_last_not_of(OWS) - first + 1);
   }
 
-  bool
-  equalsIgnoreCase(std::string_view left, std::string_view right) noexcept {
-    const anch::rest::CaseInsensitiveLess less;
-    return !less(left, right) && !less(right, left);
-  }
-
   std::string
   toLower(std::string_view value) {
     std::string res(value);
@@ -256,13 +250,11 @@ namespace anch::rest::detail::multipart {
       res += "Content-Type: " + part.getMediaType().toString();
       res += CRLF;
     }
-    for(const auto& [name, values] : part.getHeaders()) {
+    for(const auto& [name, value] : part.getHeaders()) {
       checkHeader(name);
-      for(const std::string& value : values) {
-	checkHeader(value);
-	res += name + ": " + value;
-	res += CRLF;
-      }
+      checkHeader(value);
+      res += name + ": " + value;
+      res += CRLF;
     }
     res += CRLF;
     return res;

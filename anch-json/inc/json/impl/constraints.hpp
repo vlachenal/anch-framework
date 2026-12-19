@@ -30,7 +30,7 @@ namespace anch::json::detail {
 
   template<typename P>
   bool
-  writeEmptyRequired(const std::string& key, const P& value, anch::json::WriterContext& context) {
+  writeEmptyRequired(const anch::json::FieldName& key, const P& value, anch::json::WriterContext& context) {
     if constexpr (anch::val::isNullable<P>()) {
       if(!value) {
 	context.writeField(key);

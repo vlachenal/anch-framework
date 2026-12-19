@@ -71,31 +71,30 @@ namespace anch::log {
     }
   }
 
-  template<typename T>
+  inline bool
+  Logger::isEnabled(const Level& level) const noexcept {
+    return level >= _level && !_writers.empty();
+  }
+
+  template<typename... T>
+  inline void
+  Logger::log(const Level& level, const T&... values) const noexcept {
+    if(isEnabled(level)) {
+      concatenate(level, values...);
+    }
+  }
+
+  template<typename... T>
   void
-  Logger::log(const Level& level, std::ostringstream& out, const T& value) const noexcept {
+  Logger::concatenate(const Level& level, const T&... values) const noexcept {
     try {
-      out << value;
-      write(level, out.str());
+      MessageStream message;
+      std::ostream& out = message.stream();
+      ((out << values), ...);
+      write(level, message.view());
     } catch(...) {
       // Logging must never stop the application (this method is noexcept)
     }
-  }
-
-  template<typename T, typename... Q>
-  void
-  Logger::log(const Level& level, const T& value, const Q&... values) const noexcept {
-    if(isEnabled(level)) {
-      std::ostringstream out;
-      log(level, out, value, values...);
-    }
-  }
-
-  template<typename T, typename... Q>
-  void
-  Logger::log(const Level& level, std::ostringstream& out, const T& value, const Q&... values) const noexcept {
-    out << value;
-    log(level, out, values...);
   }
 
 }

@@ -59,8 +59,8 @@ ThreadSafeWriter::~ThreadSafeWriter() {
 
 // Methods +
 void
-ThreadSafeWriter::write(const string& message) {
+ThreadSafeWriter::write(const anch::log::Record& record) {
   std::lock_guard<std::mutex> lock(_mutex);
-  FileWriter::write(message);
+  FileWriter::write(record);
 }
 // Methods -

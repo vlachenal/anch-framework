@@ -21,28 +21,14 @@
 
 #include "anch-log-export.hpp"
 
-#include <iostream>
+#include <string>
+
+#include "log/record.hpp"
 
 namespace anch::log::fmt {
 
   /*!
-   * Formatter types
-   *
-   * \author Vincent Lachenal
-   */
-  enum class FormatterType {
-    LEVEL,
-    CONST,
-    STRING,
-    CATEGORY,
-    THREAD_ID,
-    DATE,
-    PRECISE_DATE,
-    MDC
-  };
-
-  /*!
-   * Provide an interface for every item which will be format
+   * Provide an interface for every item of a writer pattern: each item appends its part of the log line
    *
    * \author Vincent Lachenal
    */
@@ -57,21 +43,16 @@ namespace anch::log::fmt {
 
   public:
     /*!
-     * Get the formatter type
+     * Append the item to the log line
      *
-     * \return The formatter type
-     */
-    virtual anch::log::fmt::FormatterType getType() const noexcept = 0;
-
-    /*!
-     * Format value
+     * \param record the message
+     * \param line the log line to append to
      *
-     * \param value The value to format
-     * \param out The output stream to write in
+     * \throw std::bad_alloc no memory
+     *
+     * \since 0.5
      */
-    virtual void formatValue(const void* const value,
-			     std::ostream& out)
-      const noexcept = 0;
+    virtual void format(const anch::log::Record& record, std::string& line) const = 0;
   };
 
 }

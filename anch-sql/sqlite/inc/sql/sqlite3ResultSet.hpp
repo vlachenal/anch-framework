@@ -96,6 +96,20 @@ namespace anch::sql {
     virtual anch::sql::Value getValue(std::size_t idx) override;
 
     /*!
+     * Retrieve a field as character string: texts are copied without intermediate \c anch::sql::Value
+     *
+     * \param idx the field index
+     * \param out the result, set only if field is not \c NULL
+     *
+     * \return \c true if field is \c NULL , \c false otherwise
+     *
+     * \throw SqlException any error
+     *
+     * \since 0.5
+     */
+    virtual bool readString(std::size_t idx, std::string& out) override;
+
+    /*!
      * Retrieve SQL timestamp formatter
      *
      * \return the SQL timestamp formatter

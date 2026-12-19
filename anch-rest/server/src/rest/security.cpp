@@ -72,22 +72,6 @@ namespace {
   }
 
   /*!
-   * Compare strings case insensitively (ASCII)
-   *
-   * \param left the first string
-   * \param right the second string
-   *
-   * \return \c true when they are equal
-   */
-  bool
-  equalsIgnoreCase(std::string_view left, std::string_view right) noexcept {
-    return std::ranges::equal(left, right, [](char l, char r) {
-      auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; };
-      return lower(l) == lower(r);
-    });
-  }
-
-  /*!
    * Check if a string is a token (RFC 9110 tchar)
    *
    * \param value the string
@@ -216,17 +200,17 @@ Authenticator::~Authenticator() {
 
 std::optional<std::string>
 Authenticator::credentials(const Request& request) const {
-  const std::vector<std::string>& values = request.getHeaders().getAll(anch::rest::header::AUTHORIZATION);
-  if(values.empty()) {
+  const std::size_t count = request.getHeaders().count(anch::rest::header::AUTHORIZATION);
+  if(count == 0) {
     return std::nullopt;
   }
-  if(values.size() > 1) {
+  if(count > 1) {
     throw HttpException(Status::BAD_REQUEST);
   }
   // credentials = auth-scheme [ 1*SP token68 ]
-  const std::string_view value = values.front();
+  const std::string_view value = *request.getHeaders().get(anch::rest::header::AUTHORIZATION);
   const std::size_t space = value.find(' ');
-  if(!equalsIgnoreCase(value.substr(0, space), scheme())) {
+  if(!anch::rest::equalsIgnoreCase(value.substr(0, space), scheme())) {
     return std::nullopt;
   }
   if(space == std::string_view::npos) {
@@ -352,14 +336,14 @@ std::optional<std::string>
 ApiKeyAuthenticator::credentials(const Request& request) const {
   switch(_location) {
   case ApiKeyLocation::HEADER: {
-    const std::vector<std::string>& values = request.getHeaders().getAll(_name);
-    if(values.empty()) {
+    const std::size_t count = request.getHeaders().count(_name);
+    if(count == 0) {
       return std::nullopt;
     }
-    if(values.size() > 1) {
+    if(count > 1) {
       throw HttpException(Status::BAD_REQUEST);
     }
-    return std::string(trim(values.front()));
+    return std::string(trim(*request.getHeaders().get(_name)));
   }
   case ApiKeyLocation::QUERY: {
     std::optional<std::string_view> value = request.getQueryParameter(_name);

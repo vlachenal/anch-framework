@@ -19,7 +19,6 @@
 */
 #include "rest/response.hpp"
 
-#include <memory>
 #include <sstream>
 
 using anch::rest::BodyWriter;
@@ -66,11 +65,7 @@ Response::contentType(std::string_view mediaType) && {
 
 Response&
 Response::body(std::string content) & {
-  // std::function has to be copyable: content is shared between copies
-  auto shared = std::make_shared<const std::string>(std::move(content));
-  _body = [shared](std::ostream& out) {
-    out.write(shared->data(), static_cast<std::streamsize>(shared->size()));
-  };
+  _body.emplace<std::string>(std::move(content));
   return *this;
 }
 
@@ -81,7 +76,11 @@ Response::body(std::string content) && {
 
 Response&
 Response::stream(BodyWriter writer) & {
-  _body = std::move(writer);
+  if(writer) {
+    _body.emplace<BodyWriter>(std::move(writer));
+  } else {
+    _body.emplace<std::monostate>();
+  }
   return *this;
 }
 
@@ -92,26 +91,31 @@ Response::stream(BodyWriter writer) && {
 
 bool
 Response::hasBody() const noexcept {
-  return static_cast<bool>(_body);
+  return !std::holds_alternative<std::monostate>(_body);
 }
 
 void
 Response::writeBody(std::ostream& out) const {
-  if(_body) {
-    _body(out);
+  if(const std::string* content = std::get_if<std::string>(&_body)) {
+    out.write(content->data(), static_cast<std::streamsize>(content->size()));
+  } else if(const BodyWriter* writer = std::get_if<BodyWriter>(&_body)) {
+    (*writer)(out);
   }
 }
 
 std::string
 Response::content() const {
+  if(const std::string* content = std::get_if<std::string>(&_body)) {
+    return *content;
+  }
   std::ostringstream out;
   writeBody(out);
-  return out.str();
+  return std::move(out).str();
 }
 
 void
 Response::clearBody() noexcept {
-  _body = nullptr;
+  _body.emplace<std::monostate>();
 }
 
 Status

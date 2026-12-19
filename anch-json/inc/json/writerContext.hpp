@@ -28,8 +28,8 @@
 #include <string>
 #include <functional>
 #include <stdint.h>
-#include <deque>
 
+#include "json/fieldName.hpp"
 #include "json/mappingOptions.hpp"
 
 namespace anch::json {
@@ -57,8 +57,11 @@ namespace anch::json {
     /*! Mapping options */
     anch::json::MappingOptions _options;
 
-    /*! First fields queue */
-    std::deque<bool> _firsts;
+    /*! Nothing has been written yet in the current object or array: no separator before the next field or value */
+    bool _first;
+
+    /*! Number of objects and arrays being written (indentation level) */
+    std::size_t _depth;
 
     /*! Output stream buffer (written directly to avoid \c std::ostream sentry on each write) */
     std::streambuf* _sbuf;
@@ -128,7 +131,7 @@ namespace anch::json {
      *
      * \return \c true when \c null value has been serialize, \c false otherwise
      */
-    bool writeNull(const std::string& field);
+    bool writeNull(const anch::json::FieldName& field);
 
     /*!
      * Write empty collection according to options.\n
@@ -136,7 +139,7 @@ namespace anch::json {
      *
      * \param field the field name
      */
-    bool writeEmptyArray(const std::string& field);
+    bool writeEmptyArray(const anch::json::FieldName& field);
 
     /*!
      * Write empty object (map) according to options.\n
@@ -144,47 +147,62 @@ namespace anch::json {
      *
      * \param field the field name
      */
-    bool writeEmptyObject(const std::string& field);
+    bool writeEmptyObject(const anch::json::FieldName& field);
 
     /*!
-     * Write field and add ':' into output stream.\n
-     * Call \c next() to add ',' or not before field
+     * Write field prepared for writing ( \c "name": ) with ',' before it when it is not the first field of the
+     * object
+     *
+     * \param field the field name
+     *
+     * \since 0.5
+     */
+    void writeField(const anch::json::FieldName& field);
+
+    /*!
+     * Write field and add ':' into output stream, with ',' before it when it is not the first field of the
+     * object.\n
+     * The field name is escaped on each call: names known in advance are written faster from a
+     * \ref anch::json::FieldName .
      *
      * \param field the field
      */
-    void writeField(const std::string& field);
+    void writeField(std::string_view field);
 
     /*!
-     * Write field without escaping it and add ':' into output stream.\n
-     * Field has to be already escaped (it can contain formatting such as console colors).\n
-     * Call \c next() to add ',' or not before field
+     * Write field without escaping it and add ':' into output stream, with ',' before it when it is not the
+     * first field of the object.\n
+     * Field has to be already escaped (it can contain formatting such as console colors).
      *
      * \param field the field
      */
     void writeRawField(std::string_view field);
 
     /*!
-     * Write begin array ('[') and push first field in context
+     * Write begin array ('['): its first value is written without separator
      */
     void beginArray();
 
     /*!
-     * Write end array (']') and pop first field from context
+     * Write end array (']')
      */
     void endArray();
 
     /*!
-     * Write begin array ('{') and push first field in context
+     * Write begin object ('{'): its first field is written without separator
      */
     void beginObject();
 
     /*!
-     * Write end array ('}') and pop first field from context
+     * Write end object ('}')
      */
     void endObject();
 
     /*!
-     * Write field/value delimiter (',') according to context (first field or not)
+     * Write field/value delimiter (',') according to context (first field or value of the current object or
+     * array or not).\n
+     * Has to be called before each value of an array, and before each field of an object (field writing methods
+     * call it).
      */
     void next();
 

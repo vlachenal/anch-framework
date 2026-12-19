@@ -24,6 +24,39 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   it comes.
 - anch-sql: `ResultSet::readString` virtual method (drivers): reads a column as `std::string` for
   `ResultSet::get<std::string>`.
+- anch-log: writers receive each message as an `anch::log::Record` (logger name, level, message):
+  `Writer::write(const Record&)` replaces `write(const std::string&)` and `Writer::format(record, line)` appends the
+  log line to a string. The level and the logger name are no longer put in the MDC (`$C{level}` and `$C{logger}`
+  patterns: use `$p` and `$c`). Pattern items (`anch::log::fmt::IFormatter`) append to the line
+  (`format(const Record&, std::string&)`): `formatValue`, `getType` and `FormatterType` are removed.
+  `Logger::write` takes a `std::string_view`.
+- anch-date: `IDatePartFormatter::format` (custom parts of `DateFormatter`) appends to a `std::string` instead of
+  writing in a `std::ostream`, and can throw `std::bad_alloc`.
+- anch-json: names of described fields are prepared once (`anch::json::FieldName`): `GenericMapper::serialize(field,
+  value, context)` and `WriterContext::writeNull`, `writeEmptyArray` and `writeEmptyObject` take a
+  `const FieldName&` ; `WriterContext::writeField(std::string_view)` still writes names known at run time (map keys).
+- anch-sql: result sets keep the names of their columns in a list (`ResultSet::_columnNames`, protected member
+  filled by drivers) instead of the `_fields` map.
+- anch-sql: without transaction, `Connection::batchUpdate` executes a batch of several values in its own
+  transaction: an error (of the database, of the mapper, ...) leaves none of its rows (each value was committed on
+  its own and an error left the rows of the previous values). In a transaction, the rows of a batch are still part
+  of it.
+- anch-sql: a transaction begins on the database with its first statement: `Connection::startTransaction` (and
+  `begin`) sends nothing and the error to begin it, if any, is raised by the first statement ; `commit` and
+  `rollback` of a transaction without statement send nothing (PostgreSQL `now()` gives the time of the first
+  statement).
+- anch-sql: the PostgreSQL driver needs libpq 14 or later (pipeline mode) ; `PostgreSQLPreparedStatement` is built
+  with its `PostgreSQLConnection` instead of the `PGconn*`.
+- anch-rest: `Headers` keeps the header fields (name and value) in insertion order instead of a `std::map` of the
+  values by name (`Headers::Map` is removed): headers are iterated by field, one by value
+  (`for(const auto& [name, value] : headers)`, `Headers::Field`), `getAll` returns `std::vector<std::string_view>`,
+  `size()` counts the fields, `set()` keeps the place of the first field of the header and `operator==` compares the
+  fields in order (names case insensitive).
+- anch-rest-server: an unknown path is answered with a `404` response instead of an `HttpException` thrown through
+  the filters: filters get it from `next()`, as `405` responses.
+- anch-rest: `Request::getPathParameters()` and `setPathParameters()` use the names and decoded values in pattern
+  order (`std::vector<std::pair<std::string, std::string>>`) instead of a `std::map` ; `Route::handle(Request&)` reads
+  the path parameters in the request (the vector of values argument is removed).
 
 ### Added
 
@@ -75,6 +108,18 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   SQLite3 connections wait for the locks held by other connections instead of failing with `SQLITE_BUSY`.
 - anch-codec: `thriftProtocol` overload on a `TMemoryBuffer`: binary and compact protocols use the buffer directly
   instead of a virtual call to the transport for each value.
+- anch-date: `DateFormatter::append`, appends a formatted date to a string.
+- anch-sql: drivers can execute the values of a batch together (`Connection::executeBatch`, protected virtual
+  method: values bound one after the other by a function) ; `Connection::ensureBegun`,
+  `PreparedStatement::prepareExecution` and `PreparedStatement::reshapes` (protected).
+- anch-json: `FieldName` (field name escaped and quoted once) and `WriterContext::writeField(const FieldName&)`.
+- anch-rest: `Headers::count` (number of values of a header), `Headers::reserve`, `anch::rest::equalsIgnoreCase`
+  (header names, authentication schemes).
+- anch-codec: `ValueContentType` concept (codecs which give the content type of each value, such as multipart).
+- Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
+  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
+  the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
+  PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in `performance.todo`.
 
 ### Changed
 
@@ -88,11 +133,62 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
 - anch-json: serialization writes in a buffer of the writer context instead of a stream buffer call for each token,
   and looks for characters to escape 8 bytes at a time: list of 1001 objects written about 24 % faster.
+- Hardening options (`ANCH_HARDENING`): `-fstack-protector-strong` instead of `-fstack-protector-all`, without
+  `-ftrapv` (signed integer overflows no longer abort the process: they are checked by UndefinedBehaviorSanitizer in
+  the `asan`, `asan-clang` and `fuzz` presets), with `-fstack-clash-protection`, `-fcf-protection` (x86) and
+  `_FORTIFY_SOURCE=3` (level 2 with glibc < 2.34). Integer conversions and RFC 3339 parsing are about 4 times
+  faster, a REST request of one object and a formatted log message about 8 % faster (micro-benchmarks median: 4 %).
+- anch-utils: `ResourcePool` lends the last released resource first (LIFO, it was FIFO): the most recently used
+  resources stay warm (database connection caches) while the others stay idle, and the pool no longer allocates
+  memory while resources are borrowed and released. Waiting borrowers are still served in arrival order.
+- anch-date: numbers written without `std::format` in RFC 3339 formatting and in `DateFormatter`:
+  `rfc3339::formatDateTime` about 14 times faster in UTC (7 times with the local offset), `rfc3339::formatDate`
+  18 times, `DateFormatter::format` 5 times (JSON writing of an object with a date about 30 % faster, REST request
+  of one object about 10 %).
+- anch-log: level methods concatenate messages in a stream reused by the thread, writers format lines in a reused
+  string without stream and receive the level and the logger name instead of reading them in the MDC: a formatted
+  message is about 4 times faster (1.1 µs to 0.29 µs) and no longer allocates memory, a message written in a file
+  1.6 times faster, by the low priority writer 3 times ; a disabled level costs a comparison (`Logger::isEnabled`
+  is inline).
+- anch-json: names of described fields are escaped once, separators are tracked without `std::deque` (no memory
+  allocation to write an object in a stream), strings are read 8 bytes at a time and fields of described objects
+  are looked up from the field which follows the last one found (instead of a `std::map`): objects are written
+  about 20 % faster and read 15 to 20 % faster.
+- anch-val: code points of `minLength` and `length` constraints are counted 8 bytes at a time.
+- anch-codec: `MediaType::parse` and `MediaType::parseAccept` without intermediate vectors (an `Accept` header of
+  a browser is parsed and negotiated about twice faster, with one memory allocation instead of 15) ; codec media
+  types are parsed once (`contentTypeOf`, `Codecs`). REST requests of one object are about 10 % faster, of a list
+  of 1001 objects 16 %.
+- anch-sql: SQLite connections are opened in multi-thread mode (`SQLITE_OPEN_NOMUTEX`: SQLite does not lock them, a
+  connection is used by one thread at a time as every connection) and read texts without intermediate
+  `anch::sql::Value` ; prepared statements keep their parameters values (strings reuse their buffers) and their
+  sending arrays between executions, PostgreSQL strings and bytes are sent without copy ; result sets keep their
+  columns names in a list (one memory allocation instead of one per column). SQLite: 1001 rows read 40 % faster, a
+  query of one row 18 % (11 memory allocations to 7) ; PostgreSQL: client CPU time of a query of one row 5 % lower
+  (16 memory allocations to 7).
+- anch-sql: PostgreSQL sends `START TRANSACTION` with the first prepared statement of a transaction, and the values of
+  a batch together, with the `START TRANSACTION` and the `COMMIT` of its own transaction, in one round trip (libpq
+  pipeline mode): a transaction of 3 inserts takes 4 round trips instead of 5 (client CPU time 16 % lower), an insert
+  and a batch of 2 rows in a transaction 3 instead of 5 (30 %), a batch of 100 rows without transaction 1 round trip
+  and 1 commit instead of 100 (34 ms to 0.9 ms with a local server). SQLite: batch of 100 rows about 37 % faster (one
+  transaction).
+- anch-rest: routes are searched on the request path segments without copy (decoded copies only for a
+  percent-encoded path) nor exception (`404` response), path parameters are kept in a vector ; headers are fields in
+  a vector (case insensitive comparison without intermediate ordering) ; an `Accept` header is parsed in place ; the
+  content type of an endpoint response is formatted once by codec and a body writer owns the endpoint result (no
+  shared copy) ; the nginx bridge reuses the reading and writing areas of each thread. Request of one object about
+  40 % faster (2.1 µs to 1.3 µs, 50 memory allocations to 19 ; by the nginx bridge 2.4 µs to 1.5 µs), creation 30 %,
+  unknown object 50 %, unknown path 8 times (2.3 µs to 0.29 µs, 22 memory allocations to 4).
 
 ### Fixed
 
 - anch-rest: `rest/anch_rest_nginx.h` (nginx module C ABI, included by `rest/nginxApplication.hpp`) is installed
   with the public headers: nginx applications could not be built with an installed framework.
+- anch-sql: columns of the same name (joins: `SELECT c.id, c.name, a.id, a.street`): result sets counted the
+  distinct names only, the following columns could not be read by index (`Index out of range`) and
+  `ResultSet::columns` lost them. `columnIndex` and `get` by name still give the last column of a name.
+- anch-sql: a PostgreSQL result set read until its end and deleted after another statement of its connection read
+  the results of this statement, which were lost (empty result set, without error).
 
 ## [0.4.0] - 2026-12-12
 

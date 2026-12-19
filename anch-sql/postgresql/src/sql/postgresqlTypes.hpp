@@ -221,24 +221,25 @@ namespace anch::sql::postgresql {
    *
    * \param value the value (not \c NULL )
    * \param type the expected type identifier
+   * \param out the binary value (replaced: its buffer is reused)
    *
-   * \return the binary value, \c std::nullopt when the value is sent as text (strings, other types, integers out of
-   *         the range of the expected type: the server reports the error)
+   * \return \c false when the value is sent as text (strings, other types, integers out of the range of the expected
+   *         type: the server reports the error)
    */
-  inline std::optional<std::string>
-  encode(const anch::sql::Value& value, Oid type) {
-    return std::visit([type](const auto& val) -> std::optional<std::string> {
+  inline bool
+  encode(const anch::sql::Value& value, Oid type, std::string& out) {
+    out.clear();
+    return std::visit([type, &out](const auto& val) -> bool {
       using T = std::decay_t<decltype(val)>;
-      std::string out;
       if constexpr(std::is_same_v<T, bool>) {
 	if(type == BOOL_OID) {
 	  out.push_back(val ? '\1' : '\0');
-	  return out;
+	  return true;
 	}
       } else if constexpr(std::is_same_v<T, int64_t> || std::is_same_v<T, uint64_t>) {
 	if constexpr(std::is_same_v<T, uint64_t>) {
 	  if(val > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-	    return std::nullopt;
+	    return false;
 	  }
 	}
 	const int64_t number = static_cast<int64_t>(val);
@@ -246,68 +247,71 @@ namespace anch::sql::postgresql {
 	case INT2_OID:
 	  if(std::in_range<int16_t>(number)) {
 	    putBigEndian(out, std::bit_cast<uint16_t>(static_cast<int16_t>(number)), 2);
-	    return out;
+	    return true;
 	  }
 	  break;
 	case INT4_OID:
 	  if(std::in_range<int32_t>(number)) {
 	    putBigEndian(out, std::bit_cast<uint32_t>(static_cast<int32_t>(number)), 4);
-	    return out;
+	    return true;
 	  }
 	  break;
 	case INT8_OID:
 	  putBigEndian(out, std::bit_cast<uint64_t>(number), 8);
-	  return out;
+	  return true;
 	default:
 	  break;
 	}
       } else if constexpr(std::is_same_v<T, double>) {
 	if(type == FLOAT8_OID) {
 	  putBigEndian(out, std::bit_cast<uint64_t>(val), 8);
-	  return out;
+	  return true;
 	}
 	if(type == FLOAT4_OID) {
 	  putBigEndian(out, std::bit_cast<uint32_t>(static_cast<float>(val)), 4);
-	  return out;
+	  return true;
 	}
       } else if constexpr(std::is_same_v<T, anch::sql::Bytes>) {
-	return std::string(reinterpret_cast<const char*>(val.data()), val.size()); // bytea (raw bytes otherwise)
+	out.assign(reinterpret_cast<const char*>(val.data()), val.size()); // bytea (raw bytes otherwise)
+	return true;
       } else if constexpr(std::is_same_v<T, anch::date::Date>) {
 	if(type == DATE_OID) {
 	  const int64_t days = static_cast<std::chrono::sys_days>(val).time_since_epoch().count() - EPOCH_DAYS;
 	  if(std::in_range<int32_t>(days)) {
 	    putBigEndian(out, std::bit_cast<uint32_t>(static_cast<int32_t>(days)), 4);
-	    return out;
+	    return true;
 	  }
 	}
       } else if constexpr(std::is_same_v<T, anch::date::Time>) {
 	if(type == TIME_OID) {
 	  const int64_t micro = std::chrono::duration_cast<std::chrono::microseconds>(static_cast<std::chrono::nanoseconds>(val)).count();
 	  putBigEndian(out, std::bit_cast<uint64_t>(micro), 8);
-	  return out;
+	  return true;
 	}
       } else if constexpr(std::is_same_v<T, anch::date::OffsetTime>) {
 	if(type == TIMETZ_OID) { // local time and zone in seconds west of UTC
 	  const int64_t micro = std::chrono::duration_cast<std::chrono::microseconds>(static_cast<std::chrono::nanoseconds>(val.time())).count();
 	  putBigEndian(out, std::bit_cast<uint64_t>(micro), 8);
 	  putBigEndian(out, std::bit_cast<uint32_t>(static_cast<int32_t>(-val.offset().count() * 60)), 4);
-	  return out;
+	  return true;
 	}
       } else if constexpr(std::is_same_v<T, anch::date::DateTime>) {
 	if(type == TIMESTAMP_OID || type == TIMESTAMPTZ_OID) { // timestamp: UTC
 	  putBigEndian(out, std::bit_cast<uint64_t>(toPostgresMicroseconds(val)), 8);
-	  return out;
+	  return true;
 	}
 #ifdef ANCH_UUID
       } else if constexpr(std::is_same_v<T, anch::UUID>) {
 	if(type == UUID_OID) {
 	  const std::array<uint8_t,16> bytes = val.toBytes();
-	  return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+	  out.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+	  return true;
 	}
 #endif
       }
-      static_cast<void>(type);
-      return std::nullopt;
+      static_cast<void>(type); // captures unused by some branches (Clang)
+      static_cast<void>(out);
+      return false;
     }, value);
   }
 

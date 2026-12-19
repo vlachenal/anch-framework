@@ -61,15 +61,57 @@ void
 testHeaders() {
   Headers headers;
   headers.add("Accept", "application/json");
-  headers.add("accept", "text/plain");
   headers.set("Content-Type", "text/plain");
+  headers.add("accept", "text/plain");
   anch::ut::assertThat(headers.has("ACCEPT"), "Header names have to be case insensitive");
-  anch::ut::assertThat(headers.getAll("Accept").size() == 2, "Accept has {} value(s)", headers.getAll("Accept").size());
+  anch::ut::assertThat(headers.count("Accept") == 2 && headers.getAll("Accept") == std::vector<std::string_view>{"application/json", "text/plain"},
+		       "Accept has {} value(s)", headers.count("Accept"));
   anch::ut::assertThat(headers.format("accept") == "application/json, text/plain", "Unexpected joined values '{}'", headers.format("accept").value_or(""));
+  // Fields in insertion order, one by value
+  auto fields = [&headers]() {
+    std::string res;
+    for(const auto& [name, value] : headers) {
+      res += name + ": " + value + '\n';
+    }
+    return res;
+  };
+  anch::ut::assertThat(headers.size() == 3 && fields() == "Accept: application/json\nContent-Type: text/plain\naccept: text/plain\n",
+		       "Unexpected fields:\n{}", fields());
+  // set() replaces the values in place of the first one
+  headers.set("ACCEPT", "*/*");
+  anch::ut::assertThat(fields() == "Accept: */*\nContent-Type: text/plain\n", "Unexpected fields after set():\n{}", fields());
   headers.set("content-type", "application/json");
   anch::ut::assertThat(headers.get("Content-Type") == "application/json", "set() has to replace values");
-  anch::ut::assertThat(headers.remove("CONTENT-TYPE") && !headers.has("Content-Type"), "remove() has to remove header");
-  anch::ut::assertThat(!headers.get("X-Unknown").has_value() && headers.getAll("X-Unknown").empty(), "Unknown header has no value");
+  anch::ut::assertThat(headers.remove("CONTENT-TYPE") && !headers.has("Content-Type") && !headers.remove("Content-Type"),
+		       "remove() has to remove header");
+  anch::ut::assertThat(!headers.get("X-Unknown").has_value() && headers.getAll("X-Unknown").empty() && headers.count("X-Unknown") == 0,
+		       "Unknown header has no value");
+  // Same fields in the same order, names are case insensitive
+  Headers other;
+  other.reserve(2);
+  other.add("accept", "*/*");
+  anch::ut::assertThat(other == headers && other.size() == 1, "Headers have to be equal");
+  other.add("Vary", "Origin");
+  anch::ut::assertThat(!(other == headers), "Headers have to be different");
+  anch::ut::assertThat(anch::rest::equalsIgnoreCase("Content-Length", "content-LENGTH") && !anch::rest::equalsIgnoreCase("Content-Length", "Content-Lengths"),
+		       "Names have to be compared case insensitively");
+  // Name given by a view on a field of the headers: fields are moved by set() and remove() (long names are allocated)
+  Headers aliased;
+  for(const char* name : {"X-Long-Header-Name", "X-Other-Long-Header", "x-long-header-name", "X-Third-Long-Header", "X-LONG-HEADER-NAME"}) {
+    aliased.add(name, "v");
+  }
+  Headers replaced = aliased;
+  replaced.set(std::next(replaced.begin(), 2)->name, "w");
+  aliased.remove(aliased.begin()->name);
+  auto names = [](const Headers& values) {
+    std::string res;
+    for(const auto& [name, value] : values) {
+      res += name + '=' + value + ';';
+    }
+    return res;
+  };
+  anch::ut::assertThat(names(replaced) == "X-Long-Header-Name=w;X-Other-Long-Header=v;X-Third-Long-Header=v;", "Unexpected fields after set() of a field name: {}", names(replaced));
+  anch::ut::assertThat(names(aliased) == "X-Other-Long-Header=v;X-Third-Long-Header=v;", "Unexpected fields after remove() of a field name: {}", names(aliased));
 }
 
 void
@@ -106,6 +148,13 @@ testResponse() {
   anch::ut::assertThat(copyOut.str() == "created", "Copied response has to keep its body");
   response.clearBody();
   anch::ut::assertThat(!response.hasBody() && response.getHeaders().has("Content-Type"), "clearBody() has to keep headers");
+  // Body content or body writer
+  anch::ut::assertThat(copy.content() == "created" && Response().body("").hasBody() && !Response().hasBody(), "Empty content is a body");
+  Response streamed = Response().stream([](std::ostream& output) { output << "streamed"; });
+  anch::ut::assertThat(streamed.hasBody() && streamed.content() == "streamed", "Body writer has to write the content");
+  streamed.body("replaced");
+  anch::ut::assertThat(streamed.content() == "replaced", "Body content has to replace the body writer");
+  anch::ut::assertThat(!Response().body("x").stream(nullptr).hasBody(), "Empty body writer has to remove the body");
 }
 
 void
@@ -164,7 +213,7 @@ testSetCookie() {
   }
   // Cookies are added, one header by cookie
   const Response response = Response().cookie({.name = "a", .value = "1"}).cookie({.name = "b", .value = "2"});
-  const std::vector<std::string>& values = response.getHeaders().getAll("Set-Cookie");
+  const std::vector<std::string_view> values = response.getHeaders().getAll("Set-Cookie");
   anch::ut::assertThat(values.size() == 2 && values[0].starts_with("a=1;") && values[1].starts_with("b=2;"), "{} cookies", values.size());
 }
 

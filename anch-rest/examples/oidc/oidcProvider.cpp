@@ -557,7 +557,7 @@ namespace {
     authenticate(const Request& request, const Form& form) const {
       std::string id = parameter(form, "client_id");
       std::string secret = parameter(form, "client_secret");
-      const std::vector<std::string>& headers = request.getHeaders().getAll(anch::rest::header::AUTHORIZATION);
+      const std::vector<std::string_view> headers = request.getHeaders().getAll(anch::rest::header::AUTHORIZATION);
       if(!headers.empty()) {
 	if(headers.size() > 1 || !headers.front().starts_with("Basic ") || !secret.empty()) {
 	  throw TokenError{"invalid_request", "one client authentication is expected"};
@@ -565,7 +565,7 @@ namespace {
 	// Form encoded identifier and secret: read as the form "identifier=secret"
 	Form credentials;
 	try {
-	  std::string text = anch::crypto::Base64::decode(headers.front().substr(6));
+	  std::string text = anch::crypto::Base64::decode(std::string(headers.front().substr(6)));
 	  const std::size_t colon = text.find(':');
 	  if(colon == std::string::npos) {
 	    throw std::invalid_argument("Basic");

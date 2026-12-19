@@ -110,7 +110,7 @@ namespace anch {
 
   template<anch::Validable T, typename C, std::shared_ptr<T>(*make_ptr)(const C&)>
   ResourcePool<T,C,make_ptr>::~ResourcePool() {
-    std::deque<std::shared_ptr<T>> availables;
+    std::vector<std::shared_ptr<T>> availables;
     {
       std::lock_guard<std::mutex> lock(_state->_mutex);
       _state->_closed = true;
@@ -143,9 +143,9 @@ namespace anch {
     }
     ++state._used;
     std::shared_ptr<T> ptr;
-    if(!state._availables.empty()) {
-      ptr = std::move(state._availables.front());
-      state._availables.pop_front();
+    if(!state._availables.empty()) { // last released resource (LIFO)
+      ptr = std::move(state._availables.back());
+      state._availables.pop_back();
     }
     state.notifyFirstWaiter(); // other resources can be ready for next borrower
     if(ptr) {

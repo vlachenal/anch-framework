@@ -76,7 +76,8 @@ FileWriter::FileWriter(const anch::conf::Section& conf):
   _output(),
   _path(),
   _maxSize(0),
-  _maxFiles(1) {
+  _maxFiles(1),
+  _line() {
   // Check file path +
   std::optional<std::string> strPath = conf.getValue<std::string>("path");
   if(!strPath.has_value()) {
@@ -115,17 +116,20 @@ FileWriter::~FileWriter() {
 }
 
 void
-FileWriter::write(const std::string& message) {
-  writeLine(format(message));
+FileWriter::write(const anch::log::Record& record) {
+  _line.clear();
+  format(record, _line);
+  writeLine(_line);
   _output.flush(); // do not lose messages on crash
 }
 
 void
-FileWriter::writeLine(const std::string& line) {
+FileWriter::writeLine(std::string_view line) {
   if(!_output.is_open()) {
     return;
   }
-  _output << line << '\n';
+  _output.write(line.data(), static_cast<std::streamsize>(line.size()));
+  _output.put('\n');
   if(rotate()) {
     rotateFiles();
   }

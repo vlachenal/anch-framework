@@ -1,12 +1,513 @@
-Performances de la pile serveur (anch-sql, anch-utils, anch-rest/nginx) (analyse du 2026-12-14)
-=============================================================================================
+Performances d'AnCH Framework
+=============================
+
+Partie A : CPU par appel des bibliothèques, micro-benchmarks (analyse du 2026-12-18, PR #84 ; bilan du 2026-12-19)
+Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14)
+Statut : « lecture » = déduit du code et des mesures globales, pas encore profilé ; « vérifié » = mesuré ;
+« fait » = livré.
+
+
+Partie A. CPU par appel des bibliothèques (analyse du 2026-12-18)
+=================================================================
+
+But : meilleur compromis lisibilité / maintenabilité / performance, des bibliothèques de bas niveau
+(utilitaires, logs, dates, formats) jusqu'à l'exposition des endpoints. Une PR en brouillon, un commit relu
+par phase.
+
+Outil de mesure : bench/ (option ANCH_BUILD_BENCH, preset bench = release + bench/, sans tests)
+-----------------------------------------------------------------------------------------------
+- Un exécutable par domaine : anch-bench-utils, -log, -date, -uuid, -json, -codec, -sql, -rest.
+- Tours calibrés (7 x 100 ms par défaut) après une chauffe du processeur ; résultats : médiane du temps réel
+  par opération, temps CPU du thread (CLOCK_THREAD_CPUTIME_ID), allocations par opération (operator new
+  remplacé dans l'exécutable, compte aussi celles des bibliothèques partagées).
+- Options : -f filtre, -r tours, -t durée d'un tour (ms), -o CSV (ajout), -b CSV de référence (écart en %),
+  -q passage court (tests CTest bench-<nom>, label bench, quand les tests sont aussi construits).
+- PostgreSQL mesuré quand ANCH_BENCH_POSTGRESQL=user:password@host:port/database (sinon SQLite en mémoire).
+- Données : clients du bench Java vs C++ (Customer, Address, Phone ; contraintes anch-val ; date de naissance).
+- Méthode : processus épinglé sur un cœur (taskset -c 4), versions avant / après lancées en alternance.
+  Machine : portable AMD Ryzen 5 5600H, gouverneur powersave : ±3 % entre deux passages.
+
+Mesures de référence (master f504d3a9, preset bench, GCC 16.2, durcissement actuel) — vérifié
+---------------------------------------------------------------------------------------------
+Temps réel par opération (allocations par opération) :
+- utils : emprunt / retour d'un ResourcePool 21 ns (0,03 : la file FIFO, std::deque de std::shared_ptr,
+  alloue un bloc toutes les 32 opérations) ; ThreadPool 1000 tâches 92 µs (89) ; percentDecode 78 ns (1) ;
+  percentEncode 107 ns (2) ; tryConvert<int64_t> 34 ns.
+- log : niveau désactivé 2,6 ns ; message formaté avec "$D{...} [$t] $p $c - $m" 1 230 ns (4), dont ~870 ns
+  pour les éléments autres que le message ; écrit dans un fichier 2,8 µs ; à 4 threads 2,9 µs ; writer basse
+  priorité 2,6 µs.
+- date : DateFormatter format 620 à 740 ns, parse 1 750 ns ; rfc3339 formatDateTime UTC 400 ns, local 620 ns,
+  formatDate 160 ns, parseDateTime 96 ns, parseDate 27 ns.
+- uuid : random 42 ns ; toString 17 ns (1) ; parse 19 ns.
+- json : client complet (456 octets) écrit en 630 ns (2), lu en 1 320 ns (18), lu sans contraintes 1 000 ns
+  (12) ; liste de 1001 clients (112 Ko) écrite en 88 µs, lue en 432 µs (1031).
+- codec : MediaType::parse 123 ns (3) ; Accept d'un navigateur analysé et négocié 765 ns (15) ; Accept JSON
+  156 ns (4).
+- sql SQLite en mémoire : requête d'une ligne 1,4 µs (11) ; 1001 lignes 285 µs (1007) ; update 1,3 µs (9) ;
+  transaction de 3 insertions 12,9 µs (32).
+- sql PostgreSQL local : requête d'une ligne 25,5 µs réel / 8,2 µs CPU (16) ; 1001 lignes 310 / 169 µs ;
+  update 356 / 14 µs ; transaction de 3 insertions 484 / 58 µs (50). Le temps réel des écritures est celui du
+  COMMIT côté serveur (écriture du WAL), pas celui du client.
+- rest, Api::handle sans réseau : GET /rest/customer/{id} 2,8 µs (56) ; client inconnu 1,3 µs (31) ; POST
+  3,1 µs (48) ; liste de 1001 clients 135 µs (1048) ; route inconnue 2,4 µs (22, dont ~1,1 µs d'exception) ;
+  par le pont nginx (module simulé) : GET 3,3 µs (62), POST 3,8 µs (55), liste 134 µs.
+
+Profils (perf record -e cycles:u) — vérifié
+-------------------------------------------
+- log : 35 % dans std::format (éléments de date de DateFormatter : format_to avec largeur dynamique, chaîne de
+  format analysée à chaque appel), 17 % dans les flux (deux ostringstream par message : le message, puis la
+  ligne formatée). Logger::write met "level" et "logger" dans le MDC (std::map) à chaque message, relus par
+  Writer::format (MDC.get().at puis LABEL_LEVEL.at).
+- json, lecture d'un client : 27 % dans lexStringContent (parcours des chaînes octet par octet avec une table),
+  13 % d'allocations, 3 % de std::regex (contrainte pattern du code postal) ; champs cherchés dans une std::map.
+- json, écriture de la liste : valeurs chaînes 20 %, noms de champs 14 % (échappés et mis entre guillemets à
+  chaque écriture), tableaux vides 6 %, std::function des champs 13 %.
+- rest, GET d'un client : allocations 16 % ; en-têtes 12 % (std::map insensible à la casse, vecteur de valeurs
+  par en-tête) ; types de médias 10 % (MediaType::parse / parseAccept / split / toLower / negotiate ;
+  contentTypeOf<C> analyse le type du codec à chaque réponse) ; routage 9 % (Api::match, std::function
+  récursive, découpage du chemin) ; date de naissance 6 % (rfc3339::formatDate par std::format) ; noms de
+  champs JSON 5 %.
+- sql SQLite, 1001 lignes : getValue 15 % (std::string par colonne texte), verrous 14 % (connexions ouvertes en
+  mode sérialisé : un mutex à chaque appel sqlite3_column_*).
+- sql PostgreSQL, requête d'une ligne : CPU client partagé entre noyau (send / recv) 26 %, libpq 19 %, libc
+  19 % et anch-sql 16 % (clearParameters, bind, Parameters::put, set(Parameters), cache des requêtes).
+
+Options de durcissement (Release) — vérifié
+-------------------------------------------
+cmake/AnchHelpers.cmake : -fstack-protector-all --param=ssp-buffer-size=4 -ftrapv, _FORTIFY_SOURCE=2,
+-z relro -z now. Temps réel (ns, µs pour la liste) des variantes, passages alternés :
+
+  benchmark                 actuel  sans -ftrapv  -strong sans -ftrapv  sans durcissement
+  tryConvert<int64_t>           34             9                     8                  8
+  rfc3339 parseDateTime         96            21                    20                 20
+  percentDecode                 78            63                    62                 61
+  log, message formaté        1227          1170                  1143               1149
+  json, écriture client        629           603                   580                579
+  rest, GET client            2801          2836                  2648               2658
+  rest, liste 1001 (µs)        135           132                   125                126
+
+- -ftrapv : chaque opération signée appelle une fonction de libgcc (__addvdi3, __mulvdi3...) et bloque les
+  optimisations : analyses et conversions de nombres 3 à 4 fois plus lentes. Les dépassements signés sont déjà
+  contrôlés par UBSan (-fsanitize=undefined -fno-sanitize-recover=all) des presets asan, asan-clang et fuzz.
+- -fstack-protector-strong (défaut de GCC dans la plupart des distributions : canari dans les fonctions avec
+  tableaux locaux ou adresses de variables locales) ne coûte rien de mesurable ici ; -all coûte 3 à 7 % de plus
+  sur les chemins JSON et REST.
+
+Plan par phases (une phase = un commit relu, poussé dans la PR en brouillon)
+----------------------------------------------------------------------------
+Chaque phase : mesures avant / après en alternance, tests (MySQL et PostgreSQL quand anch-sql change),
+CHANGELOG (Changed avec les gains mesurés, Breaking changes s'il y a lieu), statuts mis à jour ici.
+Gains attendus : estimations (lecture), remplacées par les mesures à la fin de chaque phase.
+
+Phase 0 — outil de mesure et ce plan — fait (4683640c).
+
+Phase 1 — options de compilation (Q1, Q5) — fait
+- -fstack-protector-strong -fstack-clash-protection, -fcf-protection (x86, vérifié par
+  check_cxx_compiler_flag), _FORTIFY_SOURCE=3 (niveau 2 avec une glibc < 2.34) ; plus de -ftrapv ni de
+  --param=ssp-buffer-size=4 (sans effet hors -fstack-protector).
+- Coût de -fstack-clash-protection, -fcf-protection et _FORTIFY_SOURCE=3 par rapport à -strong seul :
+  0 à 3 %, dans le bruit des mesures (passages alternés) : gardés.
+- CI : workflow build (Arch Linux, GCC et Clang) configuré avec ANCH_BUILD_BENCH : benchmarks compilés et
+  lancés une fois en passage court par les tests (label bench).
+- Mesuré (2 passages alternés de toute la suite, médianes) : -4 % en médiane sur 55 benchmarks ;
+  tryConvert<int64_t> 34 -> 9 ns, rfc3339 parseDateTime 99 -> 19 ns, parseDate 28 -> 7 ns, percentDecode
+  91 -> 63 ns ; message de log formaté -8 % ; GET REST -8 % (pont nginx -7 %) ; écriture JSON d'un client
+  -5 % ; PostgreSQL inchangé (attente du serveur).
+
+Phase 2 — anch-utils, anch-date, anch-log — fait
+- P1 (partie B) : ResourcePool en LIFO (std::vector, back() / pop_back()) ; l'ordre FIFO des emprunteurs en
+  attente reste. Test : la ressource rendue en dernier est la prochaine empruntée.
+- anch-date : nombres à largeur fixe écrits sans std::format (detail::writeDigits, writeFraction, writeOffset
+  dans src/date/detail.hpp) dans rfc3339 et dans les éléments de DateFormatter.
+  Rupture : IDatePartFormatter::format ajoute à une std::string (plus de std::ostream, plus noexcept :
+  std::bad_alloc). Ajout : DateFormatter::append (ajoute la date à une chaîne : ligne de log sans copie).
+  Gardé : l'extension par registerFormatterPart (interface changée, pas supprimée).
+- anch-log (Q2) :
+  - writers : Writer::write(const Record&) (anch::log::Record : nom du logger, niveau, message en
+    std::string_view) ; plus de clés "level" et "logger" dans le MDC ;
+  - éléments du motif : IFormatter::format(record, line) ajoute à la ligne (plus de void* ni de switch sur
+    FormatterType, supprimé) ; FileWriter et ConsoleWriter réutilisent leur ligne (protégée par leur verrou),
+    LowPriorityWriter formate dans une nouvelle chaîne (mise en file) ;
+  - méthodes de niveau : message concaténé dans le flux du thread (Logger::MessageStream : tampon gardé, état
+    de formatage remis à zéro après chaque message, flux propre pour un message journalisé pendant la
+    concaténation d'un autre) ; LogLine (injection par flux) garde son propre flux : une ligne peut traverser
+    un co_await et reprendre sur un autre thread ; elle passe view() au lieu de str() ;
+  - Logger::isEnabled inline, test du niveau séparé de la concaténation (log inline, concatenate) : sans
+    cela, le niveau désactivé passait de 2,6 à 4,1 ns (log n'était plus inliné) ;
+  - inchangé : flush des fichiers après chaque message.
+- Mesuré (2 passages alternés de toute la suite, médianes, phase 1 -> phase 2) :
+  - log : message formaté 1 136 -> 289 ns (4 -> 0 allocation), injection par flux 1 120 -> 346 ns (4 -> 1),
+    motif "$m" seul 341 -> 86 ns, fichier 2 659 -> 1 655 ns (0 allocation), writer basse priorité 2 418 ->
+    789 ns, niveau désactivé 2,6 -> 0,2 ns ;
+  - date : DateFormatter::format 704 -> 128 ns (vers un flux 594 -> 142 ns, une allocation : chaîne
+    temporaire), rfc3339 formatDateTime UTC 376 -> 27 ns, local 578 -> 86 ns, formatDate 154 -> 8,4 ns ;
+  - pool : 20,1 -> 19,1 ns, plus d'allocation ;
+  - effets indirects (date de naissance des clients) : écriture JSON d'un client -30 %, GET REST -10 %
+    (pont nginx -9 %) ;
+  - médiane -2,3 % sur 55 benchmarks (les autres modules ne changent pas : écarts de ±5 % dans le bruit).
+- Hors périmètre : DateFormatter::parse (mktime, hors chemins chauds), ThreadPool.
+
+Phase 3 — anch-json, anch-codec — fait
+Profils de départ (phase 2, hors chauffe du banc) :
+- écriture d'un client : WriterContext::writeField 23 % (nom échappé à chaque écriture : boucle octet par octet
+  pour les noms de moins de 8 caractères), valeurs chaînes 18 %, std::function des champs 10 %, construction
+  du flux 5 % ; 2 allocations par écriture : la std::deque<bool> des séparateurs (tableau des blocs + un bloc).
+- lecture de la liste : lexStringContent 28 % (dont la moitié dans la boucle octet par octet), recherche des
+  champs ~20 % (std::map : arbre parcouru, memcmp de la libc à chaque nœud).
+Fait :
+- anch::json::FieldName (json/fieldName.hpp) : nom du champ et son préfixe JSON ("nom": échappé), construit une
+  fois par ObjectMapper ; WriterContext::writeField(const FieldName&) écrit le préfixe d'un coup. Les noms connus
+  à l'exécution (clés des std::map, anch-oas) passent par writeField(std::string_view), qui échappe.
+  Rupture : GenericMapper::serialize(field, value, context), WriterContext::writeNull, writeEmptyArray et
+  writeEmptyObject (maintenant inline) prennent un const FieldName&.
+- ObjectMapper : fonctions d'écriture appelées avec le FieldName de leur champ (std::function<bool(const T&,
+  const FieldName&, WriterContext&)>) : les lambdas ne copient plus la clé (les plus simples tiennent dans le
+  stockage local de std::function).
+- WriterContext : std::deque<bool> remplacée par un booléen (premier élément du conteneur courant) et une
+  profondeur (indentation) : fermer un conteneur revient au parent, qui a déjà au moins un élément (celui qu'on
+  ferme, précédé de next()). Sorties compacte et indentée identiques octet par octet à la phase 2 (test
+  json-ser-prettify : l'indentation n'était pas testée).
+- Lecture : lexStringContent cherche le prochain caractère d'arrêt 8 octets à la fois (guillemet, \, caractères
+  de contrôle dont la sentinelle '\0', octets non ASCII), dans les limites du tampon ; lecteurs dans un
+  std::vector dans l'ordre d'enregistrement, recherche à partir du champ qui suit le dernier trouvé (une
+  comparaison par champ pour un JSON écrit avec la même description).
+- anch-val (ajout au plan) : codePoints (minLength, length) compte les octets de continuation 8 à la fois : la
+  boucle vectorisée par GCC traite octet par octet les chaînes de moins de 16 octets (~14 ns pour un nom de
+  12 octets, 7 % de la lecture de la liste).
+- anch-codec : MediaType::parse et parseAccept découpent les parties une à une (plus de vecteur), q lu pendant
+  l'analyse (plus d'insertion puis de suppression dans la std::map), vecteur réservé, tri seulement si les
+  qualités ne sont pas décroissantes (std::stable_sort alloue un tampon) ; detail::codecMediaType<C>() : type
+  de média du codec analysé une fois (variable statique locale, comme les mappers d'anch::json::Factory),
+  utilisé par contentTypeOf<C> et Codecs.
+- Tests : json-ser-field-names, json-ser-prettify, json-deser-fields-order ; Accept (q insensible à la casse,
+  entre guillemets, paramètres après q, séparateurs entre guillemets, ordre stable) ; codePoints sur plusieurs
+  blocs de 8 octets.
+- Écarté : lecture des éléments d'un std::vector en place (emplace_back puis lecture) : 0 % sur la liste,
+  -4 à -7 % (bruité) sur la liste complète, pour un try / catch et un cas particulier de std::vector<bool>.
+- Gardés : std::function des champs (lisibilité des descriptions d'objets), std::regex des contraintes pattern.
+- Mesuré (2 passages alternés de toute la suite, médianes, phase 2 -> phase 3) :
+  - json : écriture d'un client 494 -> 397 ns (3 -> 1 allocation ; vers un flux 398 -> 312 ns, 2 -> 0), liste
+    de 1001 clients 83,3 -> 65,1 µs (-22 %, plus d'allocation), liste complète 35,8 -> 28,7 µs ; lecture d'un
+    client 1 272 -> 1 057 ns (-17 %, sans contraintes -19,5 %), liste 439 -> 375 µs (-15 %), liste complète
+    131 -> 112 µs (-15 %) ;
+  - codec : MediaType::parse 116 -> 98 ns (3 -> 1 allocation), Accept d'un navigateur analysé et négocié
+    731 -> 377 ns (15 -> 1), Accept JSON 153 -> 90 ns (4 -> 1) ;
+  - effets sur REST : GET d'un client 2 384 -> 2 101 ns (-12 %, 56 -> 50 allocations), POST -10 %, liste de
+    1001 clients -16 % ; pont nginx : GET -9,5 %, POST -8 %, liste -17 % ;
+  - médiane -0,2 % sur 55 benchmarks (les autres modules ne changent pas).
+  - SQLite : +3 à +12 % entre les deux builds alors que le code est identique (sections .text des bibliothèques
+    et du banc identiques octet par octet, mêmes adresses) ; test A/A (même binaire deux fois) : -10,8 % sur
+    query-list-1001, qui a deux régimes (~237 et ~265 µs) ; écarts d'emplacement mémoire, pas de code.
+- anch-oas (demandé le 2026-12-18) : SecurityRequirementsMapper::serializeValue appelait next() avant writeField
+  (virgule en trop : [{,"a":[],,"b":[...]}], illisible) ; corrigé. Pas de test permanent : ce mapper n'est
+  joignable par aucune API publique (anch-oas ne fait que lire les documents) ; vérifié par un programme
+  ponctuel qui inclut spec.cpp (écriture puis relecture d'exigences à plusieurs schémas, avant / après).
+
+Phase 4 — anch-sql — fait
+- SQLite : SQLITE_OPEN_NOMUTEX (Q3) ; textes lus sans anch::sql::Value intermédiaire (readString, comme le
+  pilote PostgreSQL).
+- Allocations à chaque exécution : PreparedStatement (reshape, Parameters, clearParameters), bindParamsAndSend
+  (vecteurs gardés par la requête préparée).
+- P2 (partie B : pipeline libpq pour batchUpdate, BEGIN différé), commit séparé (Q4).
+  Attendu : SQLite 1001 lignes -15 %, requête d'une ligne -20 % de CPU ; transaction de 3 insertions en 3
+  allers-retours au lieu de 5.
+Profils de départ (phase 3, hors chauffe du banc) :
+- SQLite, 1001 lignes : SQLite3ResultSet::getValue 15 % (std::string dans une anch::sql::Value, puis déplacée),
+  verrous ~12 % (pthread_mutex_lock, sqlite3_mutex_enter / leave : connexion en mode sérialisé), readString
+  5 %, sqlite3_column_* 6 %.
+- SQLite, requête d'une ligne (11 allocations) : petites allocations partout : Parameters (copie de la liste
+  d'initialisation, valeur copiée deux fois), set (valeurs libérées par clearParameters puis copiées), reshape
+  (vecteur de formes à chaque exécution), résultat (std::map des colonnes : un nœud par colonne).
+- Vu en lisant : ResultSet::_fields (std::map nom -> indice) perd les colonnes de même nom : SELECT 1 AS a,
+  2 AS a, 3 AS b donne 2 champs, l'indice 2 (b) est refusé (« Index out of range ») et columns() rend
+  ['', 'a'] ; cas des jointures (SELECT c.id, c.name, a.id, a.street : street inaccessible). Défaut de 0.4.0.
+Conception, 4a (premier commit) :
+- SQLite : SQLITE_OPEN_NOMUTEX (mode multi-thread : une connexion et ses requêtes préparées ne servent qu'à un
+  thread à la fois, ce qu'impose déjà Connection, dont le cache de requêtes n'a pas de verrou ; documenté) ;
+  SQLite3ResultSet::readString copie le texte de la colonne directement.
+- ResultSet : colonnes dans un std::vector<std::string> (_columns, dans l'ordre) au lieu de la std::map
+  (_fields) : une allocation par résultat au lieu d'une par colonne ; toutes les colonnes sont lisibles par
+  indice, columns() les rend toutes, columnIndex et get par nom prennent la dernière colonne de ce nom (comme
+  avant). Rupture pour les pilotes (membre protégé) ; correction du défaut ci-dessus (Fixed).
+- PreparedStatement : reshape ne construit le vecteur des formes que si une liste a changé de taille ;
+  set(Parameters) affecte les valeurs aux emplacements existants (une chaîne réutilise le tampon de la
+  précédente) puis remet à NULL les paramètres non liés (même sémantique que clearParameters + bind).
+- Parameters : liste d'initialisation copiée directement (plus de BoundValue ni de Parameter intermédiaires).
+- PostgreSQL : tableaux de bindParamsAndSend (valeurs, longueurs, formats, valeurs encodées) gardés par la
+  requête préparée ; chaînes et octets envoyés depuis la valeur liée, sans copie (libpq les copie dans son
+  tampon d'envoi) ; encodages binaires écrits dans des tampons réutilisés (encode(value, type, out)).
+- MySQL : MYSQL_BIND et tampons des paramètres gardés par la requête préparée.
+Fait (4a) : comme la conception ci-dessus ; plus les tests suivants : colonnes de même nom (SQLite, PostgreSQL, MySQL,
+échoue avant correction), valeurs d'une requête exécutée de nouveau (chaînes plus courtes puis plus longues,
+paramètres absents de nouveau signalés), lecture en texte des nombres et de NULL par SQLite.
+- Mesuré (3 passages alternés, médianes, phase 3 -> 4a) : SQLite 1001 lignes 273 -> 163 µs (-40 %), requête d'une
+  ligne 1 392 -> 1 140 ns (-18 %, 11 -> 7 allocations), update 1 277 -> 1 207 ns (9 -> 6), transaction de 3
+  insertions -3 % (32 -> 23) ; PostgreSQL (temps CPU du client) : requête d'une ligne 8,3 -> 7,9 µs (-5 %, 16 -> 7
+  allocations), update -5 % (15 -> 6), transaction -4 % (50 -> 23), 1001 lignes inchangé ; temps réel
+  PostgreSQL : celui du serveur (-1 à -2 %).
+Conception, 4b (P2, second commit) — validée le 2026-12-18 (D1 : batch atomique ; D2 : libpq >= 14) :
+Allers-retours PostgreSQL aujourd'hui : transaction du banc (3 update entre begin et commit) 5 (START TRANSACTION,
+3 INSERT, COMMIT) ; création du webservices-bench (client, adresse, batchUpdate de 2 téléphones) 6, Java 4 ;
+batchUpdate de N lignes : N (hors transaction : N validations, une erreur laisse les lignes précédentes).
+1. BEGIN différé (Connection, tous les pilotes) :
+   - startTransaction() ne fait que marquer la transaction (plus d'échange avec la base) ; sendStartTransaction()
+     est appelé juste avant la première requête de la transaction (requête simple, préparée ou batch) ; commit(),
+     rollback() et release() d'une transaction sans requête n'envoient rien.
+   - État : _transaction (transaction de l'application, inchangé) et _begun (privé : BEGIN demandé au pilote).
+     Échec du BEGIN : la transaction reste à commencer (la requête suivante le renvoie) ; erreur fatale : connexion
+     invalidée (comme avant).
+   - Pour l'application : même comportement, sauf l'erreur d'un BEGIN, levée par la première requête. Pas d'effet
+     sur l'isolation : instantané PostgreSQL (REPEATABLE READ, SERIALIZABLE) pris à la première requête, lecture
+     cohérente InnoDB à la première lecture (START TRANSACTION sans WITH CONSISTENT SNAPSHOT), BEGIN SQLite
+     (DEFERRED) sans verrou ; seul now() de PostgreSQL (heure du BEGIN) devient celle de la première requête.
+   - Contrat des pilotes : sendStartTransaction() est appelé juste avant la première requête, le pilote peut
+     envoyer le BEGIN avec elle. MySQL et SQLite l'envoient seul (inchangés : pas de pipeline dans le client MySQL,
+     SQLite local).
+2. PostgreSQL : BEGIN avec la première requête préparée (pipeline libpq) :
+   - sendStartTransaction() mémorise le BEGIN ; la requête préparée suivante l'envoie avec elle : PQenterPipelineMode,
+     START TRANSACTION (PQsendQueryParams), PQsendQueryPrepared, PQpipelineSync, lecture (BEGIN, requête,
+     PGRES_PIPELINE_SYNC), PQexitPipelineMode : un aller-retour au lieu de deux. La requête préparée connaît sa
+     connexion (constructeur de PostgreSQLPreparedStatement : rupture mineure, seule PostgreSQLConnection la crée).
+   - Lecture (doExecuteQuery) : le résultat du BEGIN est lu avant de rendre le ResultSet ; PostgreSQLResultSet
+     termine le pipeline (PGRES_PIPELINE_SYNC, PQexitPipelineMode) dès la fin des résultats de sa requête, sur
+     erreur et dans son destructeur (lecture abandonnée).
+   - Requête simple (update(sql), query(sql), sans paramètres) : BEGIN envoyé seul avant, comme aujourd'hui : le
+     pipeline impose le protocole étendu, qui refuse plusieurs requêtes dans une chaîne (« CREATE ...; CREATE ... »).
+   - BEGIN encore mémorisé au commit / rollback (requête en erreur avant l'envoi) : rien à envoyer. sendRollback()
+     sans transaction côté serveur (PQtransactionStatus : PQTRANS_IDLE, par exemple après un COMMIT en échec) : rien à
+     envoyer (évite l'avertissement « there is no transaction in progress », écrit par libpq sur stderr).
+3. batchUpdate atomique (Connection, tous les pilotes) — décision D1 :
+   - Hors transaction, un batch de plusieurs valeurs a sa propre transaction : BEGIN différé, COMMIT à la fin,
+     ROLLBACK sur toute erreur (base de données, mapper, paramètre non lié). Aujourd'hui, chaque ligne est validée
+     seule et une erreur laisse les lignes précédentes (combien : inconnu de l'appelant). Un batch d'une valeur reste
+     une requête seule (taille connue : std::ranges::sized_range) ; un batch vide ne fait que préparer la requête.
+   - Dans une transaction de l'application : inchangé (les lignes du batch en font partie ; erreur : transaction à
+     annuler, comme aujourd'hui).
+   - Rupture de comportement (Breaking changes) : une erreur ne laisse aucune ligne du batch. Gains : PostgreSQL N
+     allers-retours -> 1 (point 4) ; SQLite et MySQL : une validation (une écriture synchrone du journal) au lieu de
+     N ; MySQL : 2 allers-retours de plus (START TRANSACTION, COMMIT), négligeables dès quelques lignes.
+   - Option A (sans rupture) : batch hors transaction inchangé (ligne par ligne, N allers-retours), pipeline
+     seulement dans une transaction. Un pipeline hors transaction serait atomique de toute façon (transaction
+     implicite du protocole étendu jusqu'au sync) : impossible d'y garder « lignes précédentes validées, arrêt à
+     la première erreur » ; et une exception du mapper après des envois ne s'y annule pas sans
+     BEGIN explicite.
+   - API : les templates batchUpdate passent une fonction qui lie la valeur suivante (std::function<bool()>, faux à
+     la fin) à Connection::executeBatch(stmt, next, commit), virtuel protégé : par défaut, boucle executeUpdate puis
+     commit() quand le batch a sa transaction (MySQL, SQLite) ; PostgreSQL : pipeline (point 4).
+4. PostgreSQL : batch en un aller-retour :
+   - Pipeline : [START TRANSACTION si la transaction commence avec le batch] + N x PQsendQueryPrepared (liaison et
+     contrôles de chaque valeur, sans attendre) + [COMMIT si le batch a sa transaction] + PQpipelineSync ; lecture de
+     tous les résultats : somme des lignes affectées (PQcmdTuples, vide pour BEGIN et COMMIT), première erreur gardée
+     (les requêtes suivantes sont PGRES_PIPELINE_ABORTED : non exécutées), invalidatesStatement ; PQexitPipelineMode,
+     puis erreur levée.
+   - Erreur du serveur : la transaction est en échec ; ROLLBACK par Connection si le batch a sa transaction (un
+     aller-retour de plus, sur erreur seulement). Exception pendant les envois (mapper, paramètre non lié) : pipeline
+     terminé (sync, résultats lus et ignorés) avant de propager, puis ROLLBACK si le batch a sa transaction.
+   - Taille : en mode bloquant, libpq lit ce qui arrive quand l'envoi bloque (pas d'interblocage) ; les résultats non
+     lus restent dans son tampon de réception (~25 octets par ligne insérée) : pas de découpage. Test d'un grand
+     batch.
+5. libpq >= 14 exigé (pipeline) — décision D2 : find_package(PostgreSQL 14) et #error sans LIBPQ_HAS_PIPELINING.
+   PostgreSQL 13 n'est plus maintenu depuis novembre 2025 ; CI : libpq 18 (Arch Linux ; le job Ubuntu 24.04 utilise
+   le preset no-db, sans pilote de base de données).
+6. Tests : pilote factice (compteur de BEGIN ; transaction vide ; BEGIN avec la première requête ; échec du BEGIN ;
+   batch : sa transaction, erreur au milieu, exception du mapper, une valeur, dans une transaction) ; communs aux
+   trois bases (batch atomique hors transaction, batch dans une transaction puis rollback, transaction vide) ;
+   PostgreSQL (transaction commencée par une lecture préparée, lue en partie puis requête suivante ; par une requête
+   en erreur ; par une requête simple ; grand batch ; exception du mapper).
+7. Banc : transaction-3-inserts (3 update) 5 -> 4 allers-retours ; nouveaux bancs transaction-batch (client +
+   batchUpdate de 2 téléphones, comme la création du webservices-bench : 5 -> 3) et batch-100 (hors transaction :
+   PostgreSQL 100 -> 1 aller-retour, SQLite une transaction au lieu de 100) ; référence 4a construite avec le
+   nouveau banc. Création du webservices-bench attendue en 4 allers-retours (comme Java) au lieu de 6.
+Hors 4b : pipeline de toute une transaction sans lecture des résultats intermédiaires (API à concevoir, avec P3).
+Fait (4b) : comme la conception ci-dessus ; plus :
+- ResultSet PostgreSQL : fin de ses résultats suivie (_ended) : une fois ses résultats lus, il ne lit plus la
+  connexion (corrige S20 de anch-sql/ANALYSE.md : détruit après une autre requête, il en lisait les résultats ;
+  test 30-pipeline, qui échoue avant correction) et termine son pipeline.
+- Requête refusée pendant le pipeline d'un ResultSet pas lu jusqu'au bout (checkIdle : SqlException non fatale
+  « Another command is already in progress »).
+- Valeur d'un batch qui change la requête (liste) : pipeline terminé, requête préparée de nouveau hors pipeline
+  (PreparedStatement::reshapes), pipeline suivant dans la même transaction (test 31-pipeline-batch, avec un batch
+  de 20 000 lignes).
+- Fonction du batch passée par std::ref (std::function sans allocation) ; Connection::_begun à côté de
+  _transaction (taille de Connection inchangée).
+- Mesuré (3 passages alternés, médianes, 4a -> 4b) : PostgreSQL (serveur local ; temps réel / temps CPU du client) :
+  transaction de 3 insertions 475 -> 458 µs (-4 %) / 55,2 -> 46,3 µs (-16 %), transaction-batch 476 -> 436 µs
+  (-8 %) / 55,1 -> 38,4 µs (-30 %), batch-100 33,7 -> 0,89 ms (-97 % : un aller-retour et une validation au lieu
+  de 100) / 1,37 ms -> 85 µs (-94 %) ; SQLite (en mémoire) : batch-100 -35 à -39 % (une transaction au lieu de
+  100). Autres bancs : de -1 à +5 % selon les mesures (requête d'une ligne SQLite : +0,4 à +4,7 % ; 4a contre
+  elle-même : ±0,5 %) ; profil (perf) : les fonctions ajoutées (ensureBegun, reshapes) font 0,07 % des cycles
+  d'une requête SQLite, les écarts sont dans des fonctions inchangées (disposition du code). Allocations
+  inchangées, sauf batch hors transaction SQLite (+2 : BEGIN et COMMIT) et transactions PostgreSQL (-1 : BEGIN).
+- Création du webservices-bench (client, adresse, batchUpdate de 2 téléphones) : 4 allers-retours attendus (comme
+  Java) au lieu de 6, à mesurer avec ce banc.
+
+Phase 5 — anch-rest (serveur et pont nginx) — fait (2026-12-19)
+- Routage : 404 / 405 sans exception, chemin parcouru sans vecteur, paramètres de chemin sans std::map.
+- En-têtes : comparaison insensible à la casse plus rapide, moins d'allocations (représentation à choisir :
+  Headers expose son std::map par begin() / end() et getAll()).
+- Négociation : Accept analysé une fois par requête (types de médias des codecs en cache : fait en phase 3,
+  contentTypeOf<C>).
+- Pont nginx (P4 de la partie B) : tampon de sortie réutilisé, copies des en-têtes et du corps,
+  CStreambuf::xsputn.
+  Attendu : GET 2,8 -> ~1,5 µs et 56 -> ~25 allocations ; route inconnue 2,4 -> ~0,5 µs.
+Départ (commit 0bf17fab, médianes de 7 tours ; Api::handle sans réseau, requête construite par le banc comme par
+le pont) : GET d'un client 2,14 µs (50 allocations), client inconnu 1,09 µs (28), POST 2,75 µs (47), liste de
+1001 clients 111 µs (1042), route inconnue 2,39 µs (22) ; par le pont nginx (module simulé) : GET 2,67 µs (56),
+POST 3,46 µs (54), liste 108 µs (1040).
+Profils (perf, hors chauffe du banc) — vérifié :
+- GET : allocations 17,5 %, en-têtes 17 % (std::map insensible à la casse, un vecteur de valeurs par nom), JSON
+  14 %, routage 12,5 %, types de médias 8,5 %, endpoint et réponse 5,5 %, copie du client par le handler du banc
+  3 %.
+- Route inconnue : exception du 404 56 % (~1,35 µs : levée, déroulement de la pile, rattrapage dans Api::handle).
+- Liste : JSON 51 à 55 %, copie des 1001 clients par le handler du banc 7 à 8 %, pont 0,6 % : le temps passé hors
+  du handler en charge (P4) n'est pas dans le code C++ du pont ; à profiler sur un nginx réel, hors de cette phase.
+Allocations d'un GET (gdb : pile de chaque operator new d'un appel) — vérifié :
+- routage 15 : chemin découpé en vecteur, segments décodés dans un vecteur de chaînes, std::function récursive,
+  paramètres copiés dans chaque Match puis dans une std::map ;
+- endpoint 11 : Accept copié (format) puis analysé, paramètre copié, deux make_shared, MediaType::toString,
+  4 pour Headers::set du Content-Type (nœud, vecteur, chaîne construite puis copiée depuis la liste
+  d'initialisation), std::function du corps ;
+- requête 15 : 6 en-têtes (nœud, vecteur, valeurs de plus de 15 caractères), chemin ;
+- hors framework : copie du client par le handler du banc 7, Response::content du banc 2 ;
+- pont : en plus, un tampon de sortie de 16 Ko par requête (et un d'entrée avec un corps), le vecteur des
+  en-têtes de la réponse.
+Conception :
+1. Routage sans exception ni allocation pendant la recherche :
+   - 404 rendu comme réponse, comme le 405 aujourd'hui : les filtres le voient comme une réponse (statut lisible
+     après next()) au lieu d'une HttpException qui les traverse (rupture de comportement listée) ; 400 d'un chemin
+     mal encodé : exception (rare).
+   - Segments : vues sur le chemin, copies décodées seulement quand le chemin contient '%' ; jusqu'à 16 segments
+     dans un tableau sur la pile (au-delà : vecteur).
+   - Recherche en profondeur par une fonction membre récursive (plus de std::function), segment littéral avant
+     paramètre : premier nœud qui a une route pour la méthode (HEAD : puis GET), dans le même ordre qu'aujourd'hui ;
+     méthodes permises (405, OPTIONS, prévol CORS) rassemblées seulement sur ces chemins d'erreur.
+   - Paramètres de chemin relevés sur la pile pendant la recherche, copiés une fois dans la requête :
+     Request::getPathParameters() rend un std::vector<std::pair<std::string, std::string>> (nom, valeur décodée)
+     au lieu d'une std::map ; Route::handle(Request&) les lit dans la requête (plus de vecteur en paramètre).
+     Ruptures : types de getPathParameters / setPathParameters, signature de Route::handle (seul Endpoint
+     l'implémente) ; getPathParameter(name) inchangé.
+2. En-têtes : champs (nom, valeur) dans un vecteur, dans l'ordre d'ajout (comme nginx, ngx_list_t) :
+   - recherche linéaire insensible à la casse, longueur comparée d'abord (moins de 20 champs en pratique) ; le
+     premier add() réserve 8 champs ; reserve(n) (pont : nombre d'en-têtes donnés par le module).
+   - API : itération sur les champs, une entrée par valeur (for(const auto& [name, value] : headers)) ;
+     getAll(name) rend un std::vector<std::string_view> ; count(name), nombre de valeurs (la sécurité refuse
+     plusieurs Authorization sans construire de vecteur) ; size() compte les champs ; operator== compare les
+     champs dans l'ordre ; Headers::Map retiré. Ruptures listées ; utilisateurs mis à jour (client et transport
+     curl, pont nginx, sécurité, cookies, multipart, gRPC et protobuf, erreurs de l'API, tests, exemples).
+3. Endpoints et réponses :
+   - Accept : un seul en-tête est analysé en place (format() ne copie que quand il y en a plusieurs).
+   - Type de contenu d'un codec sans contentType(value) (JSON, ...) : texte calculé une fois par endpoint (plus de
+     MediaType::toString par réponse), MediaType du codec partagé (statique) ; codecs qui dépendent de la valeur :
+     inchangé.
+   - Fonction du corps : valeur déplacée dans la fonction quand elle est copiable (une allocation, celle de
+     std::function), partagée sinon (comme aujourd'hui).
+   - Response : corps texte gardé en std::string (plus de make_shared ni de std::function) ; content() le rend
+     sans ostringstream.
+4. Pont nginx :
+   - tampons des flux (corps de la requête, réponse) réutilisés par thread au lieu de 16 Ko alloués par requête ;
+   - en-têtes de la réponse passés au module depuis un tableau sur la pile (16 en-têtes, vecteur au-delà) ;
+   - en-têtes de la requête : reserve(nombre d'en-têtes du module).
+   Écartés : écriture directe dans les tampons nginx (ABI C à changer ; les copies font moins de 3 % de la liste),
+   double tampon pour éviter la copie du premier bloc des corps de plus de 16 Ko (~1 µs sur 30 µs et plus).
+5. Banc : module nginx simulé sans remise à zéro de 16 Ko par appel (std::vector<char> créé à chaque appel :
+   memset de 16 Ko, ~4 % du GET par le pont, absent de nginx) : tampon créé une fois ; référence (0bf17fab)
+   construite avec le nouveau banc.
+6. Tests : routage (priorité littéral / paramètre, HEAD -> GET, 404 / 405 / OPTIONS, 404 vu par un filtre, chemin
+   encodé, plus de 16 segments, paramètres lus par getPathParameter), en-têtes (ordre, plusieurs valeurs, set,
+   remove, count, casse), corps texte et content(), pont (tampons réutilisés d'une requête à l'autre, corps de
+   plus d'un bloc) ; tests existants adaptés à la nouvelle itération des en-têtes.
+Attendu (estimation) : GET 2,1 -> ~1,4 µs et 50 -> ~21 allocations ; route inconnue 2,4 -> ~0,7 µs ; POST
+2,75 -> ~2,0 µs ; pont GET 2,7 -> ~1,7 µs ; liste inchangée (JSON).
+Fait (5) : comme la conception ci-dessus ; plus :
+- anch::rest::equalsIgnoreCase public (anch-rest-common) : remplace les copies locales de l'API, de la sécurité,
+  du multipart et du transport curl (et une comparaison par CaseInsensitiveLess de formCodec).
+- Concept anch::codec::ValueContentType (codecs qui donnent le type de contenu de chaque valeur : multipart) :
+  contentTypeOf<C> et les endpoints le testent.
+- Endpoint::handle appelé sans paramètres de chemin dans la requête (route appelée directement, hors de l'Api) :
+  std::logic_error au lieu d'une lecture hors du vecteur.
+- Pont : zone du thread déjà prise (requête traitée pendant une autre sur le même thread : application qui
+  appelle handle() depuis un endpoint) : zone allouée pour la requête (test anch-rest-nginx-areas).
+- Mesuré (5 passages alternés, médianes, 4b -> 5, même banc des deux côtés) : GET 2,13 -> 1,28 µs (-40 %,
+  50 -> 19 allocations), client inconnu 1,05 -> 0,52 µs (-50 %, 28 -> 6), POST 2,68 -> 1,86 µs (-31 %,
+  47 -> 23), route inconnue 2,34 -> 0,29 µs (-88 %, 22 -> 4), liste de 1001 -1 % (1042 -> 1018) ; par le pont
+  nginx : GET 2,36 -> 1,46 µs (-38 %, 52 -> 20), POST 3,10 -> 2,18 µs (-30 %, 50 -> 23), liste inchangée.
+- Allocations restantes d'un GET (gdb) : 2 paramètres de chemin (nom et valeur copiés dans la requête),
+  1 analyse de l'Accept, 1 conversion du paramètre, 2 en-têtes de la réponse, 1 fonction du corps ; hors
+  framework : 7 copie du client par le handler du banc, 4 requête construite par le banc, 1 corps lu en chaîne
+  par le banc (Response::content).
+- Profil d'un GET (perf, hors chauffe) : JSON 25 %, allocations 11 %, types de médias 11 %, en-têtes 7 %,
+  routage 6 % ; le serveur réel reste limité par l'attente de PostgreSQL (partie B) : ce gain réduit le CPU
+  serveur, pas la durée d'un appel qui lit la base.
+
+Bilan (phases 0 à 5, 2026-12-19) — vérifié
+------------------------------------------
+Mesure de bout en bout : sources de la phase 0 (4683640c : master et l'outil de mesure) avec les bancs REST et
+SQL actuels (banc des logs de la phase 0 : l'API des writers a changé) contre 8cc50b82, preset bench, 3 passages
+alternés de toute la suite, médianes ; CI verte sur 8cc50b82. Médiane -31,9 % sur 57 benchmarks (hors
+PostgreSQL, dont le temps réel est celui du serveur). Temps réel par opération (allocations) :
+- utils : tryConvert<int64_t> 33,6 -> 9,1 ns (-73 % : -ftrapv retiré), percentDecode 91 -> 62 ns, emprunt /
+  retour d'un ResourcePool 21,1 -> 19,3 ns (plus d'allocation) ; ThreadPool inchangé.
+- log : niveau désactivé 2,4 -> 0,2 ns ; message formaté 1 219 -> 294 ns (4 -> 0), injection par flux
+  1 207 -> 350 ns (4 -> 1), écrit dans un fichier 2 785 -> 1 649 ns (4 -> 0 ; même writer des deux côtés),
+  writer basse priorité 2 569 -> 796 ns.
+- date : DateFormatter::format 731 -> 130 ns ; rfc3339 formatDateTime UTC 401 -> 27,5 ns, local 619 -> 88 ns,
+  formatDate 162 -> 7,8 ns, parseDateTime 98,5 -> 19,6 ns ; DateFormatter::parse inchangé (hors périmètre).
+- uuid : inchangé.
+- json : client complet écrit 729 -> 403 ns (3 -> 1 ; vers un flux 622 -> 314 ns, 2 -> 0), lu 1 331 -> 1 069 ns ;
+  liste de 1001 clients écrite 85,3 -> 66,1 µs (2 -> 0), lue 440 -> 384 µs ; liste de 100 clients complets
+  écrite 55,4 -> 29,5 µs, lue 139 -> 111 µs.
+- codec : MediaType::parse 125 -> 99 ns (3 -> 1) ; Accept d'un navigateur analysé et négocié 775 -> 382 ns
+  (15 -> 1), Accept JSON 159 -> 91 ns (4 -> 1).
+- SQLite (en mémoire) : requête d'une ligne 1 420 -> 1 142 ns (11 -> 7), 1001 lignes 255 -> 191 µs (-25 % ;
+  banc à deux régimes : -40 % mesurés en phase 4a), update -9 % (9 -> 6), batch de 100 lignes 609 -> 375 µs
+  (-38 %) ; transactions ±2 %.
+- PostgreSQL (serveur local ; temps réel / temps CPU du client) : batch de 100 lignes 34,0 ms -> 0,90 ms /
+  1,45 ms -> 91 µs (1502 -> 602), client et 2 téléphones dans une transaction (transaction-batch)
+  479 -> 438 µs / 57,2 -> 38,4 µs (49 -> 21), transaction de 3 insertions 488 -> 463 µs / 58,1 -> 47,7 µs
+  (50 -> 22) ; requête d'une ligne et update : temps du serveur (CPU du client -2 % et -0,3 %, 16 -> 7 et
+  15 -> 6).
+- REST (Api::handle) : GET d'un client 2 865 -> 1 306 ns (-54 %, 56 -> 19), client inconnu 1 260 -> 538 ns
+  (31 -> 6), POST 3 166 -> 1 865 ns (48 -> 23), liste de 1001 131 -> 108 µs (-18 %), route inconnue
+  2 459 -> 293 ns (22 -> 4) ; par le pont nginx : GET 3 150 -> 1 445 ns (58 -> 20), POST 3 549 -> 2 216 ns,
+  liste 128 -> 106 µs.
+- Origine du gain du GET REST (mesures de chaque phase) : phase 1 -8 %, phase 2 -10 %, phase 3 -12 %, phase 5
+  -40 % ; produit -56 %, -54 % mesurés de bout en bout.
+Compromis gardés pour la lisibilité : std::function des descriptions d'objets, std::regex des contraintes
+pattern, API des logs par flux (LogLine garde son flux : co_await), extension de DateFormatter
+(registerFormatterPart), flush des fichiers de log après chaque message, durcissement (-strong, stack-clash,
+cf-protection, _FORTIFY_SOURCE=3 : coût dans le bruit). Écartés : lecture en place des éléments d'un vecteur
+JSON, écriture directe dans les tampons nginx (ABI C), double tampon des corps du pont.
+Défauts trouvés et corrigés en route : virgule en trop d'anch-oas (phase 3), colonnes de même nom (S19,
+phase 4a), résultats des requêtes suivantes lus par un ResultSet PostgreSQL (S20, phase 4b).
+Limites : le serveur réel attend surtout PostgreSQL (partie B) : ces gains baissent son CPU par appel ; le débit
+dépend des allers-retours (phase 4b : création attendue en 4 allers-retours au lieu de 6, comme Java), à mesurer
+avec la campagne webservices-bench Java vs C++.
+
+Hors de cette PR : P3 (API de lectures enchaînées, conception à valider), P5 (PostgreSQL asynchrone).
+Non mesurés (hors du chemin d'un appel REST + SQL) : anch-xml, anch-csv, anch-msg, anch-cache, anch-crypto,
+anch-network, anch-events, anch-conf ; à ajouter à bench/ si besoin.
+
+Décisions (acceptées le 2026-12-18)
+-----------------------------------
+Q1. Durcissement : -fstack-protector-strong au lieu de -fstack-protector-all, sans -ftrapv (dépassements
+    signés contrôlés par UBSan en CI) ; -fstack-clash-protection, -fcf-protection et _FORTIFY_SOURCE=3 ajoutés
+    si leur coût est négligeable (il l'est, phase 1).
+Q2. anch-log : Writer::write reçoit le niveau et le nom du logger (API des writers changée : Breaking changes),
+    les clés MDC "level" et "logger" ne sont plus renseignées.
+Q3. SQLite en mode multi-thread (SQLITE_OPEN_NOMUTEX) : une connexion ne doit pas servir à deux threads en même
+    temps, ce qui est déjà le cas (cache des requêtes préparées sans verrou, pool) ; à documenter.
+Q4. P2 dans la phase 4 (commit séparé).
+Q5. CI : bench/ construit et passages courts lancés (label bench) dans le workflow build, avec la phase 1.
+
+
+Partie B. Pile serveur : anch-sql, anch-utils, anch-rest/nginx (analyse du 2026-12-14)
+======================================================================================
 
 Source : campagnes webservices-bench Java vs C++ sur le desktop (AMD Ryzen 7 7800X3D, 8 cœurs, 16 threads),
 de 1 à 64 appels simultanés :
 - results-java-vs-cpp-desktop-scale.md (AnCH 0.4.0, 16 threads nginx, pool de 25 connexions) ;
 - results-cpp-anch-optimizations-desktop.md et results-java-vs-cpp-desktop-full.md (après PR #80) ;
 - results-java-vs-cpp-desktop-pool80.md (80 threads, pool de 80 connexions).
-Statut : « lecture » = déduit des mesures et du code, pas encore profilé ; « vérifié » = mesuré.
 
 Constat principal
 -----------------
@@ -22,8 +523,8 @@ Le serveur C++ n'est pas limité par son CPU mais par le temps où ses threads a
   lecture d'un client 365 µs contre 239 µs (vérifié). Le C++ n'est pas plus rapide là où il y a du SQL.
 => Prochains gains : moins d'allers-retours SQL et moins de threads bloqués, pas moins de CPU.
 
-P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1
---------------------------------------------------------------------
+P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1 — fait (phase 2 de la partie A)
+-------------------------------------------------------------------------------------------------------
 anch-utils/inc/impl/resourcePool.hpp : release() fait _availables.push_back(), borrowResource() prend
 front() / pop_front(). Le pool fait tourner toutes les connexions ouvertes à tour de rôle : chaque appel
 tombe sur un backend PostgreSQL (caches de plans et de catalogue) et un cache de requêtes préparées froids.
@@ -33,8 +534,8 @@ Proposition : LIFO (prendre back() / pop_back()). L'ordre FIFO des emprunteurs e
 Peu de lignes ; test : la ressource rendue en dernier est la prochaine empruntée.
 Option : fermeture des connexions inutilisées depuis un délai (idle timeout), pour revenir à init-size.
 
-P2. Allers-retours SQL des écritures — lecture — priorité 2
------------------------------------------------------------
+P2. Allers-retours SQL des écritures — lecture — priorité 2 — fait (phase 4b de la partie A)
+--------------------------------------------------------------------------------------------
 Création d'un client avec 2 téléphones (jeu de données du bench) : 6 allers-retours en C++
 (START TRANSACTION, INSERT customer, INSERT address, 2 x INSERT phone, COMMIT), 4 en Java (pgjdbc envoie
 le BEGIN avec la première requête et le batch en un seul aller-retour).
@@ -45,8 +546,8 @@ le BEGIN avec la première requête et le batch en un seul aller-retour).
 - START TRANSACTION différé : Connection::startTransaction() ne fait que marquer la transaction ; le BEGIN
   part avec la première requête (pipeline : BEGIN + requête, un seul sync). commit()/rollback() sans
   requête envoyée => rien à envoyer.
-- Plus loin : pipeline de toute la transaction quand l'application n'a pas besoin des résultats
-  intermédiaires (création en 1 aller-retour : mieux que Java).
+- Plus loin (pas fait : API à concevoir, avec P3) : pipeline de toute la transaction quand l'application n'a
+  pas besoin des résultats intermédiaires (création en 1 aller-retour : mieux que Java).
 Points d'attention : gestion des erreurs en pipeline (PGRES_PIPELINE_ABORTED), nombre de lignes affectées,
 invalidation des requêtes préparées (invalidatesStatement), état de transaction au retour dans le pool.
 
@@ -75,10 +576,11 @@ PQsetnonblocking + socket libpq surveillé par les événements nginx : plus de 
 allers-retours, plus de plafond « threads x latence ». Gros chantier (API asynchrone dans anch-sql et
 anch-rest) ; à ne lancer que si P1 à P3 ne suffisent pas.
 
-Hors priorité : CPU par appel
------------------------------
+CPU par appel
+-------------
 Allocations par exécution (bindParamsAndSend), Parameters par nom, sérialisation : réelles mais sans effet
-sur le débit tant que les threads attendent PostgreSQL (leçon de la PR #80).
+sur le débit tant que les threads attendent PostgreSQL (leçon de la PR #80). Traité par la partie A, avec
+P1, P2 et P4.
 
 Méthode de mesure
 -----------------

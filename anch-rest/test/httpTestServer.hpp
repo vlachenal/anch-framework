@@ -141,10 +141,8 @@ private:
     const std::string content = response.content();
     std::ostringstream out;
     out << "HTTP/1.1 " << anch::rest::code(response.getStatus()) << ' ' << anch::rest::reasonPhrase(response.getStatus()) << "\r\n";
-    for(const auto& [name, values] : response.getHeaders()) {
-      for(const std::string& value : values) {
-	out << name << ": " << value << "\r\n";
-      }
+    for(const auto& [name, value] : response.getHeaders()) {
+      out << name << ": " << value << "\r\n";
     }
     if(!response.getHeaders().has(anch::rest::header::CONTENT_LENGTH)) { // HEAD responses have the GET length
       out << "Content-Length: " << content.size() << "\r\n";

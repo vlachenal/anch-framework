@@ -90,7 +90,8 @@ jobs:
         run: sh .github/scripts/start-databases.sh .
 
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        # Micro-benchmarks are built to keep them compilable, and run once briefly by the tests (label bench)
+        run: cmake --preset ${{ matrix.preset }} -DANCH_BUILD_BENCH=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: |

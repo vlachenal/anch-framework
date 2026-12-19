@@ -19,9 +19,10 @@
 */
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
-#include <map>
+#include <string_view>
 #include <functional>
 #include <type_traits>
 #include <utility>
@@ -42,6 +43,7 @@ namespace anch::json {
 		  " the header of T");
     anch::describe<T>(*this);
     _writers.shrink_to_fit();
+    _readers.shrink_to_fit();
   }
   // Constructors -
 
@@ -57,8 +59,9 @@ namespace anch::json {
   template<typename G, typename W, typename... C>
   void
   ObjectMapper<T>::addWriter(const std::string& key, G get, W write, const C&... constraints) {
+    // Field name is given to the writer function: it is not copied in each function
     if constexpr (anch::val::hasValueConstraints<C...>() || anch::val::isRequired<C...>()) {
-      _writers.push_back(FieldWriter{key, WriteFn([key, get, write, ...cts = constraints](const T& obj, anch::json::WriterContext& context) -> bool {
+      _writers.push_back(FieldWriter{anch::json::FieldName(key), WriteFn([get, write, ...cts = constraints](const T& obj, const anch::json::FieldName& field, anch::json::WriterContext& context) -> bool {
 	decltype(auto) val = std::invoke(get, obj);
 	if constexpr (anch::val::hasValueConstraints<C...>()) {
 	  anch::val::detail::checkConstraints(val, context, cts...);
@@ -66,17 +69,15 @@ namespace anch::json {
 	  ((void)cts, ...);
 	}
 	if constexpr (anch::val::isRequired<C...>()) {
-	  if(anch::json::detail::writeEmptyRequired(key, val, context)) {
+	  if(anch::json::detail::writeEmptyRequired(field, val, context)) {
 	    return true;
 	  }
-	} else {
-	  (void)key;
 	}
-	return write(val, context);
+	return write(field, val, context);
       })});
     } else {
-      _writers.push_back(FieldWriter{key, WriteFn([get, write](const T& obj, anch::json::WriterContext& context) -> bool {
-	return write(std::invoke(get, obj), context);
+      _writers.push_back(FieldWriter{anch::json::FieldName(key), WriteFn([get, write](const T& obj, const anch::json::FieldName& field, anch::json::WriterContext& context) -> bool {
+	return write(field, std::invoke(get, obj), context);
       })});
     }
   }
@@ -84,7 +85,9 @@ namespace anch::json {
   template<typename T>
   void
   ObjectMapper<T>::addReader(const std::string& key, anch::json::DeserializeFn<T>&& reader, bool required, bool nullable) {
-    FieldReader& field = _readers[key];
+    auto iter = std::ranges::find(_readers, key, &FieldReader::key);
+    FieldReader& field = (iter != _readers.end()) ? *iter : _readers.emplace_back();
+    field.key = key;
     field.read = std::move(reader);
     if(required) {
       if(field.required == NOT_REQUIRED) {
@@ -105,27 +108,27 @@ namespace anch::json {
       // std::optional, pointers, collections and maps: mapper of the value type
       return this->template registerMapped<anch::json::detail::MapperType<P>>(key, value, std::forward<C>(constraints)...);
     } else {
-      auto write = [=, this](const auto& val, anch::json::WriterContext& context) -> bool {
+      auto write = [this](const anch::json::FieldName& field, const auto& val, anch::json::WriterContext& context) -> bool {
 	static_cast<void>(this); // used by some instantiations only
 	if constexpr (std::is_pointer<P>::value) { // Remove pointer on parameter type to check the main type
 	  if constexpr (std::is_same<T, typename std::remove_pointer<P>>::value) { // if same, use direct call to avoid recursive instanciation
-	    return this->serialize(key, val, context);
+	    return this->serialize(field, val, context);
 	  } else { // Use 'unpointered' type
-	    return anch::json::Factory<typename std::remove_pointer<P>::type>::getInstance().serialize(key, val, context);
+	    return anch::json::Factory<typename std::remove_pointer<P>::type>::getInstance().serialize(field, val, context);
 	  }
 
 	} else if constexpr (std::is_reference<P>::value) { // Remove reference on parameter type to check the main type
 	  if constexpr (std::is_same<T, typename std::remove_reference<P>>::value) { // if same, use direct call to avoid recursive instanciation
-	    return this->serialize(key, val, context);
+	    return this->serialize(field, val, context);
 	  } else { // Use 'unreferenced' type
-	    return anch::json::Factory<typename std::decay<P>::type>::getInstance().serialize(key, val, context);
+	    return anch::json::Factory<typename std::decay<P>::type>::getInstance().serialize(field, val, context);
 	  }
 
 	} else { // Basic type
 	  if constexpr (std::is_same<P, T>::value) { // if same, use direct call to avoid recursive instanciation
-	    return this->serialize(key, val, context);
+	    return this->serialize(field, val, context);
 	  } else {
-	    return anch::json::Factory<P>::getInstance().serialize(key, val, context);
+	    return anch::json::Factory<P>::getInstance().serialize(field, val, context);
 	  }
 	}
       };
@@ -158,12 +161,12 @@ namespace anch::json {
   template<typename MT, typename P, typename... C>
   ObjectMapper<T>&
   ObjectMapper<T>::registerMapped(const std::string& key, P T::* value, [[maybe_unused]] C&&... constraints) {
-    auto write = [=, this](const auto& val, anch::json::WriterContext& context) -> bool {
+    auto write = [this](const anch::json::FieldName& field, const auto& val, anch::json::WriterContext& context) -> bool {
       static_cast<void>(this); // used by some instantiations only
       if constexpr (std::is_same<MT, T>::value) { // if same, use direct call to avoid recursive instanciation
-	return this->serialize(key, val, context);
+	return this->serialize(field, val, context);
       } else {
-	return anch::json::Factory<MT>::getInstance().serialize(key, val, context);
+	return anch::json::Factory<MT>::getInstance().serialize(field, val, context);
       }
     };
     addWriter(key, [value](const T& obj) -> const P& { return obj.*value; }, write, constraints...);
@@ -185,37 +188,37 @@ namespace anch::json {
   ObjectMapper<T>&
   ObjectMapper<T>::registerField(const std::string& key, std::function<P(const T&)> getter, const C&... constraints) {
     using MT = anch::json::detail::MapperType<P>;
-    auto write = [=, this](const auto& val, anch::json::WriterContext& context) -> bool {
+    auto write = [this](const anch::json::FieldName& field, const auto& val, anch::json::WriterContext& context) -> bool {
       static_cast<void>(this); // used by some instantiations only
       if constexpr (std::is_same<MT, P>::value) { // Field of its value type
 
 	if constexpr (std::is_pointer<P>::value) { // Remove pointer on parameter type to check the main type
 	  if constexpr (std::is_same<T, typename std::remove_pointer<P>>::value) { // if same, use direct call to avoid recursive instanciation
-	    return this->serialize(key, val, context);
+	    return this->serialize(field, val, context);
 	  } else { // Use 'unpointered' type
-	    return anch::json::Factory<typename std::remove_pointer<P>::type>::getInstance().serialize(key, val, context);
+	    return anch::json::Factory<typename std::remove_pointer<P>::type>::getInstance().serialize(field, val, context);
 	  }
 
 	} else if constexpr (std::is_reference<P>::value) { // Remove reference on parameter type to check the main type
 	  if constexpr (std::is_same<T, typename std::remove_reference<P>>::value) { // if same, use direct call to avoid recursive instanciation
-	    return this->serialize(key, val, context);
+	    return this->serialize(field, val, context);
 	  } else { // Use 'unreferenced' type
-	    return anch::json::Factory<typename std::decay<P>::type>::getInstance().serialize(key, val, context);
+	    return anch::json::Factory<typename std::decay<P>::type>::getInstance().serialize(field, val, context);
 	  }
 
 	} else { // Basic type
 	  if constexpr (std::is_same<MT, T>::value) { // if same, use direct call to avoid recursive instanciation
-	    return this->serialize(key, val, context);
+	    return this->serialize(field, val, context);
 	  } else {
-	    return anch::json::Factory<MT>::getInstance().serialize(key, val, context);
+	    return anch::json::Factory<MT>::getInstance().serialize(field, val, context);
 	  }
 	}
 
       } else { // std::optional, pointers, collections and maps: mapper of the value type
 	if constexpr (std::is_same<MT, T>::value) {
-	  return this->serialize(key, val, context);
+	  return this->serialize(field, val, context);
 	} else {
-	  return anch::json::Factory<MT>::getInstance().serialize(key, val, context);
+	  return anch::json::Factory<MT>::getInstance().serialize(field, val, context);
 	}
       }
     };
@@ -334,9 +337,9 @@ namespace anch::json {
     context.beginObject();
     for(const FieldWriter& writer : _writers) {
       try {
-	std::invoke(writer.write, value, context);
+	std::invoke(writer.write, value, writer.field, context);
       } catch(anch::json::MappingError& error) {
-	error.prependField(writer.key);
+	error.prependField(writer.field.name());
 	throw;
       }
     }
@@ -353,8 +356,9 @@ namespace anch::json {
       deserializeRequired(value, context);
       return true;
     }
-    anch::json::lexObject([this, &value](const std::string& field, anch::json::ReaderContext& ctxt) -> void {
-      readField(value, field, ctxt);
+    std::size_t next = 0;
+    anch::json::lexObject([this, &value, &next](const std::string& field, anch::json::ReaderContext& ctxt) -> void {
+      readField(value, field, ctxt, next);
     }, context);
     return true;
   }
@@ -362,18 +366,35 @@ namespace anch::json {
   template<typename T>
   inline
   const typename ObjectMapper<T>::FieldReader*
-  ObjectMapper<T>::readField(T& value, const std::string& field, anch::json::ReaderContext& context) const {
+  ObjectMapper<T>::findReader(std::string_view field, std::size_t& next) const noexcept {
+    const std::size_t count = _readers.size();
+    std::size_t index = next;
+    for(std::size_t i = 0 ; i < count ; ++i, ++index) {
+      if(index >= count) {
+	index = 0;
+      }
+      if(_readers[index].key == field) {
+	next = index + 1;
+	return &_readers[index];
+      }
+    }
+    return NULL;
+  }
+
+  template<typename T>
+  inline
+  const typename ObjectMapper<T>::FieldReader*
+  ObjectMapper<T>::readField(T& value, const std::string& field, anch::json::ReaderContext& context, std::size_t& next) const {
     try {
-      auto iter = _readers.find(field);
-      if(iter == _readers.cend()) {
+      const FieldReader* reader = findReader(field, next);
+      if(reader == NULL) {
 	context.parseUnknown();
 	return NULL;
       }
-      const FieldReader& reader = iter->second;
-      if(!std::invoke(reader.read, value, context) && reader.rejectNull && context.options.deserialize_check_constraints) {
+      if(!std::invoke(reader->read, value, context) && reader->rejectNull && context.options.deserialize_check_constraints) {
 	anch::json::detail::rejectNull(context);
       }
-      return &reader;
+      return reader;
     } catch(anch::json::MappingError& error) {
       error.prependField(field);
       throw;
@@ -391,8 +412,9 @@ namespace anch::json {
       words.assign((_required.size() + 63) / 64, 0);
       found = words.data();
     }
-    anch::json::lexObject([this, &value, found](const std::string& field, anch::json::ReaderContext& ctxt) -> void {
-      const FieldReader* reader = readField(value, field, ctxt);
+    std::size_t next = 0;
+    anch::json::lexObject([this, &value, found, &next](const std::string& field, anch::json::ReaderContext& ctxt) -> void {
+      const FieldReader* reader = readField(value, field, ctxt, next);
       if(reader != NULL && reader->required != NOT_REQUIRED) {
 	found[reader->required / 64] |= uint64_t{1} << (reader->required % 64);
       }

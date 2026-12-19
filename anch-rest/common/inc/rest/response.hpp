@@ -25,6 +25,7 @@
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <variant>
 
 #include "rest/cookie.hpp"
 #include "rest/headers.hpp"
@@ -37,7 +38,8 @@ namespace anch::rest {
 
   /*!
    * HTTP response.\n
-   * The body is written by a function when the response is sent, which allows streaming.\n
+   * The body is a content ( \ref body ) or a function which writes it when the response is sent ( \ref stream ), which
+   * allows streaming.\n
    * Setters return the response to chain them, on lvalues and on temporaries:
    * \snippet{trimleft} anch-rest/examples/server.cpp response
    *
@@ -55,8 +57,8 @@ namespace anch::rest {
     /*! Headers */
     anch::rest::Headers _headers;
 
-    /*! Body writer */
-    anch::rest::BodyWriter _body;
+    /*! Body: none, content or writer */
+    std::variant<std::monostate, std::string, anch::rest::BodyWriter> _body;
     // Attributes -
 
     // Constructors +
@@ -156,7 +158,7 @@ namespace anch::rest {
     /*!
      * Set body writer
      *
-     * \param writer the function which writes the body
+     * \param writer the function which writes the body (no body when it is empty)
      *
      * \return \c this
      */
@@ -165,7 +167,7 @@ namespace anch::rest {
     /*!
      * Set body writer
      *
-     * \param writer the function which writes the body
+     * \param writer the function which writes the body (no body when it is empty)
      *
      * \return \c this
      */
@@ -186,7 +188,7 @@ namespace anch::rest {
     void writeBody(std::ostream& out) const;
 
     /*!
-     * Get body content (body is written in a string)
+     * Get body content (a body writer writes it in a string)
      *
      * \return the body content, empty when there is no body
      */

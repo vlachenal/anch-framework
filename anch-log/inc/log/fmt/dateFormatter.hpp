@@ -55,21 +55,12 @@ namespace anch::log::fmt {
 
   public:
     /*!
-     * Return the input string
+     * Append the current date (strftime pattern)
      *
-     * \param value The input string
-     * \param out The output stream to write in
+     * \param record the message
+     * \param line the log line to append to
      */
-    virtual void formatValue(const void* const value,
-			     std::ostream& out)
-      const noexcept;
-
-    /*!
-     * Get the formatter type
-     *
-     * \return The formatter type
-     */
-    virtual anch::log::fmt::FormatterType getType() const noexcept;
+    virtual void format(const anch::log::Record& record, std::string& line) const override;
 
   };
 

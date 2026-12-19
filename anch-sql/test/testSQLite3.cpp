@@ -472,6 +472,11 @@ testFields() {
 }
 
 void
+testBatches() {
+  testStmtBatches(*dbCon);
+}
+
+void
 testLists() {
   testStmtLists(*dbCon);
 }
@@ -525,10 +530,11 @@ testNativeTypes() {
   // Columns are read with their storage class
   dbCon->queryMapRow("SELECT :i, :d, :s, :x, :e, :n, :t, datetime(:t), :big", [&bytes](anch::sql::ResultSet& res) {
     anch::ut::assertTrue(res.get<int64_t>(0) == -3 && res.get<std::string>(0) == "-3", "Unexpected integer");
-    anch::ut::assertTrue(res.get<double>(1) == 1.5 && res.get<std::string>(2) == "x", "Unexpected real or text");
+    anch::ut::assertTrue(res.get<double>(1) == 1.5 && res.get<std::string>(1) == "1.5" && res.get<std::string>(2) == "x", "Unexpected real or text");
     anch::ut::assertTrue(res.get<anch::sql::Bytes>(3) == bytes, "Unexpected BLOB");
     std::optional<anch::sql::Bytes> empty = res.get<anch::sql::Bytes>(4);
-    anch::ut::assertTrue(empty.has_value() && empty->empty() && !res.get<anch::sql::Bytes>(5).has_value(), "Empty BLOB and NULL expected");
+    anch::ut::assertTrue(empty.has_value() && empty->empty() && !res.get<anch::sql::Bytes>(5).has_value() && !res.get<std::string>(5).has_value(),
+			 "Empty BLOB and NULL expected");
     anch::ut::assertThat(res.get<std::string>(6) == "2026-11-30T12:34:56.789123Z", "Unexpected point in time text '{}'",
 			 res.get<std::string>(6).value_or("NULL"));
     anch::ut::assertThat(res.get<std::string>(7) == "2026-11-30 12:34:56", "SQLite should understand points in time: '{}'",
@@ -646,6 +652,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-named", testNamed)
     .add("builder-query", testBuilder)
     .add("stmt-fields", testFields)
+    .add("stmt-batches", testBatches)
     .add("stmt-lists", testLists)
     .add("stmt-dates", testDates)
     .add("stmt-uuids", testUuids)

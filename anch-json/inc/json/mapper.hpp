@@ -123,6 +123,9 @@ namespace anch::json {
 
     /*! Field reader */
     struct FieldReader {
+      /*! JSON key */
+      std::string key;
+
       /*! Reader function */
       anch::json::DeserializeFn<T> read;
 
@@ -133,13 +136,13 @@ namespace anch::json {
       bool rejectNull = false;
     };
 
-    /*! Writer function */
-    using WriteFn = std::function<bool(const T&, anch::json::WriterContext&)>;
+    /*! Writer function (called with the name of its field) */
+    using WriteFn = std::function<bool(const T&, const anch::json::FieldName&, anch::json::WriterContext&)>;
 
     /*! Field writer */
     struct FieldWriter {
-      /*! JSON key */
-      std::string key;
+      /*! JSON key, prepared for writing */
+      anch::json::FieldName field;
 
       /*! Writer function */
       WriteFn write;
@@ -148,24 +151,8 @@ namespace anch::json {
     /*! JSON writer functions registry */
     std::vector<FieldWriter> _writers;
 
-    /*! Field names comparison (inlined: it is called for each node of each field lookup) */
-    struct FieldLess {
-      /*!
-       * Compare field names (as \c std::string::compare )
-       *
-       * \param a the first field name
-       * \param b the second field name
-       *
-       * \return \c true when \c a is lower than \c b
-       */
-      [[gnu::always_inline]] bool operator()(const std::string& a, const std::string& b) const noexcept {
-	int res = std::char_traits<char>::compare(a.data(), b.data(), std::min(a.size(), b.size()));
-	return res < 0 || (res == 0 && a.size() < b.size());
-      }
-    };
-
-    /*! JSON reader functions registry */
-    std::map<std::string, FieldReader, FieldLess> _readers;
+    /*! JSON reader functions registry, in fields registration order (see \ref findReader ) */
+    std::vector<FieldReader> _readers;
 
     /*! Required fields (in registration order) */
     std::vector<std::string> _required;
@@ -220,17 +207,32 @@ namespace anch::json {
 
   private:
     /*!
+     * Find field reader.\n
+     * Readers are searched from the one which follows the last found reader: JSON written from the same
+     * description has its fields in registration order, each field is then found at the first comparison.
+     *
+     * \param field the field name
+     * \param next the index of the reader to compare first, updated with the index which follows the found
+     *        reader
+     *
+     * \return the field reader, \c NULL for unknown field
+     */
+    const FieldReader* findReader(std::string_view field, std::size_t& next) const noexcept;
+
+    /*!
      * Deserialize field value
      *
      * \param value the object to write in
      * \param field the field name
      * \param context the reader context
+     * \param next the index of the reader to compare first ( \ref findReader )
      *
      * \return the field reader, \c NULL for unknown field
      *
      * \throw anch::json::MappingError deserialization error (the field is added to the error path)
      */
-    const FieldReader* readField(T& value, const std::string& field, anch::json::ReaderContext& context) const;
+    const FieldReader* readField(T& value, const std::string& field, anch::json::ReaderContext& context,
+				 std::size_t& next) const;
 
     /*!
      * Deserialize JSON object which has required fields. It is not inlined in \ref deserializeValue to keep its

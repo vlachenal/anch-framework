@@ -34,7 +34,14 @@ target_link_libraries(my-app PRIVATE anch::log)
  * - the message is written at the end of the expression ;
  *
  * With both APIs, messages in levels lower than \c ANCH_LOG_MIN_LEVEL CMake option (\c TRACE by default) are removed at
- * compile time. Arguments are always evaluated, even when the level is disabled. Logging never throws.
+ * compile time. Arguments are always evaluated, even when the level is disabled. Logging never throws.\n
+ * \n
+ * Writers ( \ref anch::log::Writer ) receive each message with its logger name and its level
+ * ( \ref anch::log::Record ) and format it with their pattern: the level and the logger name are not put in the map
+ * diagnostic context. Level methods concatenate messages in a stream reused by the thread, and the console and file
+ * writers format lines in a reused string: once these buffers are large enough, a message logged with level methods
+ * and written by these writers does not allocate memory. A stream injection line has its own stream (it can span a
+ * coroutine suspension) and the low priority writer queues a copy of each line.
  *
  * \subsection log_concept_conf_sec Configuration
  *

@@ -50,6 +50,7 @@ PreparedStatement::executeQuery() {
   } else {
     res = _connection->guard([this]() {
       reshape();
+      _connection->ensureBegun(); // first statement of a transaction
       return doExecuteQuery();
     });
     res->_connection = _connection;
@@ -68,8 +69,15 @@ PreparedStatement::executeUpdate() {
   }
   return _connection->guard([this]() {
     reshape();
+    _connection->ensureBegun(); // first statement of a transaction
     return doExecuteUpdate();
   });
+}
+
+void
+PreparedStatement::prepareExecution() {
+  checkBindings();
+  reshape();
 }
 
 std::string
@@ -86,19 +94,44 @@ PreparedStatement::parse(const std::string& query, const anch::sql::SqlSyntax& s
   return std::move(rendered.query);
 }
 
+/*!
+ * List size of a bound value in the rendered query
+ *
+ * \param list the bound list, if any
+ * \param style the parameters style of the driver
+ *
+ * \return the list size ( \c 0 for PostgreSQL arrays, which do not depend on their size), \c NamedQuery::SCALAR for a
+ *         value which is not a list
+ */
+static std::size_t
+shapeOf(const std::optional<anch::sql::ParameterList>& list, anch::sql::ParameterStyle style) noexcept {
+  if(!list.has_value()) {
+    return anch::sql::NamedQuery::SCALAR;
+  }
+  return (style == anch::sql::ParameterStyle::DOLLAR) ? 0 : list->size();
+}
+
+bool
+PreparedStatement::reshapes() const noexcept {
+  for(std::size_t slot = 0 ; slot < _names.size() ; ++slot) {
+    if(shapeOf(_lists[slot], _style) != _shape[slot]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void
 PreparedStatement::reshape() {
+  // Shape of the bound values compared in place: the query is rendered again only when a list size changes it
+  if(!reshapes()) {
+    return;
+  }
   std::vector<std::size_t> shape(_names.size(), anch::sql::NamedQuery::SCALAR);
   bool lists = false;
   for(std::size_t slot = 0 ; slot < _names.size() ; ++slot) {
-    if(_lists[slot].has_value()) {
-      // PostgreSQL arrays do not depend on their size
-      shape[slot] = (_style == anch::sql::ParameterStyle::DOLLAR) ? 0 : _lists[slot]->size();
-      lists = true;
-    }
-  }
-  if(shape == _shape) {
-    return;
+    shape[slot] = shapeOf(_lists[slot], _style);
+    lists = lists || _lists[slot].has_value();
   }
   anch::sql::NamedQuery::Rendered rendered = lists ? _named->render(_style, shape) : _named->render(_style);
   std::vector<anch::sql::NamedQuery::Binding> previous = std::move(_bindings);
@@ -161,8 +194,8 @@ PreparedStatement::clearParameters() noexcept {
   _bound.assign(_names.size(), false);
 }
 
-void
-PreparedStatement::bind(std::string_view name, anch::sql::BoundValue value) {
+std::size_t
+PreparedStatement::slotOf(std::string_view name) const {
   auto iter = std::find(_names.begin(), _names.end(), name);
   if(iter == _names.end()) {
     std::string names;
@@ -172,7 +205,12 @@ PreparedStatement::bind(std::string_view name, anch::sql::BoundValue value) {
     throw SqlException("no parameter '" + std::string(name) + "' in query (parameters: " + (names.empty() ? std::string("none") : names)
 		       + "): " + _query, true);
   }
-  const std::size_t slot = static_cast<std::size_t>(iter - _names.begin());
+  return static_cast<std::size_t>(iter - _names.begin());
+}
+
+void
+PreparedStatement::bind(std::string_view name, anch::sql::BoundValue value) {
+  const std::size_t slot = slotOf(name);
   _values[slot] = std::move(value.value);
   _lists[slot] = std::move(value.list);
   _bound[slot] = true;
@@ -200,8 +238,18 @@ PreparedStatement::setNull(std::string_view name) {
 
 void
 PreparedStatement::set(const anch::sql::Parameters& parameters) {
-  clearParameters();
+  // Values are assigned to the values of the previous execution: a string reuses the buffer of the previous one
+  _bound.assign(_names.size(), false);
   for(const anch::sql::Parameter& parameter : parameters.values()) {
-    bind(parameter.name, anch::sql::BoundValue{parameter.value, parameter.list});
+    const std::size_t slot = slotOf(parameter.name);
+    _values[slot] = parameter.value;
+    _lists[slot] = parameter.list;
+    _bound[slot] = true;
+  }
+  for(std::size_t slot = 0 ; slot < _names.size() ; ++slot) { // the other parameters are unbound (as clearParameters)
+    if(!_bound[slot]) {
+      _values[slot] = anch::sql::Value();
+      _lists[slot].reset();
+    }
   }
 }

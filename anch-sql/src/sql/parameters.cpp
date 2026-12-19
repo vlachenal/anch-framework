@@ -205,8 +205,14 @@ anch::sql::arrayLiteral(const anch::sql::ParameterList& elements) {
 // Parameters +
 Parameters::Parameters(std::initializer_list<Parameter> parameters): _parameters() {
   _parameters.reserve(parameters.size());
-  for(const Parameter& parameter : parameters) {
-    put(parameter.name, anch::sql::BoundValue{parameter.value, parameter.list});
+  for(const Parameter& parameter : parameters) { // copied: the elements of an initializer list are constant
+    auto iter = std::find_if(_parameters.begin(), _parameters.end(), [&parameter](const Parameter& added) { return added.name == parameter.name; });
+    if(iter == _parameters.end()) {
+      _parameters.push_back(parameter);
+    } else { // a parameter given twice keeps its last value
+      iter->value = parameter.value;
+      iter->list = parameter.list;
+    }
   }
 }
 

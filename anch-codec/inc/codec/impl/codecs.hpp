@@ -24,7 +24,7 @@ namespace anch::codec {
   template<typename... Cs>
   std::vector<anch::codec::MediaType>
   Codecs<Cs...>::mediaTypes() {
-    return std::vector<anch::codec::MediaType>{anch::codec::detail::codecMediaType(Cs::mediaType())...};
+    return std::vector<anch::codec::MediaType>{anch::codec::detail::codecMediaType<Cs>()...};
   }
 
   template<typename... Cs>
@@ -35,7 +35,7 @@ namespace anch::codec {
     static_assert(DESERIALIZES<T>, "No codec can deserialize this type");
     auto tryCodec = [&]<typename C>() {
       if constexpr (anch::codec::Deserializer<C, T>) {
-	const anch::codec::MediaType codecType = anch::codec::detail::codecMediaType(C::mediaType());
+	const anch::codec::MediaType& codecType = anch::codec::detail::codecMediaType<C>();
 	if(codecType.getType() == contentType.getType() && codecType.getSubtype() == contentType.getSubtype()) {
 	  anch::codec::deserialize<C>(value, input, contentType, side);
 	  return true;
@@ -55,7 +55,7 @@ namespace anch::codec {
     std::vector<anch::codec::MediaType> available;
     auto addCodec = [&]<typename C>() {
       if constexpr (anch::codec::Serializer<C, T>) {
-	available.push_back(anch::codec::detail::codecMediaType(C::mediaType()));
+	available.push_back(anch::codec::detail::codecMediaType<C>());
       }
     };
     (addCodec.template operator()<Cs>(), ...);

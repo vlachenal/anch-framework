@@ -160,6 +160,7 @@ if(ANCH_REST_SERVER_LIB AND ANCH_REST_NGINX)
   add_test(NAME anch-rest-nginx-read-error COMMAND anch-rest-nginx-test -t read-error)
   add_test(NAME anch-rest-nginx-write-cancelled COMMAND anch-rest-nginx-test -t write-cancelled)
   add_test(NAME anch-rest-nginx-crash COMMAND anch-rest-nginx-test -t crash)
+  add_test(NAME anch-rest-nginx-areas COMMAND anch-rest-nginx-test -t areas)
 endif()
 
 # Protocol Buffers and gRPC +

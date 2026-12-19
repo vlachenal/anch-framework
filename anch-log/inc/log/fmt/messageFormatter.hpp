@@ -21,11 +21,13 @@
 
 #include "anch-log-export.hpp"
 
-#include <iostream>
-#include <vector>
 #include <regex>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "log/levels.hpp"
+#include "log/record.hpp"
 #include "log/fmt/iFormatter.hpp"
 
 
@@ -101,6 +103,18 @@ namespace anch::log::fmt {
     // Methods +
   public:
     /*!
+     * Format message: append its log line to a string (reused by writers between messages)
+     *
+     * \param record the message
+     * \param line the string to append the log line to
+     *
+     * \throw std::bad_alloc no memory
+     *
+     * \since 0.5
+     */
+    void format(const anch::log::Record& record, std::string& line) const;
+
+    /*!
      * Format message.
      *
      * \param category The logger category
@@ -109,9 +123,7 @@ namespace anch::log::fmt {
      *
      * \return The formatted message
      */
-    const std::string formatMessage(const std::string& category,
-				    const anch::log::Level& level,
-				    const std::string& message) const;
+    std::string formatMessage(std::string_view category, anch::log::Level level, std::string_view message) const;
 
   private:
     /*!

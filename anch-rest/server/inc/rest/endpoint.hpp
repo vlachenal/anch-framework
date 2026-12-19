@@ -256,14 +256,13 @@ namespace anch::rest {
     /*!
      * Execute endpoint
      *
-     * \param request the request (path parameters are set)
-     * \param parameters the decoded path parameters, in pattern order
+     * \param request the request (its path parameters are set, see \ref Request::getPathParameters )
      *
      * \return the response
      *
      * \throw anch::rest::HttpException on request error (\c 400 , \c 406 , \c 415 ) or endpoint error
      */
-    virtual anch::rest::Response handle(anch::rest::Request& request, std::vector<std::string>& parameters) = 0;
+    virtual anch::rest::Response handle(anch::rest::Request& request) = 0;
 
     /*!
      * Get the number of path parameters expected by endpoint
@@ -394,11 +393,17 @@ namespace anch::rest {
 
     /*! Result writer of a produced media type */
     struct Writer {
-      /*! Get result \c Content-Type (codec \c contentType() or \c mediaType() ) */
-      std::function<anch::codec::MediaType(const Value&)> contentType;
+      /*! Content type of every result (codec \c mediaType() ), \c nullptr when it depends on the result */
+      const anch::codec::MediaType* mediaType;
 
-      /*! Serialize result with its \c Content-Type */
-      std::function<void(const Value&, std::ostream&, const anch::codec::MediaType&)> write;
+      /*! \c Content-Type header of every result (when \c mediaType is set) */
+      std::string contentType;
+
+      /*! Get result content type (codec \c contentType(value) ), when it depends on the result */
+      anch::codec::MediaType (*contentTypeOf)(const Value&);
+
+      /*! Serialize result with its content type */
+      void (*write)(const Value&, std::ostream&, const anch::codec::MediaType&);
     };
 
     /*! Serializers (one per produced media type) */
@@ -532,11 +537,10 @@ namespace anch::rest {
      * Execute endpoint
      *
      * \param request the request
-     * \param parameters the decoded path parameters
      *
      * \return the response
      */
-    virtual anch::rest::Response handle(anch::rest::Request& request, std::vector<std::string>& parameters) override;
+    virtual anch::rest::Response handle(anch::rest::Request& request) override;
 
     /*!
      * Get the number of path parameters expected by endpoint
@@ -558,14 +562,11 @@ namespace anch::rest {
      * Convert path parameters and call endpoint function
      *
      * \param request the request
-     * \param parameters the path parameters
      *
      * \return the function result
      */
     template<std::size_t... I>
-    typename Sig::Result invoke(anch::rest::Request& request,
-				std::vector<std::string>& parameters,
-				std::index_sequence<I...>);
+    typename Sig::Result invoke(anch::rest::Request& request, std::index_sequence<I...>);
 
     /*!
      * Deserialize request body
@@ -577,7 +578,8 @@ namespace anch::rest {
     anch::rest::Body<BodyType> readBody(anch::rest::Request& request);
 
     /*!
-     * Serialize result
+     * Serialize result: the response body writer owns the value (shared between copies of the response when the value
+     * can not be copied)
      *
      * \param value the value
      * \param index the produced media type index

@@ -21,8 +21,11 @@
 #include "stringUtils.hpp"
 #include "rest/auth.hpp"
 
+#include <vector>
+
 using anch::rest::Client;
 using anch::rest::Filter;
+using anch::rest::Headers;
 using anch::rest::HttpError;
 using anch::rest::Request;
 using anch::rest::Response;
@@ -75,12 +78,15 @@ Client::filter(Filter filter) {
 
 Response
 Client::send(Request& request) {
-  for(const auto& [name, values] : _headers) {
-    if(!request.getHeaders().has(name)) {
-      for(const std::string& value : values) {
-	request.getHeaders().add(name, value);
-      }
+  // Default headers which are not set by the request (checked before adding them: a header can have several values)
+  std::vector<const Headers::Field*> missing;
+  for(const Headers::Field& field : _headers) {
+    if(!request.getHeaders().has(field.name)) {
+      missing.push_back(&field);
     }
+  }
+  for(const Headers::Field* field : missing) {
+    request.getHeaders().add(field->name, field->value);
   }
   return next(request, 0);
 }

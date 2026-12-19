@@ -103,6 +103,15 @@ testAccept() {
   anch::ut::assertThat(accept.size() == 4, "Expected 4 media ranges, found {}", accept.size());
   anch::ut::assertThat(accept[0].toString() == "text/html;level=1" && accept[1].essence() == "text/html"
 		       && accept[2].essence() == "*/*" && accept[3].essence() == "text/*", "Media ranges have to be sorted by quality");
+  anch::ut::assertThat(accept[1].toString() == "text/html" && accept[1].getQuality() == 0.7, "q is the quality, not a parameter");
+  // Quality name is case insensitive, its value can be quoted, parameters after it are kept ; separators in quoted
+  // strings do not separate ranges nor parameters ; ranges of the same quality keep their order
+  accept = MediaType::parseAccept("text/plain;Q=\"0.4\";ext=1, text/csv;p=\"a,b;c\", text/xml, application/json;q=0.4");
+  anch::ut::assertThat(accept.size() == 4 && accept[0].essence() == "text/csv" && accept[0].getParameter("p") == "a,b;c"
+		       && accept[1].essence() == "text/xml" && accept[2].toString() == "text/plain;ext=1"
+		       && accept[2].getQuality() == 0.4 && accept[3].essence() == "application/json",
+		       "Unexpected media ranges ({})", accept.size());
+  anch::ut::assertThat(MediaType::parse("text/plain;q=0.5")->getParameter("q") == "0.5", "q is a parameter of media types");
   std::vector<MediaType> available{MediaType("application", "json"), MediaType("text", "plain"), MediaType("text", "html")};
   // Most specific range defines quality: text/html 0.7 > */* 0.5 > text/* 0.3
   anch::ut::assertThat(anch::codec::negotiate(MediaType::parseAccept("text/*;q=0.3, text/html;q=0.7, */*;q=0.5"), available) == 2u, "text/html expected");

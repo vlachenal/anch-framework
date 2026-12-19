@@ -25,6 +25,7 @@
 #include <iostream>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -101,7 +102,8 @@ testStmtNull(anch::sql::Connection& conn) {
 /*!
  * Named parameters: a name used several times is bound once (PostgreSQL infers the type of a parameter from its first
  * use: 'column = :name' before ':name IS NULL') (MySQL: each '?' points to the same value), missing and
- * unknown parameters are reported with their names, positional parameters are refused
+ * unknown parameters are reported with their names, positional parameters are refused, values of a statement executed
+ * again replace the previous ones
  *
  * \param conn the connection
  * \param positional a query with a positional parameter of the database ('?' is a jsonb operator in PostgreSQL: '$1')
@@ -127,6 +129,20 @@ testStmtNamed(anch::sql::Connection& conn, const std::string& positional = "SELE
   expectMessage([&conn, &query]() { countRows(conn, query, {{"id", 1}}); }, "parameters 'name', 'email' have not been bound");
   expectMessage([&conn, &query]() { countRows(conn, query, {{"id", 1}, {"mail", "x"}}); }, "no parameter 'mail' in query (parameters: id, name, email)");
   expectMessage([&conn, &positional]() { countRows(conn, positional); }, "positional parameters (");
+  // Statement executed again: strings are assigned to the previous ones (shorter, then longer), the parameters which
+  // are not given are unbound
+  const std::string insert = "INSERT INTO T_Test (first_name,last_name,birth_date,email) VALUES(:first,:last,:birth,:email)";
+  const std::vector<std::string> names{"Reused values: a name longer than the small string buffer", "Reused", "Reused again, longer"};
+  for(const std::string& name : names) {
+    conn.update(insert, {{"first", "Reused"}, {"last", name}, {"birth", "2016-03-22"}, {"email", name + "@example.com"}});
+  }
+  for(const std::string& name : names) {
+    count = countRows(conn, "SELECT COUNT(*) FROM T_Test WHERE first_name = :first AND last_name = :last AND email = :email",
+		      {{"first", "Reused"}, {"last", name}, {"email", name + "@example.com"}});
+    anch::ut::assertThat(count == 1, "Found {} rows named '{}' instead of 1", count, name);
+  }
+  expectMessage([&conn, &insert]() { conn.update(insert, {{"first", "Reused"}, {"birth", "2016-03-22"}}); },
+		"parameters 'last', 'email' have not been bound");
   anch::ut::assertTrue(conn.isValid(), "Parameters errors should not invalidate connection");
 }
 
@@ -194,6 +210,82 @@ testStmtFields(anch::sql::Connection& conn) {
   anch::ut::assertThat(count == 3, "Found {} persons instead of 3", count);
   count = countRows(conn, "SELECT COUNT(*) FROM T_Test WHERE last_name = :last AND email IS NULL", {{"last", "Fields"}});
   anch::ut::assertThat(count == 2, "Found {} persons without email instead of 2", count);
+}
+
+/*!
+ * Batches: without transaction, a batch of several values is atomic (an error of the database or of the mapper leaves
+ * none of its rows) ; in a transaction, its rows are part of it. A transaction without statement sends nothing.
+ *
+ * \param conn the connection
+ */
+inline void
+testStmtBatches(anch::sql::Connection& conn) {
+  const std::string insert = "INSERT INTO T_Test (first_name,last_name,birth_date) VALUES (:first,'Batch',:birth)";
+  std::function<void(anch::sql::Parameters&, const std::optional<std::string>&)> mapper =
+    [](anch::sql::Parameters& params, const std::optional<std::string>& birth) {
+      params.add("first", "Atomic").add("birth", birth); // NULL birth date: NOT NULL constraint violated
+    };
+  auto expectError = [&conn](std::function<void()> func, const std::string& msg) {
+    try {
+      func();
+    } catch(const anch::sql::SqlException& e) {
+      anch::ut::assertThat(e.isOK() && conn.isValid(), "Error should not be fatal: {}", e.what());
+      return;
+    }
+    anch::ut::fail(msg);
+  };
+  const std::string count = "SELECT COUNT(*) FROM T_Test WHERE last_name = 'Batch'";
+  // Without transaction: error of the last value, none of the rows is kept
+  std::vector<std::optional<std::string>> invalid{"2016-03-22", "2016-03-23", std::nullopt};
+  expectError([&conn, &insert, &mapper, &invalid]() { conn.batchUpdate(insert, mapper, invalid); }, "Batch should fail");
+  int64_t rows = countRows(conn, count);
+  anch::ut::assertThat(rows == 0, "Batch in error should leave no row: {} rows", rows);
+  // Without transaction: error of the mapper, none of the rows is kept
+  std::function<void(anch::sql::Parameters&, const std::optional<std::string>&)> throwing =
+    [&mapper](anch::sql::Parameters& params, const std::optional<std::string>& birth) {
+      if(!birth.has_value()) {
+	throw std::invalid_argument("No birth date");
+      }
+      mapper(params, birth);
+    };
+  bool thrown = false;
+  try {
+    conn.batchUpdate(insert, throwing, invalid);
+  } catch(const std::invalid_argument&) {
+    thrown = true;
+  }
+  rows = countRows(conn, count);
+  anch::ut::assertThat(thrown && rows == 0 && conn.isValid(), "Batch with mapper error should leave no row: {} rows", rows);
+  // Without transaction: committed
+  std::vector<std::optional<std::string>> valid{"2016-03-22", "2016-03-23", "2016-03-24"};
+  uint64_t nbRows = conn.batchUpdate(insert, mapper, valid);
+  rows = countRows(conn, count);
+  anch::ut::assertThat(nbRows == 3 && rows == 3, "Batch should insert 3 rows: {} inserted, {} rows", nbRows, rows);
+  // Batch of one value in error (one statement)
+  expectError([&conn, &insert, &mapper]() { conn.batchUpdate(insert, mapper, std::vector<std::optional<std::string>>{std::nullopt}); },
+	      "Batch of one value should fail");
+  // In a transaction: rows of the batch are part of it
+  conn.begin();
+  nbRows = conn.batchUpdate(insert, mapper, std::vector<std::optional<std::string>>{"2016-03-25", "2016-03-26"});
+  rows = countRows(conn, count);
+  anch::ut::assertThat(nbRows == 2 && rows == 5, "Batch should insert 2 rows in the transaction: {} inserted, {} rows", nbRows, rows);
+  conn.rollback();
+  rows = countRows(conn, count);
+  anch::ut::assertThat(rows == 3, "Rolled back batch should leave 3 rows: {} rows", rows);
+  // In a transaction: error, the transaction is rolled back by the application
+  conn.begin();
+  expectError([&conn, &insert, &mapper, &invalid]() { conn.batchUpdate(insert, mapper, invalid); }, "Batch should fail");
+  conn.rollback();
+  rows = countRows(conn, count);
+  anch::ut::assertThat(rows == 3, "Batch in error in a transaction should leave 3 rows: {} rows", rows);
+  // Transaction without statement, then auto-commit mode
+  conn.begin();
+  conn.commit();
+  conn.begin();
+  conn.rollback();
+  nbRows = conn.batchUpdate(insert, mapper, std::vector<std::optional<std::string>>{"2016-03-27"});
+  rows = countRows(conn, count);
+  anch::ut::assertThat(nbRows == 1 && rows == 4 && conn.isValid(), "Batch after empty transactions should insert 1 row: {} rows", rows);
 }
 
 /*!
@@ -343,6 +435,13 @@ inline void
 testStmtResultTypes(anch::sql::Connection& conn, const std::string& doubleType, const std::string& boolExpr) {
   conn.queryMapRow("SELECT 1 AS one, 2 AS two", [](anch::sql::ResultSet& res) {
     anch::ut::assertTrue(res.columns() == std::vector<std::string>{"one", "two"} && res.columnIndex("two") == 1, "Unexpected columns");
+  });
+  conn.queryMapRow("SELECT 1 AS a, 2 AS a, 3 AS b", [](anch::sql::ResultSet& res) { // columns of the same name (joins)
+    anch::ut::assertTrue(res.columns() == std::vector<std::string>{"a", "a", "b"} && res.columnIndex("a") == 1 && res.columnIndex("b") == 2,
+			 "Unexpected columns of the same name");
+    std::optional<int64_t> last = res.get<int64_t>(2);
+    std::optional<int64_t> named = res.get<int64_t>("a");
+    anch::ut::assertThat(last == 3 && named == 2, "Unexpected values {} and {} of columns of the same name", last.value_or(0), named.value_or(0));
   });
   std::optional<double> number;
   std::optional<float> single;

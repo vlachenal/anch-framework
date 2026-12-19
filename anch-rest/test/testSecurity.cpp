@@ -86,7 +86,8 @@ namespace {
 
   std::vector<std::string>
   challenges(const Response& response) {
-    return response.getHeaders().getAll(anch::rest::header::WWW_AUTHENTICATE);
+    const std::vector<std::string_view> values = response.getHeaders().getAll(anch::rest::header::WWW_AUTHENTICATE);
+    return std::vector<std::string>(values.begin(), values.end());
   }
 
   std::shared_ptr<const BasicAuthenticator>

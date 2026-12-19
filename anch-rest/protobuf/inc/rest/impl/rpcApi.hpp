@@ -49,10 +49,8 @@ namespace anch::rest::detail {
     }
     anch::rest::RpcContext context(request.getHeaders());
     auto withMetadata = [&context](anch::rest::Response response) {
-      for(const auto& [name, values] : context.getResponseMetadata()) {
-	for(const std::string& value : values) {
-	  response.getHeaders().add(name, value); // every value is sent (header() would keep the last one)
-	}
+      for(const auto& [name, value] : context.getResponseMetadata()) {
+	response.getHeaders().add(name, value); // every value is sent (header() would keep the last one)
       }
       return response;
     };

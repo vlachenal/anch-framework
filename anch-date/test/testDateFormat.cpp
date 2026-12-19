@@ -19,9 +19,10 @@
 */
 #include <iostream>
 #include <sstream>
-#include <iomanip>
 #include <ctime>
 #include <chrono>
+#include <format>
+#include <iterator>
 #include <stdexcept>
 #include <type_traits>
 
@@ -42,8 +43,8 @@ public:
   static const std::string PATTERN;
   MicroFormatter() {}
   virtual ~MicroFormatter() {}
-  void format(const anch::date::DateFields& date, std::ostream& output) const noexcept {
-    output << std::setfill('0') << std::setw(3) << date.microsecond;
+  void format(const anch::date::DateFields& date, std::string& output) const {
+    std::format_to(std::back_inserter(output), "{:03}", date.microsecond);
   }
   size_t getSize() const noexcept {
     return 3;
@@ -73,8 +74,8 @@ public:
   static const std::string PATTERN;
   NanoFormatter() {}
   virtual ~NanoFormatter() {}
-  void format(const anch::date::DateFields& date, std::ostream& output) const noexcept {
-    output << std::setfill('0') << std::setw(3) << date.nanosecond;
+  void format(const anch::date::DateFields& date, std::string& output) const {
+    std::format_to(std::back_inserter(output), "{:03}", date.nanosecond);
   }
   size_t getSize() const noexcept {
     return 3;
@@ -348,6 +349,21 @@ testOutOfRange() {
 }
 
 void
+testAppend() {
+  // append keeps the string content, format(std::string&) replaces it, format(std::ostream&) writes the same text
+  std::string str = "date=";
+  formatter.append(DateTime(SUMMER_NOON), str);
+  anch::ut::assertThat(str == "date=2025-07-01 12:00:00.000", "Appended date is '{}'", str);
+  formatter.format(DateTime(WINTER), str);
+  anch::ut::assertThat(str == "2025-01-01 11:00:00.000", "Formatted date is '{}'", str);
+  std::ostringstream out;
+  out << '[';
+  formatter.format(DateTime(SUMMER_NOON), out);
+  out << ']';
+  anch::ut::assertThat(out.str() == "[2025-07-01 12:00:00.000]", "Streamed date is '{}'", out.str());
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   DateFormatter::registerFormatterPart(NanoFormatter::PATTERN, &NanoFormatter::getInstance);
   DateFormatter::registerFormatterPart(MicroFormatter::PATTERN, &MicroFormatter::getInstance);
@@ -370,5 +386,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("date-formatter-ownership", testFormatterOwnership)
     .add("date-unknown-pattern", testUnknownPattern)
     .add("date-out-of-range", testOutOfRange)
+    .add("date-append", testAppend)
     ;
 }

@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <istream>
@@ -35,6 +36,7 @@
 #include "rest/form.hpp"
 #include "rest/formCodec.hpp"
 #include "rest/formMapper.hpp"
+#include "rest/headers.hpp"
 #include "rest/multipartCodec.hpp"
 #include "rest/request.hpp"
 #include "rest/response.hpp"
@@ -220,6 +222,24 @@ forms() {
 }
 
 bool
+headers() {
+  //! [headers]
+  anch::rest::Headers headers;
+  headers.add("Accept", "application/json");
+  headers.add("Accept", "text/plain");                        // second field of the header
+  headers.set("Cache-Control", "no-store");                   // replaces the values
+  std::string fields;
+  for(const auto& [name, value] : headers) {                  // fields in insertion order
+    fields += name + ": " + value + "\r\n";
+  }
+  std::size_t count = headers.count("accept");                // 2: names are case insensitive
+  std::optional<std::string> accept = headers.format("Accept"); // "application/json, text/plain"
+  //! [headers]
+  return count == 2 && accept == "application/json, text/plain"
+    && fields == "Accept: application/json\r\nAccept: text/plain\r\nCache-Control: no-store\r\n";
+}
+
+bool
 cookies() {
   anch::rest::Request request(anch::rest::Method::GET, "/");
   request.getHeaders().set(anch::rest::header::COOKIE, "theme=dark");
@@ -242,6 +262,7 @@ main() {
     && anch::rest::code(created().getStatus()) == 201
     && bodies()
     && forms()
+    && headers()
     && cookies();
   uploads();
   configuration();

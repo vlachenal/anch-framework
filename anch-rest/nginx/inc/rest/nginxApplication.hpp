@@ -63,7 +63,8 @@ namespace anch::rest::nginx {
    * blocks of \c writer->buffer_size bytes): the response is started when the first block is full, with
    * chunked transfer encoding, or at the end of the body with its length when it fits in one block. An error
    * raised before the start is answered with \c 500 , an error raised after interrupts the response.\n
-   * The request outlives the response body writing: a body writer can read the request body (echo, ...).
+   * The request outlives the response body writing: a body writer can read the request body (echo, ...).\n
+   * The reading and writing areas ( \c writer->buffer_size bytes each) are kept by the thread for its next requests.
    *
    * \param app the API
    * \param request the request

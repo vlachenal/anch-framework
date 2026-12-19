@@ -24,8 +24,11 @@
 #include "sql/postgresqlConnection.hpp"
 #include "sql/placeholders.hpp"
 #include "postgresqlTypes.hpp"
+#include "postgresqlPipeline.hpp"
 
 #include <sstream>
+#include <string_view>
+#include <variant>
 
 #include "libpq-fe.h"
 
@@ -39,12 +42,17 @@ using anch::sql::ResultSet;
 std::atomic<std::uint64_t> PostgreSQLPreparedStatement::_counter(0);
 
 // Constructors +
-PostgreSQLPreparedStatement::PostgreSQLPreparedStatement(PGconn* dbCon, const std::string& query):
+PostgreSQLPreparedStatement::PostgreSQLPreparedStatement(PostgreSQLConnection& connection, const std::string& query):
   PreparedStatement(),
-  _conn(dbCon),
+  _conn(connection._conn),
+  _session(connection),
   _stmtId(),
   _paramTypes(),
-  _binaryResult(false) {
+  _binaryResult(false),
+  _sentValues(),
+  _sentLengths(),
+  _sentFormats(),
+  _encoded() {
   // PostgreSQL uses numbered parameters: ':name' -> $n, repeated for each use of a name
   doPrepare(parse(query, anch::sql::SqlSyntax::POSTGRESQL, anch::sql::ParameterStyle::DOLLAR));
 }
@@ -79,57 +87,80 @@ closeStatement(PGconn* conn, const std::string& stmtId) noexcept {
 #endif
 }
 
-/*!
- * Bind prepared statement parameters and send query to server: values are encoded in binary format for the types
- * inferred by the server, other values are sent as text
- *
- * \param conn the PostgreSQL connection
- * \param stmtId the prepared statement identifier
- * \param statement the statement ( \c $n values)
- * \param types the parameters types
- * \param binaryResult \c true to ask the result in binary format
- *
- * \throw SqlException any error
- */
-static void
-bindParamsAndSend(PGconn* conn, const std::string& stmtId, const PostgreSQLPreparedStatement& statement, const std::vector<unsigned int>& types,
-		  bool binaryResult) {
-  std::vector<const char*> values(statement.getBindingCount(), NULL);
-  std::vector<int> lengths(values.size(), 0);
-  std::vector<int> formats(values.size(), 0);
-  std::vector<std::string> encoded(values.size()); // kept until sending
-  for(std::size_t i = 0 ; i < values.size() ; ++i) {
-    const anch::sql::Value& value = statement.getBindingValue(i);
-    if(anch::sql::isNull(value)) {
-      continue;
-    }
-    std::optional<std::string> binary = i < types.size() ? anch::sql::postgresql::encode(value, types[i]) : std::nullopt;
-    if(binary.has_value()) {
-      encoded[i] = std::move(*binary);
-      formats[i] = 1;
-    } else {
-      encoded[i] = *anch::sql::toText(value);
-    }
-    values[i] = encoded[i].data();
-    lengths[i] = static_cast<int>(encoded[i].size());
-  }
-  if(PQsendQueryPrepared(conn, stmtId.data(), static_cast<int>(values.size()), values.data(), lengths.data(), formats.data(),
-			 binaryResult ? 1 : 0) == 0) {
-    throw anch::sql::postgresql::error("Fail to execute PostgreSQL statement", conn);
-  }
-}
 // Functions -
 
 // Methods +
+void
+PostgreSQLPreparedStatement::bindParamsAndSend() {
+  const std::size_t count = getBindingCount();
+  _sentValues.assign(count, NULL); // arrays reused: no allocation once they have their size
+  _sentLengths.assign(count, 0);
+  _sentFormats.assign(count, 0);
+  _encoded.resize(count);
+  for(std::size_t i = 0 ; i < count ; ++i) {
+    const anch::sql::Value& value = getBindingValue(i);
+    if(anch::sql::isNull(value)) {
+      continue;
+    }
+    std::string_view data;
+    if(const std::string* text = std::get_if<std::string>(&value) ; text != NULL) {
+      data = *text;
+    } else if(const anch::sql::Bytes* bytes = std::get_if<anch::sql::Bytes>(&value) ; bytes != NULL) {
+      data = std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()); // bytea: raw bytes
+      _sentFormats[i] = 1;
+    } else if(i < _paramTypes.size() && anch::sql::postgresql::encode(value, _paramTypes[i], _encoded[i])) {
+      data = _encoded[i];
+      _sentFormats[i] = 1;
+    } else {
+      _encoded[i] = *anch::sql::toText(value);
+      data = _encoded[i];
+    }
+    _sentValues[i] = data.empty() ? "" : data.data(); // a NULL pointer is a NULL value ; texts end with '\0'
+    _sentLengths[i] = static_cast<int>(data.size());
+  }
+  if(PQsendQueryPrepared(_conn, _stmtId.data(), static_cast<int>(count), _sentValues.data(), _sentLengths.data(), _sentFormats.data(),
+			 _binaryResult ? 1 : 0) == 0) {
+    throw anch::sql::postgresql::error("Fail to execute PostgreSQL statement", _conn);
+  }
+}
+
 ResultSet*
 PostgreSQLPreparedStatement::doExecuteQuery() {
-  bindParamsAndSend(_conn, _stmtId, *this, _paramTypes, _binaryResult);
-  return new PostgreSQLResultSet(_conn);
+  if(!_session._beginQueued) {
+    anch::sql::postgresql::checkIdle(_conn);
+    bindParamsAndSend();
+    return new PostgreSQLResultSet(_conn);
+  }
+  // The transaction begins with this statement: START TRANSACTION is sent with it +
+  anch::sql::postgresql::Pipeline pipeline(_conn);
+  pipeline.command("START TRANSACTION");
+  _session._beginQueued = false;
+  bindParamsAndSend();
+  pipeline.sent();
+  pipeline.readCommand("Unable to start transaction");
+  ResultSet* res = new PostgreSQLResultSet(_conn);
+  pipeline.handOver(); // the result set ends the pipeline after the results of the query
+  return res;
+  // The transaction begins with this statement: START TRANSACTION is sent with it -
 }
 
 uint64_t
 PostgreSQLPreparedStatement::doExecuteUpdate() {
-  bindParamsAndSend(_conn, _stmtId, *this, _paramTypes, _binaryResult);
+  if(_session._beginQueued) { // the transaction begins with this statement: START TRANSACTION is sent with it
+    anch::sql::postgresql::Pipeline pipeline(_conn);
+    pipeline.command("START TRANSACTION");
+    _session._beginQueued = false;
+    bindParamsAndSend();
+    pipeline.sent();
+    PGresult* error = NULL;
+    const uint64_t nbRows = pipeline.finish(error);
+    if(error != NULL) {
+      raiseError(error);
+    }
+    return nbRows;
+  }
+  anch::sql::postgresql::checkIdle(_conn);
+  bindParamsAndSend();
   // Read every result (the connection can not be used until the last one has been read) +
   PGresult* res = PQgetResult(_conn);
   PGresult* next = NULL;
@@ -139,14 +170,19 @@ PostgreSQLPreparedStatement::doExecuteUpdate() {
   // Read every result (the connection can not be used until the last one has been read) -
   ExecStatusType status = PQresultStatus(res);
   if(status != PGRES_COMMAND_OK && status != PGRES_TUPLES_OK) {
-    if(anch::sql::postgresql::invalidatesStatement(res)) {
-      invalidate();
-    }
-    throw anch::sql::postgresql::error("Error while executing PostgreSQL command", _conn, res);
+    raiseError(res);
   }
   uint64_t nbRows = anch::sql::postgresql::affectedRows(res);
   PQclear(res);
   return nbRows;
+}
+
+void
+PostgreSQLPreparedStatement::raiseError(PGresult* error) {
+  if(anch::sql::postgresql::invalidatesStatement(error)) {
+    invalidate();
+  }
+  throw anch::sql::postgresql::error("Error while executing PostgreSQL command", _conn, error);
 }
 
 void

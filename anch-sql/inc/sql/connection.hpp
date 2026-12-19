@@ -103,14 +103,20 @@ namespace anch::sql {
    * \n
    * Transactions: without \ref startTransaction , each query is committed by the database (auto-commit mode). A
    * transaction started with \ref startTransaction is committed only by \ref commit : a transaction which is not
-   * ended when the connection is released (returned to its pool or destroyed) is rolled back, with or without error.\n
+   * ended when the connection is released (returned to its pool or destroyed) is rolled back, with or without error.
+   * A transaction begins on the database with its first statement (PostgreSQL: in the same round trip as its first
+   * prepared statement): a transaction without statement sends nothing to the database. Without transaction, a
+   * batch of several values ( \ref batchUpdate ) is executed in its own transaction.\n
    * \n
    * Prepared statements: \ref prepareStatement keeps the prepared statements in a bounded cache (least recently used
    * statement first evicted, see \ref setStatementCacheSize ). A statement is never evicted while one of its result
    * sets is alive: the cache can then temporarily exceed its maximum size. An evicted statement is deallocated on the
    * server side. A statement is not executed again while one of its result sets is alive (nested queries with the
    * same SQL text): an other statement is prepared for the same query. A statement invalidated by the database
-   * (PostgreSQL: result type changed by a schema change) is prepared again.
+   * (PostgreSQL: result type changed by a schema change) is prepared again.\n
+   * \n
+   * Threads: a connection, its prepared statements and its result sets are used by one thread at a time (a connection
+   * pool lends each connection to one thread at a time). They are not locked.
    *
    * \author Vincent Lachenal
    *
@@ -126,9 +132,14 @@ namespace anch::sql {
     /*! Is SQL connection valid */
     bool _valid;
 
-    /*! Is in SQL transaction */
+    /*! Is in SQL transaction (started by \ref startTransaction ) */
     bool _transaction;
 
+  private:
+    /*! Is the transaction begun on the database ( \ref sendStartTransaction called before its first statement) */
+    bool _begun;
+
+  protected:
     /*! Prepared statement cache entry */
     struct CachedStatement {
       /*! SQL query (cache key) */
@@ -177,23 +188,20 @@ namespace anch::sql {
     /*!
      * Start SQL transaction.\n
      * If there is a transaction on this database connection, this method does nothing.\n
-     * The transaction has to be ended with \ref commit or \ref rollback : it is rolled back by \ref release
-     * otherwise.
-     *
-     * \throw SqlException any error
+     * Nothing is sent to the database: the transaction begins with its first statement (which raises the error of
+     * the database to begin it, if any). It has to be ended with \ref commit or \ref rollback : it is rolled back
+     * by \ref release otherwise.
      */
     void startTransaction();
 
     /*!
      * Alias for startTransaction
-     *
-     * \throw SqlException any error
      */
     void begin();
 
     /*!
      * Commit current SQL transaction.\n
-     * If there is not transaction, this method does nothing.
+     * If there is not transaction, this method does nothing ; nothing is sent for a transaction without statement.
      *
      * \throw SqlException any error
      */
@@ -201,7 +209,7 @@ namespace anch::sql {
 
     /*!
      * Rollback current SQL transaction.\n
-     * If there is not transaction, this method does nothing.
+     * If there is not transaction, this method does nothing ; nothing is sent for a transaction without statement.
      *
      * \throw SqlException any error
      */
@@ -318,7 +326,10 @@ namespace anch::sql {
     uint64_t update(const std::string& query, const anch::sql::Parameters& parameters);
 
     /*!
-     * Execute batch prepared statement
+     * Execute batch prepared statement.\n
+     * Without transaction, a batch of several values is executed in its own transaction: an error (of the database,
+     * of the mapper, ...) leaves none of its rows. In a transaction, its rows are part of it. PostgreSQL sends every
+     * value in one round trip (pipeline).
      *
      * \param query the SQL query (with named parameters: \c :name )
      * \param mapper the function which gives the parameters of a value (every parameter of the query has to be given
@@ -334,7 +345,9 @@ namespace anch::sql {
 
     /*!
      * Execute batch prepared statement with described objects: the parameters of each object are its fields
-     * ( \ref fieldsOf )
+     * ( \ref fieldsOf ).\n
+     * Without transaction, a batch of several objects is executed in its own transaction: an error leaves none of its
+     * rows. In a transaction, its rows are part of it. PostgreSQL sends every object in one round trip (pipeline).
      *
      * \param query the SQL query (with named parameters: \c :name )
      * \param values the described objects
@@ -590,7 +603,8 @@ namespace anch::sql {
     virtual uint64_t executeUpdate(const std::string& query) = 0;
 
     /*!
-     * Send start transaction to database server
+     * Send start transaction to database server: called just before the first statement of the transaction (the
+     * driver can send it with this statement)
      *
      * \throw SqlException any error
      */
@@ -621,7 +635,49 @@ namespace anch::sql {
      */
     virtual PreparedStatement* makePrepared(const std::string& query) = 0;
 
+    /*!
+     * Execute the prepared statement for each value of a batch (default: one execution after the other ; a driver can
+     * send them together)
+     *
+     * \param stmt the prepared statement (prepared by this connection)
+     * \param next the function which binds the parameters of the next value to the statement (it returns \c false
+     *        when there is no more value)
+     * \param commit the batch has its own transaction, to commit after the last value (the default implementation
+     *        calls \ref commit )
+     *
+     * \return the number of affected rows
+     *
+     * \throw SqlException any error (and the error of \c next )
+     *
+     * \since 0.5
+     */
+    virtual uint64_t executeBatch(PreparedStatement& stmt, const std::function<bool()>& next, bool commit);
+
+    /*!
+     * Begin the transaction on the database before a statement: call \ref sendStartTransaction before the first
+     * statement of the transaction ; nothing to do otherwise
+     *
+     * \throw SqlException any error (the transaction still has to be begun)
+     *
+     * \since 0.5
+     */
+    void ensureBegun();
+
   private:
+    /*!
+     * Execute a batch: a batch of several values without transaction has its own transaction (see
+     * \ref executeBatch )
+     *
+     * \param stmt the prepared statement
+     * \param next the function which binds the parameters of the next value to the statement
+     * \param single the batch has only one value (executed without transaction: a statement is atomic)
+     *
+     * \return the number of affected rows
+     *
+     * \throw SqlException any error
+     */
+    uint64_t batch(PreparedStatement& stmt, const std::function<bool()>& next, bool single);
+
     /*!
      * Extract result set and delete it
      *

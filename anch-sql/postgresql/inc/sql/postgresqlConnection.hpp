@@ -75,7 +75,10 @@ namespace anch::sql {
   /*!
    * \brief PostgreSQL connection
    *
-   * SQL connection implementation through PostgreSQL native library
+   * SQL connection implementation through PostgreSQL native library.\n
+   * The \c START \c TRANSACTION of a transaction is sent with its first prepared statement, in one round trip
+   * (libpq pipeline mode) ; before a statement without parameters, it is sent alone. The values of a batch are sent
+   * together, in one round trip, with the \c START \c TRANSACTION and the \c COMMIT of its own transaction.
    *
    * \author Vincent Lachenal
    *
@@ -83,10 +86,15 @@ namespace anch::sql {
    */
   class ANCH_POSTGRESQL_EXPORT PostgreSQLConnection: public Connection {
 
+    friend class PostgreSQLPreparedStatement;
+
     // Attributes +
   private:
     /*! PostgreSQL database connection */
     PGconn* _conn;
+
+    /*! The \c START \c TRANSACTION of the transaction is sent with the next statement ( \ref sendStartTransaction ) */
+    bool _beginQueued;
     // Attributes -
 
     // Constructors +
@@ -161,16 +169,15 @@ namespace anch::sql {
     virtual void sendCommit() override;
 
     /*!
-     * Send rollback to database server
+     * Send rollback to database server (nothing to send when the transaction has not been sent or has already ended:
+     * \c COMMIT in error, ...)
      *
      * \throw SqlException fail to rollback transaction
      */
     virtual void sendRollback() override;
 
     /*!
-     * Send start transaction to database server
-     *
-     * \throw SqlException any error
+     * Start transaction: \c START \c TRANSACTION is sent with the next statement
      */
     virtual void sendStartTransaction() override;
 
@@ -184,6 +191,31 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     virtual PreparedStatement* makePrepared(const std::string& query) override;
+
+    /*!
+     * Execute a batch in one round trip (pipeline): the values are sent without waiting for their results, then
+     * the results are read. A value which changes the query (bound lists) starts another pipeline.
+     *
+     * \param stmt the prepared statement
+     * \param next the function which binds the parameters of the next value to the statement
+     * \param commit the batch has its own transaction: its \c COMMIT is sent with the values
+     *
+     * \return the number of affected rows
+     *
+     * \throw SqlException any error (the values after the failing one have not been executed)
+     *
+     * \since 0.5
+     */
+    virtual uint64_t executeBatch(PreparedStatement& stmt, const std::function<bool()>& next, bool commit) override;
+
+  private:
+    /*!
+     * Send the \c START \c TRANSACTION alone before a statement which can not be sent with it (statement without
+     * parameters)
+     *
+     * \throw SqlException any error
+     */
+    void sendQueuedBegin();
     // Methods -
 
   };

@@ -92,6 +92,16 @@
       }
     },
     {
+      "name": "bench",
+      "displayName": "Release with micro-benchmarks (bench/)",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/bench",
+      "cacheVariables": {
+        "ANCH_BUILD_BENCH": "ON",
+        "ANCH_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "fuzz",
       "displayName": "libFuzzer targets with AddressSanitizer and UndefinedBehaviorSanitizer (Clang)",
       "inherits": "debug",
@@ -117,6 +127,7 @@
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "clang", "configurePreset": "clang" },
     { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "bench", "configurePreset": "bench" },
     { "name": "fuzz", "configurePreset": "fuzz" }
   ],
   "testPresets": [

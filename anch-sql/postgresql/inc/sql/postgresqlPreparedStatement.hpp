@@ -29,6 +29,7 @@
 #include <vector>
 
 typedef struct pg_conn PGconn;
+typedef struct pg_result PGresult;
 
 
 namespace anch::sql {
@@ -46,6 +47,8 @@ namespace anch::sql {
    */
   class ANCH_POSTGRESQL_EXPORT PostgreSQLPreparedStatement: public PreparedStatement {
 
+    friend class PostgreSQLConnection;
+
     // Attributes +
   private:
     /*! Statement counter */
@@ -53,6 +56,9 @@ namespace anch::sql {
 
     /*! PostgreSQL database connection */
     PGconn* _conn;
+
+    /*! Connection which has prepared the statement (its transaction can begin with the statement) */
+    PostgreSQLConnection& _session;
 
     /** PostgreSQL statement identifier */
     std::string _stmtId;
@@ -62,6 +68,18 @@ namespace anch::sql {
 
     /*! Result in binary format: every column type is decoded by the driver (text format otherwise) */
     bool _binaryResult;
+
+    /*! Values of the parameters sent to the server (kept between executions, as the arrays below) */
+    std::vector<const char*> _sentValues;
+
+    /*! Lengths of the parameters sent to the server */
+    std::vector<int> _sentLengths;
+
+    /*! Formats of the parameters sent to the server ( \c 1 : binary, \c 0 : text) */
+    std::vector<int> _sentFormats;
+
+    /*! Parameters encoded for the server (binary format, or text of the values which are neither strings nor bytes) */
+    std::vector<std::string> _encoded;
     // Attributes -
 
     // Constructors +
@@ -69,12 +87,12 @@ namespace anch::sql {
     /*!
      * \ref PostgreSQLPreparedStatement constructor
      *
-     * \param dbCon the database connection
+     * \param connection the connection which prepares the statement
      * \param query the SQL query
      *
      * \throw SqlException any error
      */
-    PostgreSQLPreparedStatement(PGconn* dbCon, const std::string& query);
+    PostgreSQLPreparedStatement(PostgreSQLConnection& connection, const std::string& query);
     // Constructors -
 
     // Destructor +
@@ -97,7 +115,8 @@ namespace anch::sql {
     virtual void doPrepare(const std::string& query) override;
 
     /*!
-     * Execute prepared statement for SELECT statement
+     * Execute prepared statement for SELECT statement (with the \c START \c TRANSACTION of the transaction which
+     * begins with it, in one round trip)
      *
      * \return the result set
      *
@@ -106,7 +125,8 @@ namespace anch::sql {
     virtual ResultSet* doExecuteQuery() override;
 
     /*!
-     * Execute prepared statement for update database (INSERT, UPDATE, DELETE)
+     * Execute prepared statement for update database (INSERT, UPDATE, DELETE ; with the \c START \c TRANSACTION of
+     * the transaction which begins with it, in one round trip)
      *
      * \return the number of affected rows
      *
@@ -120,6 +140,26 @@ namespace anch::sql {
      * is deallocated with the session anyway.
      */
     virtual void deallocate() noexcept override;
+
+  private:
+    /*!
+     * Bind parameters and send query to the server: values are encoded in binary format for the types inferred by
+     * the server, strings are sent as text and bytes in binary format from the bound values (libpq copies them),
+     * other values are sent as text
+     *
+     * \throw SqlException any error
+     */
+    void bindParamsAndSend();
+
+    /*!
+     * Raise the error of an execution: the statement is invalidated when the database can not execute it anymore
+     * (see \ref anch::sql::postgresql::invalidatesStatement )
+     *
+     * \param error the error result (cleared)
+     *
+     * \throw SqlException the error
+     */
+    [[noreturn]] void raiseError(PGresult* error);
     // Methods -
 
   };

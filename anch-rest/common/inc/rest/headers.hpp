@@ -21,7 +21,7 @@
 
 #include "anch-rest-common-export.hpp"
 
-#include <map>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -52,8 +52,22 @@ namespace anch::rest {
   };
 
   /*!
+   * Compare strings ignoring case (ASCII): header names, authentication schemes, ...
+   *
+   * \param left the first string
+   * \param right the second string
+   *
+   * \return \c true when strings are equal
+   *
+   * \since 0.5
+   */
+  ANCH_REST_COMMON_EXPORT bool equalsIgnoreCase(std::string_view left, std::string_view right) noexcept;
+
+  /*!
    * HTTP headers.\n
-   * Header names are case insensitive. A header can have several values.
+   * Header fields (name and value) are kept in insertion order: a header with several values has one field by value.
+   * Header names are case insensitive. Fields are iterated in order:
+   * \snippet{trimleft} anch-rest/examples/server.cpp headers
    *
    * \author Vincent Lachenal
    *
@@ -62,19 +76,36 @@ namespace anch::rest {
   class ANCH_REST_COMMON_EXPORT Headers {
 
   public:
-    /*! Header values by name */
-    using Map = std::map<std::string, std::vector<std::string>, anch::rest::CaseInsensitiveLess>;
+    /*!
+     * Header field
+     *
+     * \since 0.5
+     */
+    struct Field {
+      /*! Name */
+      std::string name;
+
+      /*! Value */
+      std::string value;
+    };
+
+    /*!
+     * Field iterator
+     *
+     * \since 0.5
+     */
+    using const_iterator = std::vector<Field>::const_iterator;
 
     // Attributes +
   private:
-    /*! Header values by name */
-    Map _values;
+    /*! Fields, in insertion order */
+    std::vector<Field> _fields;
     // Attributes -
 
     // Methods +
   public:
     /*!
-     * Add a value to header
+     * Add a value to header (a field at the end)
      *
      * \param name the header name
      * \param value the value to add
@@ -82,7 +113,8 @@ namespace anch::rest {
     void add(std::string_view name, std::string_view value);
 
     /*!
-     * Set header value (replace existing values)
+     * Set header value: the first field of the header gets the value and the others are removed (a field is added at
+     * the end when header is not set)
      *
      * \param name the header name
      * \param value the value
@@ -90,7 +122,7 @@ namespace anch::rest {
     void set(std::string_view name, std::string_view value);
 
     /*!
-     * Remove header
+     * Remove header (every value)
      *
      * \param name the header name
      *
@@ -105,7 +137,7 @@ namespace anch::rest {
      *
      * \return \c true when header is set
      */
-    bool has(std::string_view name) const;
+    bool has(std::string_view name) const noexcept;
 
     /*!
      * Get header first value
@@ -114,16 +146,27 @@ namespace anch::rest {
      *
      * \return the first value, empty when header is not set
      */
-    std::optional<std::string_view> get(std::string_view name) const;
+    std::optional<std::string_view> get(std::string_view name) const noexcept;
 
     /*!
      * Get header values
      *
      * \param name the header name
      *
-     * \return the values (empty when header is not set)
+     * \return the values in order (empty when header is not set), valid until headers are modified
      */
-    const std::vector<std::string>& getAll(std::string_view name) const;
+    std::vector<std::string_view> getAll(std::string_view name) const;
+
+    /*!
+     * Get the number of values of a header
+     *
+     * \param name the header name
+     *
+     * \return the number of values, \c 0 when header is not set
+     *
+     * \since 0.5
+     */
+    std::size_t count(std::string_view name) const noexcept;
 
     /*!
      * Get header values joined with \c ", "
@@ -135,9 +178,18 @@ namespace anch::rest {
     std::optional<std::string> format(std::string_view name) const;
 
     /*!
-     * Get the number of headers
+     * Reserve memory for fields
      *
-     * \return the number of headers
+     * \param count the number of fields
+     *
+     * \since 0.5
+     */
+    void reserve(std::size_t count);
+
+    /*!
+     * Get the number of fields (a header with several values has one field by value)
+     *
+     * \return the number of fields
      */
     std::size_t size() const noexcept;
 
@@ -149,27 +201,27 @@ namespace anch::rest {
     bool empty() const noexcept;
 
     /*!
-     * Iterate over headers (name, values)
+     * Iterate over fields, in order
      *
-     * \return the first header iterator
+     * \return the first field iterator
      */
-    Map::const_iterator begin() const noexcept;
+    const_iterator begin() const noexcept;
 
     /*!
-     * Iterate over headers (name, values)
+     * Iterate over fields, in order
      *
      * \return the end iterator
      */
-    Map::const_iterator end() const noexcept;
+    const_iterator end() const noexcept;
 
     /*!
-     * Equality operator: same names (case insensitive) with same values
+     * Equality operator: same fields in the same order (names are compared case insensitively)
      *
      * \param other the headers to compare
      *
      * \return \c true when headers are equal
      */
-    bool operator==(const Headers& other) const = default;
+    bool operator==(const Headers& other) const noexcept;
     // Methods -
 
   };

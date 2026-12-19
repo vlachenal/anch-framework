@@ -60,7 +60,9 @@ namespace anch::sql {
   /*!
    * \brief SQLite3 connection
    *
-   * SQL connection implementation through SQLite3 native library
+   * SQL connection implementation through SQLite3 native library.\n
+   * The database is opened in multi-thread mode ( \c SQLITE_OPEN_NOMUTEX ): SQLite does not lock the connection and
+   * its statements, which are used by one thread at a time, as every \ref Connection .
    *
    * \author Vincent Lachenal
    *

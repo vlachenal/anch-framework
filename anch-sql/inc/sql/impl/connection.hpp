@@ -41,14 +41,23 @@ namespace anch::sql {
   uint64_t
   Connection::batchUpdate(const std::string& query, std::function<void(anch::sql::Parameters&, const T&)> mapper, const Iterable& values) {
     PreparedStatement& stmt = prepareStatement(query);
-    uint64_t nbRows = 0;
-    for(auto iter = values.cbegin() ; iter != values.cend() ; ++iter) {
-      anch::sql::Parameters parameters;
-      mapper(parameters, *iter);
-      stmt.set(parameters);
-      nbRows += stmt.executeUpdate();
+    bool single = false;
+    if constexpr(std::ranges::sized_range<const Iterable>) {
+      single = (std::ranges::size(values) == 1);
     }
-    return nbRows;
+    auto iter = values.cbegin();
+    const auto end = values.cend();
+    auto next = [&stmt, &mapper, &iter, &end]() {
+      if(iter == end) {
+	return false;
+      }
+      anch::sql::Parameters parameters; // parameters of the previous value are not reused
+      mapper(parameters, *iter);
+      ++iter;
+      stmt.set(parameters);
+      return true;
+    };
+    return batch(stmt, std::ref(next), single); // reference: std::function without memory allocation
   }
 
   template<std::ranges::input_range Iterable>
@@ -56,12 +65,21 @@ namespace anch::sql {
   uint64_t
   Connection::batchUpdate(const std::string& query, const Iterable& values) {
     PreparedStatement& stmt = prepareStatement(query);
-    uint64_t nbRows = 0;
-    for(const auto& value : values) {
-      stmt.set(anch::sql::fieldsOf(value));
-      nbRows += stmt.executeUpdate();
+    bool single = false;
+    if constexpr(std::ranges::sized_range<const Iterable>) {
+      single = (std::ranges::size(values) == 1);
     }
-    return nbRows;
+    auto iter = std::ranges::begin(values);
+    const auto end = std::ranges::end(values);
+    auto next = [&stmt, &iter, &end]() {
+      if(iter == end) {
+	return false;
+      }
+      stmt.set(anch::sql::fieldsOf(*iter));
+      ++iter;
+      return true;
+    };
+    return batch(stmt, std::ref(next), single); // reference: std::function without memory allocation
   }
 
   template<anch::Described T>

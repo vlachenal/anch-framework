@@ -9,7 +9,7 @@
  * \section sql_prereq_sec Prerequisites
  *
  * anch-utils (connection pool), anch-conf (connection factory configuration) and the client library of each
- * driver: libmariadb (or libmysqlclient), libpq and libsqlite3.
+ * driver: libmariadb (or libmysqlclient), libpq (14 or later: pipeline mode) and libsqlite3.
  *
  * \section sql_install_sec Installation
  *
@@ -111,13 +111,26 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * Without \c Connection::startTransaction (or \c begin ), each query is committed by the database (auto-commit
  * mode). A transaction is committed only by \c Connection::commit : a transaction which is not ended when the
  * connection is released (returned to its pool or destroyed) is rolled back, with or without error, so that an
- * application exception between two queries does not commit partial work.
+ * application exception between two queries does not commit partial work.\n
+ * A transaction begins on the database with its first statement: \c startTransaction sends nothing (the first
+ * statement raises the error of the database to begin it, if any) and a transaction without statement sends nothing.
+ * PostgreSQL sends \c START \c TRANSACTION with the first prepared statement, in one round trip (libpq pipeline
+ * mode) ; before a statement without parameters, it is sent alone.\n
+ * Without transaction, \c Connection::batchUpdate executes a batch of several values in its own transaction: an error
+ * (of the database, of the mapper, ...) leaves none of its rows. In a transaction, its rows are part of it. PostgreSQL
+ * sends the values of a batch together, in one round trip, with the \c START \c TRANSACTION and the \c COMMIT of its
+ * own transaction: the results are read after the last value, the values after a failing one are not executed.\n
+ * PostgreSQL: a result set which is not read until its end has to be deleted before the next statement of its
+ * connection.
  *
  * \subsection sql_conception_pool_sec SQL connection pool
  *
  * SQL connection pools are configured in configuration file dbCon.conf\n
  * When a connection is returned to its pool, \c Connection::release rolls back its unfinished transaction, then invalid
- * connections are destroyed instead of being reused.
+ * connections are destroyed instead of being reused.\n
+ * A connection, its prepared statements and its result sets are used by one thread at a time (a pool lends each
+ * connection to one thread at a time): they are not locked, SQLite connections are opened in multi-thread mode
+ * ( \c SQLITE_OPEN_NOMUTEX ).
  *
  * \subsection sql_conception_sqlite_sec SQLite3 databases
  *

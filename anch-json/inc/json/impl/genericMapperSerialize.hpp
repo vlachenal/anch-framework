@@ -129,7 +129,7 @@ namespace anch::json {
   template<typename M, typename T>
   inline
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const T& value,
 				anch::json::WriterContext& context) const {
     context.writeField(field);
@@ -139,7 +139,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const std::optional<T>& value,
 				anch::json::WriterContext& context) const {
     if(!value.has_value()) {
@@ -152,7 +152,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const std::shared_ptr<T>& value,
 				anch::json::WriterContext& context) const {
     if(!value) {
@@ -165,7 +165,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const T* const value,
 				anch::json::WriterContext& context) const {
     if(value == NULL) {
@@ -178,7 +178,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const std::vector<T>& value,
 				anch::json::WriterContext& context) const {
     if(value.empty()) {
@@ -191,7 +191,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const std::list<T>& value,
 				anch::json::WriterContext& context) const {
     if(value.empty()) {
@@ -204,7 +204,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const std::set<T>& value,
 				anch::json::WriterContext& context) const {
     if(value.empty()) {
@@ -217,7 +217,7 @@ namespace anch::json {
 
   template<typename M, typename T>
   bool
-  GenericMapper<M,T>::serialize(const std::string& field,
+  GenericMapper<M,T>::serialize(const anch::json::FieldName& field,
 				const std::map<std::string,T>& value,
 				anch::json::WriterContext& context) const {
     if(value.empty()) {

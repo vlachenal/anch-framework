@@ -22,7 +22,6 @@
 #include "log/mdc.hpp"
 
 using anch::log::fmt::MDCFormatter;
-using anch::log::fmt::FormatterType;
 
 MDCFormatter::MDCFormatter(const std::string& key): _key(key) {
   // Nothing to do
@@ -33,17 +32,12 @@ MDCFormatter::~MDCFormatter() {
 }
 
 void
-MDCFormatter::formatValue([[ maybe_unused ]] const void* const value, std::ostream& out) const noexcept {
+MDCFormatter::format(const anch::log::Record&, std::string& line) const {
   const auto& mdc = anch::log::MDC.get(); // no copy of the whole context
   auto iter = mdc.find(_key);
-  if(iter ==  mdc.end()) {
-    out << "undefined";
+  if(iter == mdc.end()) {
+    line += "undefined";
   } else {
-    out << iter->second;
+    line += iter->second;
   }
-}
-
-FormatterType
-MDCFormatter::getType() const noexcept {
-  return FormatterType::MDC;
 }

@@ -126,7 +126,8 @@ namespace {
 
     void
     receive(const anch::rest::Headers& headers) {
-      for(const std::string& cookie : headers.getAll("Set-Cookie")) {
+      for(std::string_view header : headers.getAll("Set-Cookie")) {
+	const std::string cookie(header);
 	const std::string name = cookie.substr(0, cookie.find('='));
 	std::erase_if(_cookies, [&name](const auto& entry) { return entry.first == name; });
 	if(cookie.find("; Max-Age=0;") == std::string::npos) {

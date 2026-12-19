@@ -92,13 +92,6 @@ namespace {
     }
   }
 
-  /*! Check if header name is Content-Length (case insensitive) */
-  bool
-  isContentLength(std::string_view name) noexcept {
-    const anch::rest::CaseInsensitiveLess less;
-    return !less(name, anch::rest::header::CONTENT_LENGTH) && !less(anch::rest::header::CONTENT_LENGTH, name);
-  }
-
   /*! Request body size from Content-Length header */
   std::optional<curl_off_t>
   contentLength(const anch::rest::Request& request) {
@@ -243,16 +236,12 @@ CurlTransport::send(const std::string& url, const Request& request) {
 
   // Headers +
   HeaderList headers;
-  for(const auto& [name, values] : request.getHeaders()) {
-    for(const std::string& value : values) {
-      checkHeader(name, value);
-    }
-    if(length && isContentLength(name)) {
+  for(const auto& [name, value] : request.getHeaders()) {
+    checkHeader(name, value);
+    if(length && anch::rest::equalsIgnoreCase(name, anch::rest::header::CONTENT_LENGTH)) {
       continue; // set by curl from body size
     }
-    for(const std::string& value : values) {
-      headers.append(name + ": " + value);
-    }
+    headers.append(name + ": " + value);
   }
   headers.append("Expect:"); // no 100-continue round trip
   if(!request.hasBody() && request.getMethod() != Method::GET && request.getMethod() != Method::HEAD
@@ -282,11 +271,7 @@ CurlTransport::send(const std::string& url, const Request& request) {
   // Response -
 
   Response response(static_cast<Status>(code));
-  for(const auto& [name, values] : received.headers) {
-    for(const std::string& value : values) {
-      response.getHeaders().add(name, value);
-    }
-  }
+  response.getHeaders() = std::move(received.headers);
   if(request.getMethod() != Method::HEAD) {
     response.body(std::move(received.body));
   }

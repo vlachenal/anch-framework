@@ -36,11 +36,7 @@ public:
   virtual anch::rest::Response
   send(const std::string& url, const anch::rest::Request& request) override {
     anch::rest::Request received(request.getMethod(), url.substr(url.find('/', url.find("://") + 3)));
-    for(const auto& [name, values] : request.getHeaders()) {
-      for(const std::string& value : values) {
-	received.getHeaders().add(name, value);
-      }
-    }
+    received.getHeaders() = request.getHeaders();
     if(request.hasBody()) {
       std::ostringstream body;
       body << request.getBody().rdbuf();

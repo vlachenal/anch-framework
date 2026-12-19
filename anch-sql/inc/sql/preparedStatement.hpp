@@ -290,6 +290,27 @@ namespace anch::sql {
     virtual uint64_t doExecuteUpdate() = 0;
 
     /*!
+     * Check that every parameter is bound and render the query for the bound lists before an execution (done by
+     * \ref executeQuery and \ref executeUpdate ; drivers which send several executions together, without
+     * \ref executeUpdate , call it before each one)
+     *
+     * \throw SqlException unbound parameter (non fatal), driver error
+     *
+     * \since 0.5
+     */
+    void prepareExecution();
+
+    /*!
+     * Check if the bound lists change the shape of the query: \ref prepareExecution renders it again (and prepares it
+     * again when its text changes)
+     *
+     * \return \c true when the query has to be rendered again
+     *
+     * \since 0.5
+     */
+    bool reshapes() const noexcept;
+
+    /*!
      * Deallocate statement on the server side (called when the statement is evicted from the connection cache, while
      * the connection is open ; default: nothing to do).\n
      * Drivers which deallocate statements in their destructor (MySQL, SQLite3) do not have to implement it.
@@ -308,6 +329,17 @@ namespace anch::sql {
     void invalidate() noexcept;
 
   private:
+    /*!
+     * Index of a parameter name
+     *
+     * \param name the parameter name
+     *
+     * \return the index in \c _names
+     *
+     * \throw SqlException unknown parameter (non fatal, with the parameters of the query)
+     */
+    std::size_t slotOf(std::string_view name) const;
+
     /*!
      * Bind value
      *

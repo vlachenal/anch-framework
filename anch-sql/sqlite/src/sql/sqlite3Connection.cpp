@@ -42,7 +42,8 @@ namespace {
 
   /*!
    * Open SQLite3 database: the database file is created when it does not exist (URI parameter \c mode=rw refuses
-   * it, \c mode=ro opens it read only)
+   * it, \c mode=ro opens it read only). The connection is opened in multi-thread mode: SQLite does not lock it (a
+   * connection is used by one thread at a time).
    *
    * \param database the database path (with URI parameters)
    * \param busyTimeout the maximum time waited for locks held by other connections (\c 0 : no wait)
@@ -56,7 +57,8 @@ namespace {
     std::string connStr = "file:";
     connStr += database;
     sqlite3* conn = NULL;
-    int res = sqlite3_open_v2(connStr.data(), &conn, SQLITE_OPEN_URI | SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+    int res = sqlite3_open_v2(connStr.data(), &conn, SQLITE_OPEN_URI | SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX,
+			      NULL);
     if(res == SQLITE_OK && busyTimeout.count() > 0) {
       res = sqlite3_busy_timeout(conn, static_cast<int>(std::min<std::chrono::milliseconds::rep>(busyTimeout.count(),
 												  std::numeric_limits<int>::max())));

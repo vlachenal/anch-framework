@@ -22,6 +22,7 @@
 #include "convert.hpp"
 
 #include <algorithm>
+#include <functional>
 
 using anch::codec::MediaType;
 
@@ -64,26 +65,56 @@ namespace {
     return true;
   }
 
-  // Split on separator outside quoted strings
-  std::vector<std::string_view>
-  split(std::string_view value, char separator) {
-    std::vector<std::string_view> res;
-    bool quoted = false;
-    std::size_t start = 0;
-    for(std::size_t i = 0 ; i < value.size() ; ++i) {
-      const char c = value[i];
-      if(quoted && c == '\\') {
-	++i;
-      } else if(c == '"') {
-	quoted = !quoted;
-      } else if(!quoted && c == separator) {
-	res.push_back(value.substr(start, i - start));
-	start = i + 1;
-      }
+  // Parts of a value separated by a character outside quoted strings (read one by one, without copy)
+  class Parts {
+
+    // Attributes +
+  private:
+    // Characters which have not been read yet
+    std::string_view _rest;
+
+    // Parts separator
+    char _separator;
+
+    // Every part has been read
+    bool _end;
+    // Attributes -
+
+    // Constructors +
+  public:
+    Parts(std::string_view value, char separator) noexcept: _rest(value), _separator(separator), _end(false) {
+      // Nothing to do
     }
-    res.push_back(value.substr(start));
-    return res;
-  }
+    // Constructors -
+
+    // Methods +
+  public:
+    // Get the next part: false when every part has been read (a value has at least one part, maybe empty)
+    bool
+    next(std::string_view& part) noexcept {
+      if(_end) {
+	return false;
+      }
+      bool quoted = false;
+      for(std::size_t i = 0 ; i < _rest.size() ; ++i) {
+	const char c = _rest[i];
+	if(quoted && c == '\\') {
+	  ++i;
+	} else if(c == '"') {
+	  quoted = !quoted;
+	} else if(!quoted && c == _separator) {
+	  part = _rest.substr(0, i);
+	  _rest.remove_prefix(i + 1);
+	  return true;
+	}
+      }
+      part = _rest;
+      _end = true;
+      return true;
+    }
+    // Methods -
+
+  };
 
   // Parameter value: token or quoted string
   std::optional<std::string>
@@ -130,8 +161,15 @@ MediaType::MediaType(std::string_view type, std::string_view subtype):
 
 std::optional<MediaType>
 MediaType::parse(std::string_view value) {
-  std::vector<std::string_view> parts = split(value, ';');
-  std::string_view essence = trim(parts.front());
+  return parseType(value, NULL);
+}
+
+std::optional<MediaType>
+MediaType::parseType(std::string_view value, std::optional<std::string>* quality) {
+  Parts parts(value, ';');
+  std::string_view part;
+  parts.next(part);
+  std::string_view essence = trim(part);
   const std::size_t slash = essence.find('/');
   if(slash == std::string_view::npos) {
     return std::nullopt;
@@ -142,8 +180,8 @@ MediaType::parse(std::string_view value) {
     return std::nullopt;
   }
   MediaType res(type, subtype);
-  for(std::size_t i = 1 ; i < parts.size() ; ++i) {
-    std::string_view param = trim(parts[i]);
+  while(parts.next(part)) {
+    std::string_view param = trim(part);
     if(param.empty()) {
       continue;
     }
@@ -155,7 +193,12 @@ MediaType::parse(std::string_view value) {
     if(!paramValue) {
       return std::nullopt;
     }
-    res._parameters[toLower(param.substr(0, equal))] = std::move(*paramValue);
+    std::string name = toLower(param.substr(0, equal));
+    if(quality != NULL && name == "q") {
+      *quality = std::move(paramValue); // the last one is kept, as other parameters
+    } else {
+      res._parameters[std::move(name)] = std::move(*paramValue);
+    }
   }
   return res;
 }
@@ -163,28 +206,31 @@ MediaType::parse(std::string_view value) {
 std::vector<MediaType>
 MediaType::parseAccept(std::string_view value) {
   std::vector<MediaType> res;
-  for(std::string_view range : split(value, ',')) {
+  res.reserve(static_cast<std::size_t>(std::ranges::count(value, ',')) + 1);
+  Parts ranges(value, ',');
+  std::string_view range;
+  while(ranges.next(range)) {
     if(trim(range).empty()) {
       continue;
     }
-    std::optional<MediaType> mediaType = parse(range);
+    std::optional<std::string> quality;
+    std::optional<MediaType> mediaType = parseType(range, &quality);
     if(!mediaType) {
       continue;
     }
-    auto quality = mediaType->_parameters.find("q");
-    if(quality != mediaType->_parameters.end()) {
-      std::optional<double> q = parseQuality(quality->second);
+    if(quality) {
+      std::optional<double> q = parseQuality(*quality);
       if(!q) {
 	continue;
       }
       mediaType->_quality = *q;
-      mediaType->_parameters.erase(quality);
     }
     res.push_back(std::move(*mediaType));
   }
-  std::stable_sort(res.begin(), res.end(), [](const MediaType& left, const MediaType& right) {
-    return left._quality > right._quality;
-  });
+  // Media ranges are usually sent by decreasing quality: no sort (std::stable_sort allocates a buffer)
+  if(!std::ranges::is_sorted(res, std::ranges::greater(), &MediaType::_quality)) {
+    std::ranges::stable_sort(res, std::ranges::greater(), &MediaType::_quality);
+  }
   return res;
 }
 
