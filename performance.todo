@@ -1,7 +1,7 @@
 Performances d'AnCH Framework
 =============================
 
-Partie A : CPU par appel des bibliothèques, micro-benchmarks (analyse du 2026-12-18, branche performance)
+Partie A : CPU par appel des bibliothèques, micro-benchmarks (analyse du 2026-12-18, PR #84 ; bilan du 2026-12-19)
 Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14)
 Statut : « lecture » = déduit du code et des mesures globales, pas encore profilé ; « vérifié » = mesuré ;
 « fait » = livré.
@@ -439,6 +439,50 @@ Fait (5) : comme la conception ci-dessus ; plus :
   routage 6 % ; le serveur réel reste limité par l'attente de PostgreSQL (partie B) : ce gain réduit le CPU
   serveur, pas la durée d'un appel qui lit la base.
 
+Bilan (phases 0 à 5, 2026-12-19) — vérifié
+------------------------------------------
+Mesure de bout en bout : sources de la phase 0 (4683640c : master et l'outil de mesure) avec les bancs REST et
+SQL actuels (banc des logs de la phase 0 : l'API des writers a changé) contre 8cc50b82, preset bench, 3 passages
+alternés de toute la suite, médianes ; CI verte sur 8cc50b82. Médiane -31,9 % sur 57 benchmarks (hors
+PostgreSQL, dont le temps réel est celui du serveur). Temps réel par opération (allocations) :
+- utils : tryConvert<int64_t> 33,6 -> 9,1 ns (-73 % : -ftrapv retiré), percentDecode 91 -> 62 ns, emprunt /
+  retour d'un ResourcePool 21,1 -> 19,3 ns (plus d'allocation) ; ThreadPool inchangé.
+- log : niveau désactivé 2,4 -> 0,2 ns ; message formaté 1 219 -> 294 ns (4 -> 0), injection par flux
+  1 207 -> 350 ns (4 -> 1), écrit dans un fichier 2 785 -> 1 649 ns (4 -> 0 ; même writer des deux côtés),
+  writer basse priorité 2 569 -> 796 ns.
+- date : DateFormatter::format 731 -> 130 ns ; rfc3339 formatDateTime UTC 401 -> 27,5 ns, local 619 -> 88 ns,
+  formatDate 162 -> 7,8 ns, parseDateTime 98,5 -> 19,6 ns ; DateFormatter::parse inchangé (hors périmètre).
+- uuid : inchangé.
+- json : client complet écrit 729 -> 403 ns (3 -> 1 ; vers un flux 622 -> 314 ns, 2 -> 0), lu 1 331 -> 1 069 ns ;
+  liste de 1001 clients écrite 85,3 -> 66,1 µs (2 -> 0), lue 440 -> 384 µs ; liste de 100 clients complets
+  écrite 55,4 -> 29,5 µs, lue 139 -> 111 µs.
+- codec : MediaType::parse 125 -> 99 ns (3 -> 1) ; Accept d'un navigateur analysé et négocié 775 -> 382 ns
+  (15 -> 1), Accept JSON 159 -> 91 ns (4 -> 1).
+- SQLite (en mémoire) : requête d'une ligne 1 420 -> 1 142 ns (11 -> 7), 1001 lignes 255 -> 191 µs (-25 % ;
+  banc à deux régimes : -40 % mesurés en phase 4a), update -9 % (9 -> 6), batch de 100 lignes 609 -> 375 µs
+  (-38 %) ; transactions ±2 %.
+- PostgreSQL (serveur local ; temps réel / temps CPU du client) : batch de 100 lignes 34,0 ms -> 0,90 ms /
+  1,45 ms -> 91 µs (1502 -> 602), client et 2 téléphones dans une transaction (transaction-batch)
+  479 -> 438 µs / 57,2 -> 38,4 µs (49 -> 21), transaction de 3 insertions 488 -> 463 µs / 58,1 -> 47,7 µs
+  (50 -> 22) ; requête d'une ligne et update : temps du serveur (CPU du client -2 % et -0,3 %, 16 -> 7 et
+  15 -> 6).
+- REST (Api::handle) : GET d'un client 2 865 -> 1 306 ns (-54 %, 56 -> 19), client inconnu 1 260 -> 538 ns
+  (31 -> 6), POST 3 166 -> 1 865 ns (48 -> 23), liste de 1001 131 -> 108 µs (-18 %), route inconnue
+  2 459 -> 293 ns (22 -> 4) ; par le pont nginx : GET 3 150 -> 1 445 ns (58 -> 20), POST 3 549 -> 2 216 ns,
+  liste 128 -> 106 µs.
+- Origine du gain du GET REST (mesures de chaque phase) : phase 1 -8 %, phase 2 -10 %, phase 3 -12 %, phase 5
+  -40 % ; produit -56 %, -54 % mesurés de bout en bout.
+Compromis gardés pour la lisibilité : std::function des descriptions d'objets, std::regex des contraintes
+pattern, API des logs par flux (LogLine garde son flux : co_await), extension de DateFormatter
+(registerFormatterPart), flush des fichiers de log après chaque message, durcissement (-strong, stack-clash,
+cf-protection, _FORTIFY_SOURCE=3 : coût dans le bruit). Écartés : lecture en place des éléments d'un vecteur
+JSON, écriture directe dans les tampons nginx (ABI C), double tampon des corps du pont.
+Défauts trouvés et corrigés en route : virgule en trop d'anch-oas (phase 3), colonnes de même nom (S19,
+phase 4a), résultats des requêtes suivantes lus par un ResultSet PostgreSQL (S20, phase 4b).
+Limites : le serveur réel attend surtout PostgreSQL (partie B) : ces gains baissent son CPU par appel ; le débit
+dépend des allers-retours (phase 4b : création attendue en 4 allers-retours au lieu de 6, comme Java), à mesurer
+avec la campagne webservices-bench Java vs C++.
+
 Hors de cette PR : P3 (API de lectures enchaînées, conception à valider), P5 (PostgreSQL asynchrone).
 Non mesurés (hors du chemin d'un appel REST + SQL) : anch-xml, anch-csv, anch-msg, anch-cache, anch-crypto,
 anch-network, anch-events, anch-conf ; à ajouter à bench/ si besoin.
@@ -490,8 +534,8 @@ Proposition : LIFO (prendre back() / pop_back()). L'ordre FIFO des emprunteurs e
 Peu de lignes ; test : la ressource rendue en dernier est la prochaine empruntée.
 Option : fermeture des connexions inutilisées depuis un délai (idle timeout), pour revenir à init-size.
 
-P2. Allers-retours SQL des écritures — lecture — priorité 2
------------------------------------------------------------
+P2. Allers-retours SQL des écritures — lecture — priorité 2 — fait (phase 4b de la partie A)
+--------------------------------------------------------------------------------------------
 Création d'un client avec 2 téléphones (jeu de données du bench) : 6 allers-retours en C++
 (START TRANSACTION, INSERT customer, INSERT address, 2 x INSERT phone, COMMIT), 4 en Java (pgjdbc envoie
 le BEGIN avec la première requête et le batch en un seul aller-retour).
@@ -502,8 +546,8 @@ le BEGIN avec la première requête et le batch en un seul aller-retour).
 - START TRANSACTION différé : Connection::startTransaction() ne fait que marquer la transaction ; le BEGIN
   part avec la première requête (pipeline : BEGIN + requête, un seul sync). commit()/rollback() sans
   requête envoyée => rien à envoyer.
-- Plus loin : pipeline de toute la transaction quand l'application n'a pas besoin des résultats
-  intermédiaires (création en 1 aller-retour : mieux que Java).
+- Plus loin (pas fait : API à concevoir, avec P3) : pipeline de toute la transaction quand l'application n'a
+  pas besoin des résultats intermédiaires (création en 1 aller-retour : mieux que Java).
 Points d'attention : gestion des erreurs en pipeline (PGRES_PIPELINE_ABORTED), nombre de lignes affectées,
 invalidation des requêtes préparées (invalidatesStatement), état de transaction au retour dans le pool.
 
