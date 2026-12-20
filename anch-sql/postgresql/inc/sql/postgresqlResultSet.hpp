@@ -82,6 +82,17 @@ namespace anch::sql {
     // Destructor -
 
     // Methods +
+  public:
+    /*!
+     * Number of rows of the current result (PostgreSQL gives the whole result at once), known once \ref next has
+     * been called ; after the last row, number of rows of the last result
+     *
+     * \return the number of rows, \c std::nullopt before the first call of \ref next
+     *
+     * \since 0.5
+     */
+    virtual std::optional<std::size_t> rowCount() const noexcept override;
+
   protected:
     /*!
      * Fetch next row in SQL result set.

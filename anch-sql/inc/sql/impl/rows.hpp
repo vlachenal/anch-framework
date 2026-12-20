@@ -57,16 +57,17 @@ namespace anch::sql::detail {
    * \param index the column index
    * \param out the value
    * \param column the column name (error message)
-   * \param target what is read (error message)
+   * \param field the field name, empty for a row which is not described (error message, formatted on error only)
    *
    * \throw anch::sql::SqlException \c NULL value which is not optional, invalid value (non fatal)
    */
   template<anch::sql::Readable V>
   void
-  readValue(anch::sql::ResultSet& result, std::size_t index, V& out, std::string_view column, std::string_view target) {
+  readValue(anch::sql::ResultSet& result, std::size_t index, V& out, std::string_view column, std::string_view field) {
     if constexpr (anch::sql::ReadableScalar<V>) {
       if(result.get<V>(index, out)) {
-	throw anch::sql::SqlException(std::format("column '{}' is NULL: {} is not optional", column, target), true);
+	throw anch::sql::SqlException(field.empty() ? std::format("column '{}' is NULL: the row is not optional", column)
+				      : std::format("column '{}' is NULL: field '{}' is not optional", column, field), true);
       }
     } else {
       out = result.get<typename V::value_type>(index);
@@ -119,7 +120,7 @@ namespace anch::sql {
     static_assert(anch::sql::Readable<std::remove_cv_t<P>>, "SQL columns are strings, integers, floating point numbers, booleans,"
 		  " dates, UUID and std::optional of them: this field of the description can not be read");
     _fields.push_back(Field{name, [member, name](T& object, ResultSet& result, std::size_t index, std::string_view column) {
-      anch::sql::detail::readValue(result, index, object.*member, column, std::format("field '{}'", name));
+      anch::sql::detail::readValue(result, index, object.*member, column, name);
     }});
     return *this;
   }
@@ -139,7 +140,7 @@ namespace anch::sql {
 		  " dates, UUID and std::optional of them: this field of the description can not be read");
     _fields.push_back(Field{name, [setter, name](T& object, ResultSet& result, std::size_t index, std::string_view column) {
       std::remove_cv_t<P> value{};
-      anch::sql::detail::readValue(result, index, value, column, std::format("field '{}'", name));
+      anch::sql::detail::readValue(result, index, value, column, name);
       setter(object, value);
     }});
     return *this;
@@ -181,7 +182,7 @@ namespace anch::sql {
 	column.field->write(row, result, column.index, column.name);
       }
     } else {
-      anch::sql::detail::readValue(result, _columns[0].index, row, _columns[0].name, "the row");
+      anch::sql::detail::readValue(result, _columns[0].index, row, _columns[0].name, std::string_view());
     }
   }
 

@@ -151,6 +151,14 @@ PostgreSQLResultSet::fetchNext() {
   return hasMore;
 }
 
+std::optional<std::size_t>
+PostgreSQLResultSet::rowCount() const noexcept {
+  if(_nbRows < 0) { // no result read yet
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(_nbRows);
+}
+
 const anch::date::DateFormatter&
 PostgreSQLResultSet::getTimestampFormatter() {
   return getDefaultTimestampFormatter();

@@ -123,6 +123,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
   the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
   PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in `performance.todo`.
+- anch-sql: `ResultSet::rowCount`, number of rows of the current result when the driver knows it (PostgreSQL, once
+  `next` has been called) ; `Connection::queryList` reserves its vector with it (PostgreSQL, 1001 rows read as
+  described objects: 10 % faster, CPU time 14 % lower).
 
 ### Changed
 
@@ -175,6 +178,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   and a batch of 2 rows in a transaction 3 instead of 5 (30 %), a batch of 100 rows without transaction 1 round trip
   and 1 commit instead of 100 (34 ms to 0.9 ms with a local server). SQLite: batch of 100 rows about 37 % faster (one
   transaction).
+- anch-sql: rows read as described objects (`queryList`, `queryOne`, `queryEach`, `readRow`, `rowAs`) format the
+  error message of a `NULL` column only when the error occurs, not for each field of each row: 1001 rows of 4 text
+  columns read 42 % faster with SQLite (4022 memory allocations to 2020), 34 % with PostgreSQL (CPU time 45 %
+  lower).
 - anch-rest: routes are searched on the request path segments without copy (decoded copies only for a
   percent-encoded path) nor exception (`404` response), path parameters are kept in a vector ; headers are fields in
   a vector (case insensitive comparison without intermediate ordering) ; an `Accept` header is parsed in place ; the

@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "mapping.hpp"
 #include "sql/connection.hpp"
 #include "sql/resultSet.hpp"
 #include "sql/sqlConnectionFactory.hpp"
@@ -50,6 +51,23 @@ namespace {
     std::string lastName;
     std::string email;
   };
+
+}
+
+/*! Customer row read by columns names ( \c queryList ) */
+template<>
+struct anch::Mapping<Row> {
+  static void
+  registerObject(anch::ObjectMapper<Row> auto& mapper) {
+    mapper
+      .registerField("id", &Row::id)
+      .registerField("first_name", &Row::firstName)
+      .registerField("last_name", &Row::lastName)
+      .registerField("email", &Row::email);
+  }
+};
+
+namespace {
 
   /*! Phone of a customer */
   struct Phone {
@@ -130,6 +148,13 @@ namespace {
 	rs.get(1, row.firstName);
 	rs.get(2, row.lastName);
       });
+      anch::bench::keep(rows);
+    });
+    // Same rows read as described objects (columns names), in a vector reserved when the driver gives the number of
+    // rows (PostgreSQL)
+    runner.run(db.prefix + "/query-list-1001-described", [&pool]() {
+      anch::PoolableResource<Connection> res = pool.borrowResource();
+      std::vector<Row> rows = res.get().queryList<Row>("SELECT id,first_name,last_name,email FROM bench_customer");
       anch::bench::keep(rows);
     });
     runner.run(db.prefix + "/update-one", [&pool, &ids, &index]() {

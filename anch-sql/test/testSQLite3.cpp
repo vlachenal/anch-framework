@@ -504,6 +504,7 @@ testResultTypes() {
 void
 testRows() {
   testStmtRows(*dbCon);
+  testStmtRowCount(*dbCon, false);
 }
 
 void

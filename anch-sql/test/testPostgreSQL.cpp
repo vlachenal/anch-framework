@@ -577,6 +577,7 @@ testNativeTypes() {
 void
 testRows() {
   testStmtRows(*dbCon);
+  testStmtRowCount(*dbCon, true);
 }
 
 /*!

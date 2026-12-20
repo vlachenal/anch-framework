@@ -734,13 +734,28 @@ Suite (ordre C1 à C3 validé le 2026-12-20)
 ------------------------------------------
 C0. anch-ini : '#' et ';' ne commencent un commentaire qu'en début de ligne ou après un espace ou une
     tabulation (règle des commentaires en ligne de configparser) ; collés à une valeur, ils en font partie
-    (séparateurs SQL, listes, couleurs, URL avec fragment) — fait (branche ini-inline-comments ; corrige aussi
-    les valeurs multilignes, qui levaient toujours une erreur).
+    (séparateurs SQL, listes, couleurs, URL avec fragment) — fait (PR #85, fusionnée le 2026-12-20 ; corrige
+    aussi les valeurs multilignes, qui levaient toujours une erreur).
 C1. Profil du client C++ — mesure seulement — fait (ci-dessus).
-C2. anch-sql : nombre de lignes d'un ResultSet quand le driver le connaît (PostgreSQL : PQntuples, résultat
-    complet ; MySQL et SQLite lisent pas à pas : inconnu) et reserve dans Connection::readList / queryList
-    (anch-sql/inc/sql/impl/connection.hpp : push_back sans reserve), utilisable par les fonctions de
-    queryMapRow (le banc réserverait son vecteur). Gain attendu : ~4 % du CPU serveur en REST.
+C2. anch-sql : nombre de lignes d'un ResultSet quand le driver le connaît — fait (branche
+    performance-data-path). ResultSet::rowCount : PostgreSQL le donne après le premier next (PQntuples,
+    résultat complet), MySQL et SQLite lisent pas à pas (std::nullopt) ; Connection::queryList réserve son
+    vecteur avec. En chemin : la lecture des objets décrits (queryList, queryOne, queryEach, readRow, rowAs)
+    formatait le message d'erreur d'une colonne NULL pour chaque champ de chaque ligne
+    (std::format("field '{}'", nom) : une allocation pour les noms de plus de 7 caractères) ; il n'est plus
+    formaté qu'en cas d'erreur.
+    anch-bench-sql, query-list-1001-described (nouveau : les 1001 lignes de 4 colonnes texte lues en objets
+    décrits par queryList), médianes de 5 passages alternés sur un cœur (µs) :
+                     avant    message à l'erreur    + réservation
+      SQLite         529      307 (-42 %)           307 (nombre de lignes inconnu)
+      PostgreSQL     634      417 (-34 %)           373 (-41 % ; CPU 485 -> 268 -> 229, -53 %)
+    Allocations 4022 -> 2020 (SQLite) et 2010 (PostgreSQL, vecteur réservé). La réservation seule : -10,5 %,
+    CPU -14 % (les lignes déjà lues ne sont plus déplacées à chaque croissance). query-list-1001 (queryMapRow,
+    réservation à la main) inchangé.
+    Reste pour le banc : son DAO lit la liste par queryMapRow (customerDAO.cpp de webservices-bench-cpp) et
+    réserverait son vecteur avec res.rowCount() à la première ligne : c'est là que sont les ~4 % du CPU
+    serveur attendus en REST (Customer de 304 octets), à mesurer en campagne ; modification du banc à
+    valider.
 C3. Thrift : expérience avec l'option templates du générateur, pour que le code généré appelle le protocole
     concret sans appel virtuel par valeur (serveur : 19 % de la liste) ; gain à mesurer.
 Propositions issues de C1 (à valider) :
