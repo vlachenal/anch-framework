@@ -45,7 +45,7 @@ namespace anch::rest {
     /*! Whole request timeout (\c 0 for no timeout) */
     std::chrono::milliseconds timeout{30000};
 
-    /*! Proxy URL (\c http://proxy:3128 ), environment configuration when empty */
+    /*! Proxy URL (\c http://proxy:3128 ), environment configuration when unset, no proxy when empty */
     std::optional<std::string> proxy;
 
     /*! Follow redirections */

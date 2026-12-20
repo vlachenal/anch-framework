@@ -821,6 +821,21 @@ C5. anch-rest-thrift : transport Thrift du client — fait (branche performance-
       thriftClientProtocol, client généré templates     4299 ki (-29 %)      1223 à 1283 kc (-38 %)
     ~478 -> ~307 µs par appel hors réseau. Le client du banc passe par anch::codec::thriftProtocol sur le
     transport : -16 % sans changement, -38 % avec templates et thriftClientProtocol (étape du banc).
+C6. anch-rest-curl : corps de réponse réservé selon Content-Length — fait (branche performance-data-path).
+    writeBody réserve le corps au premier bloc reçu avec la longueur que curl a lue
+    (CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, bornée par maxResponseSize). Sans réservation, le corps doublait jusqu'à
+    128 Kio : au-delà du seuil mmap de la glibc (128 Kio), chaque réponse prenait un bloc mmap neuf, libéré
+    ensuite (fautes de page à chaque liste, constat de C1). En chemin : TransportConfig::proxy documente l'URL
+    vide (pas de proxy, environnement ignoré), que le client du banc utilisera.
+    Réception de la liste JSON (87 Ko, champs de la liste du banc) par anch-rest-curl depuis un serveur local
+    HTTP/1.1, corps sorti de la réponse ; perf stat du client, par requête (2000 - 200 requêtes), 5 passages
+    alternés, même bibliothèque sans et avec la réservation (build/wsbench/profile/c6) :
+                      sans         avec
+      instructions    81,2 ki      69,7 ki (-14 %)
+      cycles          120,4 kc     81,9 kc (-32 %)
+      fautes de page  18           0
+    Reste côté client REST : la croissance du vecteur des objets lus (nombre inconnu en JSON, 311 Ko à la fin) ;
+    le réglage du tas du client du banc (mallopt) est mesuré à l'étape du banc.
 Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 : C4 et suivants) :
 - Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
   anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté

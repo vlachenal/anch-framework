@@ -154,6 +154,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   compact protocols read strings and variable length integers in the response instead of byte by byte) and takes
   the response body without copy. Client call of a list of 1001 structures with the compact protocol: 16 % fewer
   cycles with an existing client, 34 % with `thriftClientProtocol`, 38 % with a client generated with `templates`.
+- anch-rest-curl: the body of a response whose `Content-Length` is known is reserved (bounded by
+  `TransportConfig::maxResponseSize`) and read without reallocation: JSON list of 87 KB received with 32 % fewer
+  cycles and without page fault (the body grew to 128 KiB, a block that glibc maps and unmaps for each response).
 - anch-sql: the PostgreSQL driver reads texts ( `text` , `varchar` , `bpchar` , `name` , `json` ) and UUID as
   `std::string` without intermediate `anch::sql::Value` (UUID are written from their 16 bytes instead of being
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
