@@ -836,7 +836,56 @@ C6. anch-rest-curl : corps de réponse réservé selon Content-Length — fait (
       fautes de page  18           0
     Reste côté client REST : la croissance du vecteur des objets lus (nombre inconnu en JSON, 311 Ko à la fin) ;
     le réglage du tas du client du banc (mallopt) est mesuré à l'étape du banc.
-Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 : C4 et suivants) :
+Banc. Étape du banc et campagne — faite (branches anch-data-path de webservices-bench-cpp, sur thrift-templates,
+    et de webservices-bench-client-cpp, sur anch-headers-fields).
+    Serveur : la recherche des clients réserve sa liste avec ResultSet::rowCount à la première ligne (C2) ;
+    processeurs Thrift instanciés sur anch::codec::ThriftConcreteProtocol<P> (C4 : même type qu'en C3, le
+    protocole de l'énumération et le type concret ne peuvent plus diverger).
+    Client : code Thrift généré avec templates, clients des clients et des statistiques instanciés sur le
+    protocole que crée anch::rest::thriftClientProtocol<COMPACT> (C5) ; transport curl sans proxy (C6) ; mallopt
+    au démarrage (M_MMAP_THRESHOLD 32 Mio, M_TRIM_THRESHOLD 64 Mio : la mémoire libérée reste au processus, comme
+    le tas de la JVM du client Java).
+    Campagne alternée sur le portable, C++ seul, 4 variantes dans chaque répétition (ordre inversé à chaque
+    répétition), 6 répétitions à 1 et 8 appels, médianes (build/wsbench/profile/bench-step) :
+      base  : AnCH 0f3d2b71, banc de C3 (serveur thrift-templates + vacuum, client anch-headers-fields) ;
+      anch  : même banc, AnCH a0bc174e (C2 à C6) ;
+      bench : banc modifié sans mallopt, AnCH a0bc174e ;
+      heap  : banc modifié avec mallopt (proposition complète).
+    Débit (appels/s) :
+                      base    anch            bench           heap             base -> heap
+      REST 1          1530    1536 (+0,4 %)   1564 (+1,8 %)   1772 (+13,3 %)   +15,8 %
+      REST 8          8126    7912 (-2,6 %)   8426 (+6,5 %)   8983 (+6,6 %)    +10,5 %
+      Thrift 1        1454    1484 (+2,1 %)   1594 (+7,4 %)   1588 (-0,4 %)    +9,2 %
+      Thrift 8        7421    7301 (-1,6 %)   7896 (+8,1 %)   7925 (+0,4 %)    +6,8 %
+      Protobuf 1      1579    1574 (-0,3 %)   1606 (+2,0 %)   1587 (-1,2 %)    +0,5 %
+      Protobuf 8      7746    7772 (+0,3 %)   7932 (+2,1 %)   7908 (-0,3 %)    +2,1 %
+    CPU par 1000 appels, base -> heap : serveur -2 à -12 %, client REST -40 % (1 appel) / -23 % (8), Thrift
+    -25 / -21 %, Protobuf -1 % ; PostgreSQL inchangé (±3 %).
+    Par variante :
+    - anch (AnCH seul, banc inchangé) : dans le bruit (-2,6 à +2,1 %) ; liste Thrift vue du client
+      1056 -> 1024 µs à 1 appel (C5 sur le client générique) ; REST inchangé (C6 : la réception n'est qu'une
+      petite part de la liste) ;
+    - bench : CPU serveur -3 à -11 % (réservation du DAO : liste dans le serveur REST 665 -> 579 µs à 8 appels,
+      Thrift 801 -> 719, Protobuf 827 -> 766 ; -2 à -5 % à 1 appel) ; CPU client Thrift -21 % (1 appel) / -17 % (8),
+      liste vue du client 1024 -> 899 µs ; proxy vide non mesurable ici ;
+    - heap : REST seulement, comme prévu en C1 (+14 % à 1 appel) : liste REST vue du client 947 -> 704 µs à 1
+      appel, CPU client -38 % ; Thrift et Protobuf inchangés (listes dimensionnées en une fois).
+    Fautes de page et CPU système du client (rusage du processus par série de 3003 appels, médianes de 4 séries,
+    2 cycles alternés base, bench, heap ; run-bsflt-20261220) :
+                      base                 bench                heap
+      REST 1          134 542   291 ms     134 540   297 ms     2 464   91 ms
+      REST 8          62 914    286 ms     84 003    313 ms     4 231   139 ms
+      Thrift 8        7 662     136 ms     12 900    153 ms     4 046   127 ms
+      Thrift 1 et Protobuf : 2 300 à 3 400 fautes, CPU système inchangé.
+    C6 ne change pas les fautes du client REST : elles viennent du rognage du haut du tas à la fin de chaque
+    liste (~134 fautes par liste, ~540 Kio rendus puis refautés : seuils dynamiques de la glibc relevés par les
+    premiers blocs mmap libérés), dont le corps n'est qu'une part. À 8 appels, les arènes des threads rognent de
+    façon variable (REST : 33 000 à 98 000 fautes par série ; Thrift : 10 600 à 14 300 avec bench contre 7 300 à
+    9 900 avec base, +17 ms de CPU système par série contre -190 ms de CPU user, cause non établie). mallopt les
+    supprime partout : REST à 1 appel -98 % de fautes, CPU système du client -69 %.
+    Une répétition de heap (REST 1, r1) a été perturbée (CPU serveur 0,69 s au lieu de ~0,60) : sans effet sur
+    la médiane.
+Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 ; faites : C4 à C6 et banc) :
 - Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
   anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté
   serveur).
@@ -846,7 +895,7 @@ Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 : C4 
   nombre inconnu, lecture en place écartée en partie A), effet à mesurer.
 - Client du banc : proxy explicitement vide dans la configuration du transport curl (CURLOPT_PROXY "") pour
   éviter les getenv par requête (1 à 1,5 % d'un appel).
-Propositions issues de C3 (validées le 2026-12-20 : C4 et suivants) :
+Propositions issues de C3 (validées le 2026-12-20 ; faites : C4, C5 et banc) :
 - anch-codec-thrift : nommer les protocoles concrets qu'il crée (alias par protocole) et documenter l'option
   templates (installThrift d'anch-rest, page anch-codec) : un processeur généré avec templates et instancié
   dessus n'appelle plus le protocole par TProtocol*.
