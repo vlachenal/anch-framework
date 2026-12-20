@@ -25,3 +25,5 @@ add_test(NAME parser-empty-value COMMAND anch-ini-parser-test -t parser-empty-va
 add_test(NAME parser-key-spaces COMMAND anch-ini-parser-test -t parser-key-spaces)
 add_test(NAME parser-bool-values COMMAND anch-ini-parser-test -t parser-bool-values)
 add_test(NAME parser-bool-invalid COMMAND anch-ini-parser-test -t parser-bool-invalid)
+add_test(NAME parser-inline-comment COMMAND anch-ini-parser-test -t parser-inline-comment)
+add_test(NAME parser-multiline COMMAND anch-ini-parser-test -t parser-multiline)

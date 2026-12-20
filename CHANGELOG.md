@@ -14,6 +14,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-ini: `#` and `;` start a comment at the beginning of a line or after a space or a tab only: glued to a
+  value, they are part of it (`color=#ff0000`, `url=http://host/page#anchor`, `list=a;b` ; they ended the value
+  wherever they were). `\#` and `\;` are still part of the value.
 - anch-sql: the SQLite3 driver creates the database file when it does not exist (SQLite default behavior ; the
   `?mode=rw` URI parameter refuses to create it).
 - anch-rest-client: `base64Encode` removed (use `anch::crypto::Base64::encode`): anch-rest-client depends on
@@ -182,6 +185,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Fixed
 
+- anch-ini: a multiline value (`\\` at the end of a line) always raised a `ParserError` (`PARSING_ERROR`): the
+  next line is appended to the value.
 - anch-rest: `rest/anch_rest_nginx.h` (nginx module C ABI, included by `rest/nginxApplication.hpp`) is installed
   with the public headers: nginx applications could not be built with an installed framework.
 - anch-sql: columns of the same name (joins: `SELECT c.id, c.name, a.id, a.street`): result sets counted the
