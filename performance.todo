@@ -2,7 +2,8 @@ Performances d'AnCH Framework
 =============================
 
 Partie A : CPU par appel des bibliothèques, micro-benchmarks (analyse du 2026-12-18, PR #84 ; bilan du 2026-12-19)
-Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14)
+Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14 ; statuts revus le 2026-12-20, partie C)
+Partie C : campagne Java vs C++ du 2026-12-20 sur le portable, profil du client C++, suite (C0 à C3)
 Statut : « lecture » = déduit du code et des mesures globales, pas encore profilé ; « vérifié » = mesuré ;
 « fait » = livré.
 
@@ -519,8 +520,12 @@ Le serveur C++ n'est pas limité par son CPU mais par le temps où ses threads a
 - Passer de 16 à 80 threads (et 80 connexions) donne +10 à +16 % au-delà de 24 appels (vérifié, pool80).
 - PostgreSQL consomme 300 à 370 ms de CPU / 1000 appels avec le serveur C++, contre 200 à 255 avec le
   serveur Java, pour les mêmes requêtes (vérifié) : le C++ fait plus d'allers-retours.
+  [2026-12-20] Artefact (partie C : défaut de la configuration du banc C++) : corrigé, PostgreSQL consomme
+  9 à 31 % de CPU de moins avec le C++ (portable).
 - Avec 1 appel à la fois (durée dans le serveur, REST) : création 660 µs en C++ contre 683 µs en Java,
   lecture d'un client 365 µs contre 239 µs (vérifié). Le C++ n'est pas plus rapide là où il y a du SQL.
+  [2026-12-20] La lecture était un artefact du même défaut : 225 à 230 µs contre 265 à 303 µs en Java
+  (portable).
 => Prochains gains : moins d'allers-retours SQL et moins de threads bloqués, pas moins de CPU.
 
 P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1 — fait (phase 2 de la partie A)
@@ -551,10 +556,12 @@ le BEGIN avec la première requête et le batch en un seul aller-retour).
 Points d'attention : gestion des erreurs en pipeline (PGRES_PIPELINE_ABORTED), nombre de lignes affectées,
 invalidation des requêtes préparées (invalidatesStatement), état de transaction au retour dans le pool.
 
-P3. Lectures enchaînées — lecture — priorité 3
-----------------------------------------------
+P3. Lectures enchaînées — lecture — priorité basse (prémisse fausse, partie C)
+------------------------------------------------------------------------------
 getDetails du bench enchaîne 3 SELECT (client, adresse, téléphones) : 3 allers-retours. Java aussi, et il
 reste plus rapide (239 contre 365 µs) : l'écart n'est pas expliqué par le nombre de requêtes.
+[2026-12-20] L'écart venait du défaut de configuration du banc (partie C) : le C++ est plus rapide que Java.
+Reste un gain au-delà de Java : 2 allers-retours de moins par lecture.
 - À profiler d'abord : perf du worker nginx avec 1 et 16 appels, pg_stat_statements (nombre d'exécutions
   par appel, temps PostgreSQL), strace -c -f sur un thread (nombre d'appels système par requête).
   Pistes : réveils croisés event loop nginx / thread pool, allocations de bindParamsAndSend
@@ -562,13 +569,14 @@ reste plus rapide (239 contre 365 µs) : l'écart n'est pas expliqué par le nom
 - Proposition d'API anch-sql : envoyer N requêtes puis lire N résultats (pipeline), par exemple
   Connection::pipeline(...) ; 1 aller-retour au lieu de 3.
 
-P4. Liste : temps passé hors du handler — lecture — à profiler
---------------------------------------------------------------
+P4. Liste : temps passé hors du handler — lecture — repris par C1 (partie C)
+----------------------------------------------------------------------------
 À 16 appels en REST, la liste passe 544 µs dans le handler et 974 µs ailleurs (client, HTTP, attente).
 Hypothèse : l'envoi de la réponse (~1001 clients) par l'unique worker nginx, avec copie dans les tampons de
 sortie (anch-rest/nginx/ngx_http_anch_rest_module.c, memcpy vers o->buf) puis écriture dans la boucle
 d'événements. À vérifier avec perf sur le worker ; essayer aussi worker_processes > 1 (configuration du
 bench, pas d'AnCH ; un pool de connexions par processus).
+[2026-12-20] Côté client : profil C1 (partie C).
 
 P5. PostgreSQL asynchrone dans la boucle nginx — idée, long terme
 -----------------------------------------------------------------
@@ -589,3 +597,176 @@ Méthode de mesure
   3 répétitions, et lancer les versions avant / après en alternance (comme pour la PR #80).
 - Comparer à 16 threads / pool 25 et à 80 threads / pool 80 (P1 doit supprimer la régression sous 16 appels).
 - Relever le CPU PostgreSQL par appel : P2 et P3 doivent le rapprocher de celui du serveur Java.
+
+
+Partie C. Campagne Java vs C++ du 2026-12-20 sur le portable (analyse du 2026-12-20)
+====================================================================================
+
+Source : results-java-vs-cpp.md de webservices-bench (webservices-bench#11), portable 6 cœurs : Java (Spring
+Boot, mappings manuel et MapStruct) contre la pile C++ construite avec AnCH f504d3a9 (avant la PR #84) et
+0f3d2b71 (après), mêmes sources, versions alternées à chaque répétition ; 1, 4 et 8 appels simultanés,
+3 répétitions, médianes. Profils perf (cycles:u, sans graphe d'appels : échantillons rattachés aux méthodes par
+les horodatages des appels) du serveur C++ à 8 appels et du client C++ (C1).
+
+Défaut de la configuration du banc C++ (corrigé : webservices-bench-cpp#5)
+--------------------------------------------------------------------------
+L'option vacuum de wsbench-postgresql.ini enchaînait 3 VACUUM FULL ANALYZE séparés par des ';' non échappés :
+anch-ini coupait la valeur au premier ';' (commentaire), le serveur C++ ne nettoyait que customer. Les lignes
+mortes d'address et de phone s'accumulaient au fil des séries C++, et get les lit par parcours séquentiels (pas
+d'index sur customer_id) : sa durée croissait pendant une campagne (248, 399 puis 441 µs dans le serveur sur
+les 3 runs REST à 1 appel d'une première campagne du même jour, Java 274 à 286). Corrigé : get -41 à -54 % dans
+le serveur, CPU PostgreSQL -19 à -33 %, débit C++ +4 à +13 %.
+Conclusions de la partie B à revoir (campagnes desktop, toutes faites avec le défaut) :
+- « PostgreSQL consomme plus avec le C++, qui fait plus d'allers-retours » : artefact. PostgreSQL consomme 9 à
+  31 % de CPU de moins avec le C++ (193 à 271 ms / 1000 appels contre 235 à 337), avec autant d'allers-retours
+  que Java depuis P2. Hypothèse non vérifiée : le pool LIFO réutilise un backend chaud quand les connexions du
+  serveur Java tournent.
+- « Lecture d'un client 365 µs contre 239 µs » : artefact. 225 à 230 µs en C++ contre 265 à 303 en Java
+  (portable, 1 appel) : la prémisse de P3 est fausse.
+- results-cpp-anch-optimizations-desktop.md attribue à une « dérive de la machine et de la base » le recul de
+  0.4.0 (5 à 15 % sous sa première campagne, après ~650 000 appels de profilage) ; pool80 mesure des lectures
+  2 à 3,9 fois plus longues à 64 appels : probablement ces lignes mortes. Les 5 pages desktop sont à refaire.
+- Garde-fou proposé pour le banc : relever la taille des tables (pg_stat_user_tables : lignes vivantes et
+  mortes, taille) au début de chaque série.
+
+Mesures
+-------
+- Débit C++ / meilleur mapping Java : x1,42 en REST, x1,36 en Protobuf, x1,10 en Thrift à 1 appel ; x2,04,
+  x1,91 et x1,50 à 8 appels.
+- L'avance du C++ vient surtout de l'extérieur du handler (client, HTTP) : création ~105 µs hors du serveur
+  contre 290 à 540 en Java, get ~85 contre 150 à 265 (1 appel). Dans le handler, le C++ est 9 à 25 % plus
+  rapide en création et en lecture.
+- CPU serveur C++ / Java : -36 à -44 % en REST, -17 à -28 % en Thrift, -5 à -19 % en Protobuf (386 contre
+  407 ms / 1000 appels à 8 appels) ; CPU client 3 à 7,6 fois plus faible en C++ ; mémoire serveur 22 fois.
+- La liste (1001 clients) est le point faible du C++ en Thrift et Protobuf (1 appel, µs, C++ / Java) :
+               dans le serveur    hors du serveur    total
+    REST       353 / 384 à 392    606 / 637 à 638     960 / 1019 à 1030
+    Thrift     410 / 380 à 381    700 / 568 à 573    1107 / 943 à 954
+    Protobuf   441 / 405          460 / 429 à 435     902 / 834 à 840
+  Dans le serveur, la conversion vers les structures Thrift et Protobuf coûte +57 et +88 µs au C++ (par
+  rapport à REST), au plus 20 µs à Java.
+- PR #84 (f504d3a9 -> 0f3d2b71) :
+  - débit +8 à +16 % à 1 appel, +3 à +7 % à 4 appels, +2 % (Thrift) et +6 % (Protobuf) à 8 appels ; REST à
+    8 appels : -2 % sur 3 runs, +5 % sur 6 runs alternés (7 984 contre 7 578 appels/s ; CPU / 1000 appels :
+    serveur 289 contre 322 ms, client 254 contre 276, PostgreSQL 257 contre 272) ;
+  - CPU serveur par appel -10 % en REST, -4 à -6 % en Thrift, 0 à -4 % en Protobuf ; durée de chaque méthode
+    dans le serveur à 1 appel -5 à -11 % ;
+  - P2 vérifié : 3,97 allers-retours par création au lieu de 5,96 (Java 4,00) ; CPU PostgreSQL -12 à -14 % à
+    1 appel ;
+  - CPU client (AnCH aussi) -5 à -11 % en REST et Thrift, -19 à -30 % en Protobuf ;
+  - P1 n'est pas isolable sur le portable : la régression de pool80 sous 16 appels est à revérifier sur le
+    desktop.
+- Pourquoi le débit gagne moins que le CPU serveur : client, serveur et PostgreSQL partagent la machine,
+  0,8 à 0,9 processeur est occupé par appel simultané, et le débit vaut ces processeurs divisés par le CPU
+  total d'un appel (client + serveur + PostgreSQL). Le serveur pèse 35 à 45 % de ce total : -10 % de CPU
+  serveur donnent +3,5 à 4,5 % de débit. Côté serveur (Amdahl), les couches REST ne sont plus que 2,3 % de son
+  CPU user.
+- Profil du serveur (8 appels, CPU user) : liste 65 % (REST) à 70 % (Thrift, Protobuf), création 22 à 26 %,
+  get 7 à 9 %.
+  - Liste REST : lecture des lignes ~40 % (libpq 14 %, fonction de mapping du banc avec le code AnCH inliné
+    13,4 %, driver PostgreSQL 9 % dont readString 4,5 %, anch-sql 6 %), écriture JSON ~13 %
+    (PrimitiveMapper<std::string>::serializeValue 7,9 %), libc 22 %. La moitié de la fonction de mapping
+    (~4 % du CPU serveur) déplace les clients déjà lus à chaque croissance du vecteur (Customer de 304 octets).
+  - Thrift : l'encodage prend 19 % de la liste (libanch-codec-thrift) : le code généré appelle le protocole
+    par TProtocol*, un appel virtuel par valeur (TVirtualProtocol) ; le protocole est déjà instancié sur le
+    TMemoryBuffer concret.
+  - Protobuf : libc 33 % de la liste (copies, allocations et libérations des 1001 messages), contrôle UTF-8
+    des champs string 6 % (libutf8_validity), copies des chaînes dans les messages 2,5 % (ArenaStringPtr::Set).
+  - Concurrence : le CPU par appel croît avec les appels simultanés (REST 208 -> 293 ms / 1000 appels) sans
+    contention (campagne précédente : même nombre d'instructions par appel, verrous 3 à 6 % des échantillons à
+    1 et 8 appels) : le processeur exécute 33 % d'instructions par cycle de moins quand client, serveur et
+    PostgreSQL se partagent les cœurs.
+=> Les prochains gains sont sur le chemin des données (lecture des lignes, conversions, encodage et décodage),
+   côté serveur et côté client.
+
+C1. Profil du client C++ (2026-12-20) — vérifié
+-----------------------------------------------
+Client du banc (anch-rest-client sur anch-rest-curl, codecs AnCH) avec AnCH 0f3d2b71, contre le serveur C++ :
+6 séries profilées par protocole à 1 et 8 appels (perf, cycles:u à 4999 Hz), chacune précédée d'une série non
+profilée (rusage du processus client) ; trafic TCP du client (ss) et fautes de page (3 séries par protocole).
+- CPU du client par 1000 appels (processus entier, ms, médianes de 6 séries) :
+               1 appel : user + système      8 appels : user + système
+    REST       110 + 95 (46 % système)       171 + 94 (36 %)
+    Thrift     170 + 29 (15 %)               254 + 44 (15 %)
+    Protobuf   114 + 25 (18 %)               170 + 42 (20 %)
+- CPU user par méthode (1 / 8 appels) : liste 66 / 68 % en REST, 63 / 71 % en Thrift, 54 / 63 % en
+  Protobuf ; création 14 à 22 % ; get 17 à 21 % à 1 appel, 7 à 10 % à 8 appels.
+- Création et get : libcurl 42 à 51 % du CPU user de l'appel (coût par requête réparti : formatf, machine
+  d'état multi, analyse des en-têtes et de l'URL, recherche de connexion ; getenv des variables de proxy 1 à
+  1,5 %, sans proxy configuré), libc 17 à 22 % (allocations 6 à 11 %), bibliothèques AnCH 5 à 11 %.
+- Liste REST : lecture JSON (anch::json::lexStringContent 16 à 17 %, déjà par blocs ; lexObject 6 à 7 %,
+  lexField 2 %), allocations 12 à 13 %, copies 7 à 12 %, Call::as<std::vector<Customer>> 6 à 14 %, dont la
+  croissance du vecteur (Customer de 304 octets, nombre d'éléments inconnu) : 21 % de la fonction à 1 appel,
+  48 % à 8 appels.
+- Liste Thrift : le client passe par anch::codec::thriftProtocol(protocole, std::shared_ptr<TTransport>), donc
+  par TCompactProtocolT<TTransport> : chaque appel au transport est virtuel. Et anch::rest::ThriftTransport
+  n'implémente ni borrow() ni consume() : le protocole compact lit les varints et les en-têtes de champs octet
+  par octet (readAll<ThriftTransport> 13 à 15 %, readAll_virt 4 à 5 %, borrow_virt 1,5 à 1,9 % : ~20 % de la
+  liste), plus TVirtualProtocol 12 à 13 %, readVarint64 6 à 7 %, getTType 4 à 5 %.
+- Liste Protobuf : allocations 43 % (1001 messages et leurs chaînes, sans arène), copies 8 à 10 %, contrôle
+  UTF-8 7 %, libprotobuf 25 % (analyse, chaînes des messages).
+- CPU système du client REST : 134 fautes de page mineures par liste (2 à 3 en Thrift et Protobuf, qui
+  dimensionnent leur liste en une fois). Le malloc de la glibc rend au système la mémoire des gros
+  temporaires de chaque liste (haut du tas rogné ou blocs mmap libérés : vecteur qui croît jusqu'à 311 Ko,
+  corps de 88 Kio lu sans réservation par writeBody d'anch-rest-curl), et la liste suivante refait les
+  fautes. Mesure alternée sans rognage du tas ni mmap
+  (GLIBC_TUNABLES=glibc.malloc.trim_threshold=1073741824:glibc.malloc.mmap_threshold=33554432, client et
+  serveur ; 4 séries à 1 appel, 2 à 8 appels) :
+    REST, 1 appel : fautes 44 801 -> 820 / 1000 appels, CPU client système 94 -> 32 ms, user 110 -> 97 ms,
+      débit 1 530 -> 1 740 appels/s (+14 %) ;
+    REST, 8 appels : CPU client système 96 -> 46 ms, débit 8 023 -> 8 424 appels/s (+5 %) ;
+    Thrift et Protobuf : inchangés (débit +0,1 à +1,3 %) ; serveur : peu de fautes (sauf Thrift à 8 appels :
+      4 500 / 1000 appels, 74 sans rognage), CPU inchangé.
+- Trafic : réponse de la liste de 88 Kio en JSON, 70 Kio en Thrift, 56 Kio en Protobuf, reçue en ~7, 4 et 5
+  segments TCP (11 à 18 Kio chacun : écritures du serveur ou fenêtre TCP rouverte au fil des lectures du
+  client, non tranché ; à voir avec P4).
+Conclusions :
+- Comme le serveur, le client C++ dépense son CPU à décoder les listes ; le reste est surtout le coût fixe
+  de libcurl par requête, hors d'AnCH.
+- Le rognage du tas coûte 14 % de débit à la pile C++ en REST à 1 appel (le client Java n'a pas ce
+  problème : tas de la JVM).
+- Thrift côté client : peu de code pour ~20 % de la liste (transport) et les appels virtuels vers le
+  transport.
+- Protobuf : les arènes sont le levier, côté client comme côté serveur.
+- Création et get : peu à gagner dans AnCH (5 à 11 % du CPU user de l'appel).
+
+Suite (ordre C1 à C3 validé le 2026-12-20)
+------------------------------------------
+C0. anch-ini : '#' et ';' ne commencent un commentaire qu'en début de ligne ou après un espace ou une
+    tabulation (règle des commentaires en ligne de configparser) ; collés à une valeur, ils en font partie
+    (séparateurs SQL, listes, couleurs, URL avec fragment) — fait (branche ini-inline-comments ; corrige aussi
+    les valeurs multilignes, qui levaient toujours une erreur).
+C1. Profil du client C++ — mesure seulement — fait (ci-dessus).
+C2. anch-sql : nombre de lignes d'un ResultSet quand le driver le connaît (PostgreSQL : PQntuples, résultat
+    complet ; MySQL et SQLite lisent pas à pas : inconnu) et reserve dans Connection::readList / queryList
+    (anch-sql/inc/sql/impl/connection.hpp : push_back sans reserve), utilisable par les fonctions de
+    queryMapRow (le banc réserverait son vecteur). Gain attendu : ~4 % du CPU serveur en REST.
+C3. Thrift : expérience avec l'option templates du générateur, pour que le code généré appelle le protocole
+    concret sans appel virtuel par valeur (serveur : 19 % de la liste) ; gain à mesurer.
+Propositions issues de C1 (à valider) :
+- Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
+  anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté
+  serveur).
+- Rognage du tas du client REST : réglage de l'application (mallopt(M_TRIM_THRESHOLD, M_MMAP_THRESHOLD) au
+  démarrage du client du banc, ou GLIBC_TUNABLES dans bench.py) ; et / ou moins de gros temporaires dans AnCH
+  (corps réservé selon Content-Length dans writeBody d'anch-rest-curl ; la croissance du vecteur JSON reste :
+  nombre inconnu, lecture en place écartée en partie A), effet à mesurer.
+- Client du banc : proxy explicitement vide dans la configuration du transport curl (CURLOPT_PROXY "") pour
+  éviter les getenv par requête (1 à 1,5 % d'un appel).
+Ensuite : arènes protobuf et chaînes déplacées dans les messages (anch-codec-protobuf, serveur et client du
+banc) ; P3 (priorité basse) ; P5 inchangé.
+
+Statuts de la partie B au 2026-12-20 : P1 fait (pas isolable sur le portable) ; P2 vérifié ; P3 prémisse
+fausse, priorité basse ; P4 repris par C1 (côté client) ; P5 inchangé.
+
+Méthode (leçons de la campagne)
+-------------------------------
+- Alterner les versions comparées dans chaque répétition : Java a varié de 1 à 5 % entre deux campagnes du
+  même jour.
+- 3 runs suffisent à 1 appel (±1 %) ; à 4 et 8 appels, 5 à 6 répétitions (séries de 0,4 à 0,7 s : CPU client
+  jusqu'à 25 % de la médiane, PostgreSQL jusqu'à 15 %).
+- Contrôler l'état de la base avant chaque série (garde-fou ci-dessus).
+- perf_event_paranoid=2 : profils plats (perf record -e cycles:u -k mono) ; les horodatages des appels
+  (steady_clock, System.nanoTime : CLOCK_MONOTONIC) rattachent les échantillons aux méthodes. libc et libcurl
+  sont strippées : symboles des fichiers de debuginfod (perf script -F dsoff, nm). Le CPU système (fautes de
+  page, appels système) n'apparaît pas dans ces profils : rusage, /proc/<pid>/stat.
