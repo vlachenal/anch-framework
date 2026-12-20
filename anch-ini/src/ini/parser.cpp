@@ -32,43 +32,52 @@ using anch::ini::ParserError;
 
 // Static intialization +
 const std::regex SECTION_REGEX = std::regex("^( |\t)*\\[([^#; \t]+)\\]");
-// Key does not end with spaces (spaces before '=' are not part of the key) ; value can be empty
-const std::regex KEYVAL_REGEX = std::regex("^[ \t]*([^=]*[^= \t])[ \t]*=[ \t]*(.*)");
-//const std::regex COMMENT_REGEX = std::regex("( |\t)*([^\\\\][#|;].*)$");
+// Key does not end with spaces (spaces before '=' are not part of the key) ; value can be empty ; spaces after '='
+// are captured on their own: a comment can start just after them
+const std::regex KEYVAL_REGEX = std::regex("^[ \t]*([^=]*[^= \t])[ \t]*=([ \t]*)(.*)");
 // Static intialization -
 
 /*!
- * Parse value
+ * Parse value.\n
+ * Spaces and tabs are kept between the characters of the value only. \c '#' and \c ';' start a comment after a
+ * space, a tab or at the beginning of a line ; elsewhere, they are part of the value. \c '\\' escapes the next
+ * character, \c "\\\\" followed by spaces only continues the value on the next line.
  *
  * \param value the value
- * \param section the current section
+ * \param input the input stream (next lines of a multiline value)
+ * \param spaced \c true when the value follows a space, a tab or the beginning of a line
+ *
+ * \return the value
+ *
+ * \throw anch::ini::ParserError value which ends with a single \c '\\' , characters after \c "\\\\" or
+ *        multiline value at the end of the file
  */
 static std::string
-parseValue(const std::string& value, std::istream& input) {
+parseValue(const std::string& value, std::istream& input, bool spaced) {
   std::ostringstream oss;
   std::string spaces;
-  for(auto iter = value.cbegin() ; iter != value.end() ; ++iter) {
-    switch(*iter) {
-    case ' ':
-    case '\t': // Put spaces into buffer
-      spaces += *iter;
+  for(auto iter = value.cbegin() ; iter != value.cend() ; ++iter) {
+    char car = *iter;
+    if(car == ' ' || car == '\t') { // Put spaces into buffer
+      spaces += car;
+      continue;
+    }
+    if((car == '#' || car == ';') && (spaced || !spaces.empty())) { // Comment
       break;
-    case '#':
-    case ';':
-      goto end;
-    case '\\': // Read next char
+    }
+    if(car == '\\') { // Read next char
       ++iter;
       if(iter == value.cend()) {
-	std::ostringstream oss;
-	oss << value << " ends with \\";
-	throw ParserError(oss.str(), ParserError::ErrorCode::PARSING_ERROR);
+	std::ostringstream err;
+	err << value << " ends with \\";
+	throw ParserError(err.str(), ParserError::ErrorCode::PARSING_ERROR);
       }
       if(*iter == '\\') {
-	for(; iter != value.end() ; ++iter) {
+	for(++iter ; iter != value.cend() ; ++iter) {
 	  if(*iter != ' ' && *iter != '\t' ) {
-	    std::ostringstream oss;
-	    oss << "Multiline should not have any character but spaces after \\\\ (" << value << ')';
-	    throw ParserError(oss.str(), ParserError::ErrorCode::PARSING_ERROR);
+	    std::ostringstream err;
+	    err << "Multiline should not have any character but spaces after \\\\ (" << value << ')';
+	    throw ParserError(err.str(), ParserError::ErrorCode::PARSING_ERROR);
 	  }
 	}
 	if(input.eof()) {
@@ -77,18 +86,17 @@ parseValue(const std::string& value, std::istream& input) {
 	}
 	std::string line;
 	std::getline(input, line);
-	return oss.str() + parseValue(line, input);
+	return oss.str() + parseValue(line, input, true);
       }
-      [[ fallthrough ]];
-    default:
-      if(!spaces.empty()) {
-	oss.write(spaces.data(), static_cast<std::streamsize>(spaces.size()));
-	spaces.clear();
-      }
-      oss.put(*iter);
+      car = *iter;
     }
+    if(!spaces.empty()) {
+      oss.write(spaces.data(), static_cast<std::streamsize>(spaces.size()));
+      spaces.clear();
+    }
+    oss.put(car);
+    spaced = false;
   }
- end:
   return oss.str();
 }
 
@@ -98,16 +106,17 @@ parseValue(const std::string& value, std::istream& input) {
  *
  * \param key the key
  * \param value the value
+ * \param spaced \c true when the value follows a space or a tab
  * \param section the current section
  * \param input the input stream
  */
 static void
-parseValue(const std::string& key, const std::string& value, Section& section, std::istream& input) {
+parseValue(const std::string& key, const std::string& value, bool spaced, Section& section, std::istream& input) {
   auto pos = key.find('.');
   if(pos != key.npos) {
-    parseValue(key.substr(pos + 1), value, section.section(key.substr(0, pos)), input);
+    parseValue(key.substr(pos + 1), value, spaced, section.section(key.substr(0, pos)), input);
   } else {
-    section.putValue(key, parseValue(value, input));
+    section.putValue(key, parseValue(value, input, spaced));
   }
 }
 
@@ -150,7 +159,7 @@ parseLine(const std::string& line, Section& section, Section& root, std::istream
     res = &parseSection(match[2], root);
 
   } else if(std::regex_search(line, match, KEYVAL_REGEX)) {
-    parseValue(match[1], match[2], section, input);
+    parseValue(match[1], match[3], match[2].length() > 0, section, input);
   }
   return res;
 }

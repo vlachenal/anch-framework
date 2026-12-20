@@ -18,6 +18,8 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include <iostream>
+#include <map>
+#include <string>
 
 #include "ini/parser.hpp"
 #include "ut/assert.hpp"
@@ -254,6 +256,42 @@ boolInvalid() {
 
 
 void
+inlineComment() {
+  std::cout << "Execute inlineComment" << std::endl;
+  const std::map<std::string, std::string> expected = {
+    {"inline.color", "#ff0000"},
+    {"inline.url", "http://host/page#anchor"},
+    {"inline.list", "a;b;c"},
+    {"inline.spaced", "value"},
+    {"inline.tabbed", "value"},
+    {"inline.escaped", "a ;b #c"},
+    {"inline.start", ""},
+    {"inline.glued", ";not a comment"}
+  };
+  for(const auto& [key, value] : expected) {
+    auto val = section.getValue<std::string>(key);
+    anch::ut::assertThat(val.has_value(), "{} not found", key);
+    anch::ut::assertThat(val.value() == value, "{} is '{}' instead of '{}'", key, val.value(), value);
+  }
+}
+
+void
+multilineValue() {
+  std::cout << "Execute multilineValue" << std::endl;
+  const std::map<std::string, std::string> expected = {
+    {"multiline.value", "firstsecond"},
+    {"multiline.commented", "first"},
+    {"multiline.after", "x"}
+  };
+  for(const auto& [key, value] : expected) {
+    auto val = section.getValue<std::string>(key);
+    anch::ut::assertThat(val.has_value(), "{} not found", key);
+    anch::ut::assertThat(val.value() == value, "{} is '{}' instead of '{}'", key, val.value(), value);
+  }
+}
+
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH INI unit tests")
@@ -280,5 +318,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("parser-key-spaces", keySpaces)
     .add("parser-bool-values", boolValues)
     .add("parser-bool-invalid", boolInvalid)
+    .add("parser-inline-comment", inlineComment)
+    .add("parser-multiline", multilineValue)
     ;
 }

@@ -22,7 +22,12 @@ target_link_libraries(my-app PRIVATE anch::ini)
  * \section ini_concept_sec Conception
  *
  * AnCH INI file library aims to parse <a href="https://en.wikipedia.org/wiki/INI_file">INI file according to common specifications</a>.\n
- * Comments are managed with '#' or ';' character.\n
+ * Comments start with '#' or ';' at the beginning of a line (after optional spaces), or after a space or a tab
+ * in a value: <code>timeout=30 ; seconds</code> gives \c 30 . Glued to a value, '#' and ';' are part of it:
+ * <code>color=\#ff0000</code>, <code>url=http://host/page#anchor</code> and <code>list=a;b</code> keep them.\n
+ * '\\' escapes the next character (<code>\\;</code> and <code>\\#</code> are always part of the value).
+ * <code>\\\\</code> at the end of a line continues the value on the next line: the next line is appended to the
+ * value, without the line break and the spaces before <code>\\\\</code>.\n
  * Subsections are delimited by '.'.\n
  * Key which contains '.' character will create as many subsections as the number of '.' in key.\n
  * Values will be requested with their paths separated with '.'.

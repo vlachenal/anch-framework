@@ -37,8 +37,15 @@ Correction : `true` et `false` sans distinction de casse ; toute autre valeur (d
 ### I5. Fonctions et constantes dans l'espace de noms global — vérifié (`nm`) — **corrigé le 2026-11-14** (X1)
 `parseValue`, `parseSection`, `parseLine`, `addIndent`, `printSection` sont exportées par `libanch-ini.so` hors de tout namespace. Voir le point transverse dans [../ANALYSE.md](../ANALYSE.md).
 
-À savoir (choix à documenter) : `#` et `;` terminent une valeur où qu'ils soient (`url=http://host/a;b` donne `http://host/a`), sauf précédés de `\`.
+### I6. `#` et `;` terminent une valeur où qu'ils soient — vérifié — **corrigé le 2026-12-20**
+`url=http://host/a;b` donnait `http://host/a`, `color=#ff0000` une valeur vide, sans erreur ni avertissement. Trouvé par la campagne webservices-bench du 2026-12-20 : `vacuum=VACUUM FULL ANALYZE customer;VACUUM FULL ANALYZE address;...` du serveur C++ ne gardait que la première instruction (deux tables jamais nettoyées, mesures faussées).
+Correction (rupture) : un commentaire commence par `#` ou `;` en début de ligne ou après un espace ou une tabulation, comme les commentaires en ligne de `configparser` (Python) ; collés à la valeur, ils en font partie (`key=;x` donne `;x`). `\#` et `\;` restent des caractères de la valeur. Test `parser-inline-comment`.
+
+### I7. Les valeurs multilignes lèvent toujours une erreur — vérifié — **corrigé le 2026-12-20**
+Après `\\`, le contrôle « que des espaces jusqu'à la fin de la ligne » commençait sur le second `\` lui-même : `clé=a \\` levait toujours `PARSING_ERROR` (« Multiline should not have any character but spaces after \\ »).
+Correction : le contrôle commence après `\\`. La ligne suivante est ajoutée à la valeur telle quelle, sans le retour à la ligne ni les espaces avant `\\` (`a \\` puis `b` donne `ab`) ; un `#` ou un `;` en début de ligne suivante est un commentaire. Test `parser-multiline`.
 
 ## À approfondir
 - [ ] Analyse complète une fois la cascade terminée.
-- [ ] Comportement sur les sections et clés dupliquées, les valeurs multilignes, les commentaires en fin de ligne.
+- [ ] Comportement sur les sections et clés dupliquées.
+- [ ] Valeurs multilignes : garder l'ajout de la ligne suivante telle quelle (I7) ou joindre par un espace / retirer son indentation (à trancher).
