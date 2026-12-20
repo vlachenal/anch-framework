@@ -53,11 +53,12 @@ endif()
 find_program(ANCH_THRIFT_COMPILER thrift)
 if(ANCH_CODEC_THRIFT_ENABLED AND ANCH_THRIFT_COMPILER)
   set(thrift_gen ${CMAKE_CURRENT_BINARY_DIR}/thrift-gen)
+  # templates option: structures written and read by the codecs with their concrete protocol
   add_custom_command(
     OUTPUT ${thrift_gen}/pet_types.cpp
-    BYPRODUCTS ${thrift_gen}/pet_types.h
+    BYPRODUCTS ${thrift_gen}/pet_types.h ${thrift_gen}/pet_types.tcc
     COMMAND ${CMAKE_COMMAND} -E make_directory ${thrift_gen}
-    COMMAND ${ANCH_THRIFT_COMPILER} --gen cpp -out ${thrift_gen} ${CMAKE_CURRENT_SOURCE_DIR}/schema/pet.thrift
+    COMMAND ${ANCH_THRIFT_COMPILER} --gen cpp:templates -out ${thrift_gen} ${CMAKE_CURRENT_SOURCE_DIR}/schema/pet.thrift
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/schema/pet.thrift
     COMMENT "Generating Thrift test structure")
   add_library(anch-codec-test-pet-thrift STATIC ${thrift_gen}/pet_types.cpp)

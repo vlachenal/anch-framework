@@ -2,7 +2,8 @@ Performances d'AnCH Framework
 =============================
 
 Partie A : CPU par appel des bibliothèques, micro-benchmarks (analyse du 2026-12-18, PR #84 ; bilan du 2026-12-19)
-Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14)
+Partie B : pile serveur, campagnes Java vs C++ (analyse du 2026-12-14 ; statuts revus le 2026-12-20, partie C)
+Partie C : campagne Java vs C++ du 2026-12-20 sur le portable, profil du client C++, suite (C0 à C3)
 Statut : « lecture » = déduit du code et des mesures globales, pas encore profilé ; « vérifié » = mesuré ;
 « fait » = livré.
 
@@ -519,8 +520,12 @@ Le serveur C++ n'est pas limité par son CPU mais par le temps où ses threads a
 - Passer de 16 à 80 threads (et 80 connexions) donne +10 à +16 % au-delà de 24 appels (vérifié, pool80).
 - PostgreSQL consomme 300 à 370 ms de CPU / 1000 appels avec le serveur C++, contre 200 à 255 avec le
   serveur Java, pour les mêmes requêtes (vérifié) : le C++ fait plus d'allers-retours.
+  [2026-12-20] Artefact (partie C : défaut de la configuration du banc C++) : corrigé, PostgreSQL consomme
+  9 à 31 % de CPU de moins avec le C++ (portable).
 - Avec 1 appel à la fois (durée dans le serveur, REST) : création 660 µs en C++ contre 683 µs en Java,
   lecture d'un client 365 µs contre 239 µs (vérifié). Le C++ n'est pas plus rapide là où il y a du SQL.
+  [2026-12-20] La lecture était un artefact du même défaut : 225 à 230 µs contre 265 à 303 µs en Java
+  (portable).
 => Prochains gains : moins d'allers-retours SQL et moins de threads bloqués, pas moins de CPU.
 
 P1. ResourcePool en FIFO : connexions froides — lecture — priorité 1 — fait (phase 2 de la partie A)
@@ -551,10 +556,12 @@ le BEGIN avec la première requête et le batch en un seul aller-retour).
 Points d'attention : gestion des erreurs en pipeline (PGRES_PIPELINE_ABORTED), nombre de lignes affectées,
 invalidation des requêtes préparées (invalidatesStatement), état de transaction au retour dans le pool.
 
-P3. Lectures enchaînées — lecture — priorité 3
-----------------------------------------------
+P3. Lectures enchaînées — lecture — priorité basse (prémisse fausse, partie C)
+------------------------------------------------------------------------------
 getDetails du bench enchaîne 3 SELECT (client, adresse, téléphones) : 3 allers-retours. Java aussi, et il
 reste plus rapide (239 contre 365 µs) : l'écart n'est pas expliqué par le nombre de requêtes.
+[2026-12-20] L'écart venait du défaut de configuration du banc (partie C) : le C++ est plus rapide que Java.
+Reste un gain au-delà de Java : 2 allers-retours de moins par lecture.
 - À profiler d'abord : perf du worker nginx avec 1 et 16 appels, pg_stat_statements (nombre d'exécutions
   par appel, temps PostgreSQL), strace -c -f sur un thread (nombre d'appels système par requête).
   Pistes : réveils croisés event loop nginx / thread pool, allocations de bindParamsAndSend
@@ -562,13 +569,14 @@ reste plus rapide (239 contre 365 µs) : l'écart n'est pas expliqué par le nom
 - Proposition d'API anch-sql : envoyer N requêtes puis lire N résultats (pipeline), par exemple
   Connection::pipeline(...) ; 1 aller-retour au lieu de 3.
 
-P4. Liste : temps passé hors du handler — lecture — à profiler
---------------------------------------------------------------
+P4. Liste : temps passé hors du handler — lecture — repris par C1 (partie C)
+----------------------------------------------------------------------------
 À 16 appels en REST, la liste passe 544 µs dans le handler et 974 µs ailleurs (client, HTTP, attente).
 Hypothèse : l'envoi de la réponse (~1001 clients) par l'unique worker nginx, avec copie dans les tampons de
 sortie (anch-rest/nginx/ngx_http_anch_rest_module.c, memcpy vers o->buf) puis écriture dans la boucle
 d'événements. À vérifier avec perf sur le worker ; essayer aussi worker_processes > 1 (configuration du
 bench, pas d'AnCH ; un pool de connexions par processus).
+[2026-12-20] Côté client : profil C1 (partie C).
 
 P5. PostgreSQL asynchrone dans la boucle nginx — idée, long terme
 -----------------------------------------------------------------
@@ -589,3 +597,327 @@ Méthode de mesure
   3 répétitions, et lancer les versions avant / après en alternance (comme pour la PR #80).
 - Comparer à 16 threads / pool 25 et à 80 threads / pool 80 (P1 doit supprimer la régression sous 16 appels).
 - Relever le CPU PostgreSQL par appel : P2 et P3 doivent le rapprocher de celui du serveur Java.
+
+
+Partie C. Campagne Java vs C++ du 2026-12-20 sur le portable (analyse du 2026-12-20)
+====================================================================================
+
+Source : results-java-vs-cpp.md de webservices-bench (webservices-bench#11), portable 6 cœurs : Java (Spring
+Boot, mappings manuel et MapStruct) contre la pile C++ construite avec AnCH f504d3a9 (avant la PR #84) et
+0f3d2b71 (après), mêmes sources, versions alternées à chaque répétition ; 1, 4 et 8 appels simultanés,
+3 répétitions, médianes. Profils perf (cycles:u, sans graphe d'appels : échantillons rattachés aux méthodes par
+les horodatages des appels) du serveur C++ à 8 appels et du client C++ (C1).
+
+Défaut de la configuration du banc C++ (corrigé : webservices-bench-cpp#5)
+--------------------------------------------------------------------------
+L'option vacuum de wsbench-postgresql.ini enchaînait 3 VACUUM FULL ANALYZE séparés par des ';' non échappés :
+anch-ini coupait la valeur au premier ';' (commentaire), le serveur C++ ne nettoyait que customer. Les lignes
+mortes d'address et de phone s'accumulaient au fil des séries C++, et get les lit par parcours séquentiels (pas
+d'index sur customer_id) : sa durée croissait pendant une campagne (248, 399 puis 441 µs dans le serveur sur
+les 3 runs REST à 1 appel d'une première campagne du même jour, Java 274 à 286). Corrigé : get -41 à -54 % dans
+le serveur, CPU PostgreSQL -19 à -33 %, débit C++ +4 à +13 %.
+Conclusions de la partie B à revoir (campagnes desktop, toutes faites avec le défaut) :
+- « PostgreSQL consomme plus avec le C++, qui fait plus d'allers-retours » : artefact. PostgreSQL consomme 9 à
+  31 % de CPU de moins avec le C++ (193 à 271 ms / 1000 appels contre 235 à 337), avec autant d'allers-retours
+  que Java depuis P2. Hypothèse non vérifiée : le pool LIFO réutilise un backend chaud quand les connexions du
+  serveur Java tournent.
+- « Lecture d'un client 365 µs contre 239 µs » : artefact. 225 à 230 µs en C++ contre 265 à 303 en Java
+  (portable, 1 appel) : la prémisse de P3 est fausse.
+- results-cpp-anch-optimizations-desktop.md attribue à une « dérive de la machine et de la base » le recul de
+  0.4.0 (5 à 15 % sous sa première campagne, après ~650 000 appels de profilage) ; pool80 mesure des lectures
+  2 à 3,9 fois plus longues à 64 appels : probablement ces lignes mortes. Les 5 pages desktop sont à refaire.
+- Garde-fou proposé pour le banc : relever la taille des tables (pg_stat_user_tables : lignes vivantes et
+  mortes, taille) au début de chaque série.
+
+Mesures
+-------
+- Débit C++ / meilleur mapping Java : x1,42 en REST, x1,36 en Protobuf, x1,10 en Thrift à 1 appel ; x2,04,
+  x1,91 et x1,50 à 8 appels.
+- L'avance du C++ vient surtout de l'extérieur du handler (client, HTTP) : création ~105 µs hors du serveur
+  contre 290 à 540 en Java, get ~85 contre 150 à 265 (1 appel). Dans le handler, le C++ est 9 à 25 % plus
+  rapide en création et en lecture.
+- CPU serveur C++ / Java : -36 à -44 % en REST, -17 à -28 % en Thrift, -5 à -19 % en Protobuf (386 contre
+  407 ms / 1000 appels à 8 appels) ; CPU client 3 à 7,6 fois plus faible en C++ ; mémoire serveur 22 fois.
+- La liste (1001 clients) est le point faible du C++ en Thrift et Protobuf (1 appel, µs, C++ / Java) :
+               dans le serveur    hors du serveur    total
+    REST       353 / 384 à 392    606 / 637 à 638     960 / 1019 à 1030
+    Thrift     410 / 380 à 381    700 / 568 à 573    1107 / 943 à 954
+    Protobuf   441 / 405          460 / 429 à 435     902 / 834 à 840
+  Dans le serveur, la conversion vers les structures Thrift et Protobuf coûte +57 et +88 µs au C++ (par
+  rapport à REST), au plus 20 µs à Java.
+- PR #84 (f504d3a9 -> 0f3d2b71) :
+  - débit +8 à +16 % à 1 appel, +3 à +7 % à 4 appels, +2 % (Thrift) et +6 % (Protobuf) à 8 appels ; REST à
+    8 appels : -2 % sur 3 runs, +5 % sur 6 runs alternés (7 984 contre 7 578 appels/s ; CPU / 1000 appels :
+    serveur 289 contre 322 ms, client 254 contre 276, PostgreSQL 257 contre 272) ;
+  - CPU serveur par appel -10 % en REST, -4 à -6 % en Thrift, 0 à -4 % en Protobuf ; durée de chaque méthode
+    dans le serveur à 1 appel -5 à -11 % ;
+  - P2 vérifié : 3,97 allers-retours par création au lieu de 5,96 (Java 4,00) ; CPU PostgreSQL -12 à -14 % à
+    1 appel ;
+  - CPU client (AnCH aussi) -5 à -11 % en REST et Thrift, -19 à -30 % en Protobuf ;
+  - P1 n'est pas isolable sur le portable : la régression de pool80 sous 16 appels est à revérifier sur le
+    desktop.
+- Pourquoi le débit gagne moins que le CPU serveur : client, serveur et PostgreSQL partagent la machine,
+  0,8 à 0,9 processeur est occupé par appel simultané, et le débit vaut ces processeurs divisés par le CPU
+  total d'un appel (client + serveur + PostgreSQL). Le serveur pèse 35 à 45 % de ce total : -10 % de CPU
+  serveur donnent +3,5 à 4,5 % de débit. Côté serveur (Amdahl), les couches REST ne sont plus que 2,3 % de son
+  CPU user.
+- Profil du serveur (8 appels, CPU user) : liste 65 % (REST) à 70 % (Thrift, Protobuf), création 22 à 26 %,
+  get 7 à 9 %.
+  - Liste REST : lecture des lignes ~40 % (libpq 14 %, fonction de mapping du banc avec le code AnCH inliné
+    13,4 %, driver PostgreSQL 9 % dont readString 4,5 %, anch-sql 6 %), écriture JSON ~13 %
+    (PrimitiveMapper<std::string>::serializeValue 7,9 %), libc 22 %. La moitié de la fonction de mapping
+    (~4 % du CPU serveur) déplace les clients déjà lus à chaque croissance du vecteur (Customer de 304 octets).
+  - Thrift : l'encodage prend 19 % de la liste (libanch-codec-thrift) : le code généré appelle le protocole
+    par TProtocol*, un appel virtuel par valeur (TVirtualProtocol) ; le protocole est déjà instancié sur le
+    TMemoryBuffer concret.
+  - Protobuf : libc 33 % de la liste (copies, allocations et libérations des 1001 messages), contrôle UTF-8
+    des champs string 6 % (libutf8_validity), copies des chaînes dans les messages 2,5 % (ArenaStringPtr::Set).
+  - Concurrence : le CPU par appel croît avec les appels simultanés (REST 208 -> 293 ms / 1000 appels) sans
+    contention (campagne précédente : même nombre d'instructions par appel, verrous 3 à 6 % des échantillons à
+    1 et 8 appels) : le processeur exécute 33 % d'instructions par cycle de moins quand client, serveur et
+    PostgreSQL se partagent les cœurs.
+=> Les prochains gains sont sur le chemin des données (lecture des lignes, conversions, encodage et décodage),
+   côté serveur et côté client.
+
+C1. Profil du client C++ (2026-12-20) — vérifié
+-----------------------------------------------
+Client du banc (anch-rest-client sur anch-rest-curl, codecs AnCH) avec AnCH 0f3d2b71, contre le serveur C++ :
+6 séries profilées par protocole à 1 et 8 appels (perf, cycles:u à 4999 Hz), chacune précédée d'une série non
+profilée (rusage du processus client) ; trafic TCP du client (ss) et fautes de page (3 séries par protocole).
+- CPU du client par 1000 appels (processus entier, ms, médianes de 6 séries) :
+               1 appel : user + système      8 appels : user + système
+    REST       110 + 95 (46 % système)       171 + 94 (36 %)
+    Thrift     170 + 29 (15 %)               254 + 44 (15 %)
+    Protobuf   114 + 25 (18 %)               170 + 42 (20 %)
+- CPU user par méthode (1 / 8 appels) : liste 66 / 68 % en REST, 63 / 71 % en Thrift, 54 / 63 % en
+  Protobuf ; création 14 à 22 % ; get 17 à 21 % à 1 appel, 7 à 10 % à 8 appels.
+- Création et get : libcurl 42 à 51 % du CPU user de l'appel (coût par requête réparti : formatf, machine
+  d'état multi, analyse des en-têtes et de l'URL, recherche de connexion ; getenv des variables de proxy 1 à
+  1,5 %, sans proxy configuré), libc 17 à 22 % (allocations 6 à 11 %), bibliothèques AnCH 5 à 11 %.
+- Liste REST : lecture JSON (anch::json::lexStringContent 16 à 17 %, déjà par blocs ; lexObject 6 à 7 %,
+  lexField 2 %), allocations 12 à 13 %, copies 7 à 12 %, Call::as<std::vector<Customer>> 6 à 14 %, dont la
+  croissance du vecteur (Customer de 304 octets, nombre d'éléments inconnu) : 21 % de la fonction à 1 appel,
+  48 % à 8 appels.
+- Liste Thrift : le client passe par anch::codec::thriftProtocol(protocole, std::shared_ptr<TTransport>), donc
+  par TCompactProtocolT<TTransport> : chaque appel au transport est virtuel. Et anch::rest::ThriftTransport
+  n'implémente ni borrow() ni consume() : le protocole compact lit les varints et les en-têtes de champs octet
+  par octet (readAll<ThriftTransport> 13 à 15 %, readAll_virt 4 à 5 %, borrow_virt 1,5 à 1,9 % : ~20 % de la
+  liste), plus TVirtualProtocol 12 à 13 %, readVarint64 6 à 7 %, getTType 4 à 5 %.
+- Liste Protobuf : allocations 43 % (1001 messages et leurs chaînes, sans arène), copies 8 à 10 %, contrôle
+  UTF-8 7 %, libprotobuf 25 % (analyse, chaînes des messages).
+- CPU système du client REST : 134 fautes de page mineures par liste (2 à 3 en Thrift et Protobuf, qui
+  dimensionnent leur liste en une fois). Le malloc de la glibc rend au système la mémoire des gros
+  temporaires de chaque liste (haut du tas rogné ou blocs mmap libérés : vecteur qui croît jusqu'à 311 Ko,
+  corps de 88 Kio lu sans réservation par writeBody d'anch-rest-curl), et la liste suivante refait les
+  fautes. Mesure alternée sans rognage du tas ni mmap
+  (GLIBC_TUNABLES=glibc.malloc.trim_threshold=1073741824:glibc.malloc.mmap_threshold=33554432, client et
+  serveur ; 4 séries à 1 appel, 2 à 8 appels) :
+    REST, 1 appel : fautes 44 801 -> 820 / 1000 appels, CPU client système 94 -> 32 ms, user 110 -> 97 ms,
+      débit 1 530 -> 1 740 appels/s (+14 %) ;
+    REST, 8 appels : CPU client système 96 -> 46 ms, débit 8 023 -> 8 424 appels/s (+5 %) ;
+    Thrift et Protobuf : inchangés (débit +0,1 à +1,3 %) ; serveur : peu de fautes (sauf Thrift à 8 appels :
+      4 500 / 1000 appels, 74 sans rognage), CPU inchangé.
+- Trafic : réponse de la liste de 88 Kio en JSON, 70 Kio en Thrift, 56 Kio en Protobuf, reçue en ~7, 4 et 5
+  segments TCP (11 à 18 Kio chacun : écritures du serveur ou fenêtre TCP rouverte au fil des lectures du
+  client, non tranché ; à voir avec P4).
+Conclusions :
+- Comme le serveur, le client C++ dépense son CPU à décoder les listes ; le reste est surtout le coût fixe
+  de libcurl par requête, hors d'AnCH.
+- Le rognage du tas coûte 14 % de débit à la pile C++ en REST à 1 appel (le client Java n'a pas ce
+  problème : tas de la JVM).
+- Thrift côté client : peu de code pour ~20 % de la liste (transport) et les appels virtuels vers le
+  transport.
+- Protobuf : les arènes sont le levier, côté client comme côté serveur.
+- Création et get : peu à gagner dans AnCH (5 à 11 % du CPU user de l'appel).
+
+Suite (ordre C1 à C3 validé le 2026-12-20)
+------------------------------------------
+C0. anch-ini : '#' et ';' ne commencent un commentaire qu'en début de ligne ou après un espace ou une
+    tabulation (règle des commentaires en ligne de configparser) ; collés à une valeur, ils en font partie
+    (séparateurs SQL, listes, couleurs, URL avec fragment) — fait (PR #85, fusionnée le 2026-12-20 ; corrige
+    aussi les valeurs multilignes, qui levaient toujours une erreur).
+C1. Profil du client C++ — mesure seulement — fait (ci-dessus).
+C2. anch-sql : nombre de lignes d'un ResultSet quand le driver le connaît — fait (branche
+    performance-data-path). ResultSet::rowCount : PostgreSQL le donne après le premier next (PQntuples,
+    résultat complet), MySQL et SQLite lisent pas à pas (std::nullopt) ; Connection::queryList réserve son
+    vecteur avec. En chemin : la lecture des objets décrits (queryList, queryOne, queryEach, readRow, rowAs)
+    formatait le message d'erreur d'une colonne NULL pour chaque champ de chaque ligne
+    (std::format("field '{}'", nom) : une allocation pour les noms de plus de 7 caractères) ; il n'est plus
+    formaté qu'en cas d'erreur.
+    anch-bench-sql, query-list-1001-described (nouveau : les 1001 lignes de 4 colonnes texte lues en objets
+    décrits par queryList), médianes de 5 passages alternés sur un cœur (µs) :
+                     avant    message à l'erreur    + réservation
+      SQLite         529      307 (-42 %)           307 (nombre de lignes inconnu)
+      PostgreSQL     634      417 (-34 %)           373 (-41 % ; CPU 485 -> 268 -> 229, -53 %)
+    Allocations 4022 -> 2020 (SQLite) et 2010 (PostgreSQL, vecteur réservé). La réservation seule : -10,5 %,
+    CPU -14 % (les lignes déjà lues ne sont plus déplacées à chaque croissance). query-list-1001 (queryMapRow,
+    réservation à la main) inchangé.
+    Reste pour le banc : son DAO lit la liste par queryMapRow (customerDAO.cpp de webservices-bench-cpp) et
+    réserverait son vecteur avec res.rowCount() à la première ligne : c'est là que sont les ~4 % du CPU
+    serveur attendus en REST (Customer de 304 octets), à mesurer en campagne ; modification du banc à
+    valider.
+C3. Thrift : option templates du générateur — fait (2026-12-20, branche thrift-templates de
+    webservices-bench-cpp). Code du banc généré avec --gen cpp:no_skeleton,templates et processeurs instanciés
+    sur les protocoles qu'anch::codec::thriftProtocol crée sur TMemoryBuffer (TCompactProtocolT<TMemoryBuffer>,
+    TBinaryProtocolT<TMemoryBuffer>) : TDispatchProcessorT les reconnaît (dynamic_cast) et le code généré les
+    appelle sans appel virtuel ; rien à changer dans AnCH. Vérifié avec T_GLOBAL_DEBUG_VIRTUAL=1 : aucun
+    « failed to cast to specific protocol type », plus d'appel virtuel côté serveur.
+    Encodage seul (résultat de listCustomers, 1001 clients avec les champs de la liste ; protocoles créés par
+    anch-codec-thrift comme dans le serveur ; perf stat, par opération, 3 placements du code ; ki / kc :
+    milliers d'instructions / de cycles) :
+                          TProtocol*                 concret                  instructions   cycles
+      écriture compact    1780 ki, 611 à 613 kc      1246 ki, 340 à 361 kc    -30 %          -41 à -44 %
+      lecture compact     4022 ki, 1172 à 1212 kc    3597 ki, 935 à 970 kc    -11 %          -18 à -22 %
+      écriture binaire    1295 ki, 458 à 470 kc      1070 ki, 402 à 410 kc    -17 %          -11 à -13 %
+      lecture binaire     3110 ki, 947 à 972 kc      2464 ki, 638 à 673 kc    -21 %          -29 à -34 %
+    Écriture compact de la liste : ~147 -> 84 µs. Piège : une première mesure avec un protocole créé
+    localement ne montrait rien, GCC dévirtualisait le chemin générique (type connu) ; le protocole doit venir
+    de la bibliothèque, comme dans le serveur.
+    Campagne C++ alternée (AnCH 0f3d2b71 pour les deux, 1 et 8 appels, 5 répétitions, run-20261220-c3 dans
+    build/wsbench/profile/c3) :
+    - Thrift : débit +2,2 % à 1 appel et +3,3 % à 8 (médianes des écarts par répétition, tous positifs : +1,0 à
+      +4,4 %) ; CPU serveur -4 % (240 -> 230 et 355 -> 341 ms / 1000 appels) ; liste vue du client 1099 ->
+      1045 µs à 1 appel (-54 µs) et 1857 -> 1793 µs à 8 appels (-64 µs), comme l'encodage seul ;
+    - durée de la liste dans le serveur inchangée (412 -> 404 µs) : le banc la mesure dans le handler,
+      l'encodage vient après, dans le processeur ;
+    - témoins : Protobuf -0,8 et -0,9 % (écarts par répétition -2,3 à +1,4 %), REST bruité (+0,4 et +1,4 %).
+    La liste Thrift C++ reste derrière Java vue du client (1045 µs contre 943 à 954 à 1 appel, campagne du
+    matin) : l'écart est hors du serveur, côté client (C1).
+C4. anch-codec-thrift : protocoles concrets nommés, ThriftCodec dessus — fait (branche performance-data-path).
+    anch::codec::ThriftConcreteProtocol<P, Transport> (TMemoryBuffer par défaut) : type des protocoles que
+    thriftProtocol crée sur un TMemoryBuffer (installThrift) ; un processeur généré avec templates et instancié
+    dessus les appelle sans appel virtuel (exemple, documentation d'installThrift et des pages anch-codec et
+    anch-rest ; le test vérifie le dynamic_cast d'un protocole créé par la bibliothèque, comme dans un
+    processeur). ThriftCodec écrit et lit avec ce protocole (plus de std::function ni de TProtocol*) et ne
+    copie plus la structure encodée (chaîne à l'écriture, vecteur à la lecture). Micro-benchmark
+    anch-bench-thrift (nouveau : structures générées avec templates).
+    Avant / après (build/wsbench/profile/c4 : ancien ThriftCodec reproduit avec thriftWrite / thriftRead ;
+    perf stat, par opération, 5 passages alternés ; liste de 1001 clients, identifiant et noms) :
+                          avant                    après                    instructions   cycles
+      écriture compact    608 ki, 205 à 208 kc     433 ki, 125 à 129 kc     -29 %          -37 %
+      lecture compact     1628 ki, 539 à 548 kc    1398 ki, 435 à 442 kc    -14 %          -19 %
+      écriture binaire    487 ki, 173 à 174 kc     404 ki, 150 à 156 kc     -17 %          -13 %
+      lecture binaire     1370 ki, 470 à 473 kc    1142 ki, 347 à 353 kc    -17 %          -26 %
+    Écriture compact de la liste 49 -> 32 µs, lecture 259 -> 209 µs. Le banc ne passe pas par ThriftCodec
+    (RPC) : gain pour les corps Thrift des API REST.
+C5. anch-rest-thrift : transport Thrift du client — fait (branche performance-data-path). ThriftTransport
+    implémente readAll, borrow et consume (les protocoles binaire et compact lisent les chaînes et les varints
+    dans la réponse au lieu d'octet par octet) et prend le corps de la réponse sans copie (Response::content() &&,
+    nouveau). anch::rest::thriftClientProtocol<P>(client, chemin) crée le transport et le protocole instancié
+    dessus (ThriftConcreteProtocol<P, ThriftTransport> : pas d'appel virtuel vers le transport) ; un client
+    généré avec templates et instancié dessus appelle le protocole sans appel virtuel. En chemin : les tailles
+    lues dans une réponse (chaînes, conteneurs) sont comparées aux octets restants (resetConsumedMessageSize à
+    chaque réponse, octets consommés comptés) : une réponse qui annonce 1 000 000 d'éléments en 30 octets est
+    refusée avant l'allocation (la limite était la taille maximale de la configuration Thrift, 100 Mo). Le test
+    Thrift d'anch-rest est compilé deux fois : code généré sans et avec templates (processeur et clients sur les
+    protocoles concrets).
+    Appel listCustomers du client du banc (1001 clients, protocole compact) sur un transport anch-rest factice
+    qui renvoie la réponse encodée (copiée, comme curl la reçoit) ; perf stat, par appel, 5 passages alternés
+    (build/wsbench/profile/c5) :
+                                                        instructions         cycles
+      avant (ThriftTransport de 3f6da046)               6063 ki              1933 à 2016 kc
+      transport nouveau, code client inchangé           5042 ki (-17 %)      1654 à 1682 kc (-16 %)
+      thriftClientProtocol, client TProtocol            4600 ki (-24 %)      1297 à 1340 kc (-34 %)
+      thriftClientProtocol, client généré templates     4299 ki (-29 %)      1223 à 1283 kc (-38 %)
+    ~478 -> ~307 µs par appel hors réseau. Le client du banc passe par anch::codec::thriftProtocol sur le
+    transport : -16 % sans changement, -38 % avec templates et thriftClientProtocol (étape du banc).
+C6. anch-rest-curl : corps de réponse réservé selon Content-Length — fait (branche performance-data-path).
+    writeBody réserve le corps au premier bloc reçu avec la longueur que curl a lue
+    (CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, bornée par maxResponseSize). Sans réservation, le corps doublait jusqu'à
+    128 Kio : au-delà du seuil mmap de la glibc (128 Kio), chaque réponse prenait un bloc mmap neuf, libéré
+    ensuite (fautes de page à chaque liste, constat de C1). En chemin : TransportConfig::proxy documente l'URL
+    vide (pas de proxy, environnement ignoré), que le client du banc utilisera.
+    Réception de la liste JSON (87 Ko, champs de la liste du banc) par anch-rest-curl depuis un serveur local
+    HTTP/1.1, corps sorti de la réponse ; perf stat du client, par requête (2000 - 200 requêtes), 5 passages
+    alternés, même bibliothèque sans et avec la réservation (build/wsbench/profile/c6) :
+                      sans         avec
+      instructions    81,2 ki      69,7 ki (-14 %)
+      cycles          120,4 kc     81,9 kc (-32 %)
+      fautes de page  18           0
+    Reste côté client REST : la croissance du vecteur des objets lus (nombre inconnu en JSON, 311 Ko à la fin) ;
+    le réglage du tas du client du banc (mallopt) est mesuré à l'étape du banc.
+Banc. Étape du banc et campagne — faite (branches anch-data-path de webservices-bench-cpp, sur thrift-templates,
+    et de webservices-bench-client-cpp, sur anch-headers-fields).
+    Serveur : la recherche des clients réserve sa liste avec ResultSet::rowCount à la première ligne (C2) ;
+    processeurs Thrift instanciés sur anch::codec::ThriftConcreteProtocol<P> (C4 : même type qu'en C3, le
+    protocole de l'énumération et le type concret ne peuvent plus diverger).
+    Client : code Thrift généré avec templates, clients des clients et des statistiques instanciés sur le
+    protocole que crée anch::rest::thriftClientProtocol<COMPACT> (C5) ; transport curl sans proxy (C6) ; mallopt
+    au démarrage (M_MMAP_THRESHOLD 32 Mio, M_TRIM_THRESHOLD 64 Mio : la mémoire libérée reste au processus, comme
+    le tas de la JVM du client Java).
+    Campagne alternée sur le portable, C++ seul, 4 variantes dans chaque répétition (ordre inversé à chaque
+    répétition), 6 répétitions à 1 et 8 appels, médianes (build/wsbench/profile/bench-step) :
+      base  : AnCH 0f3d2b71, banc de C3 (serveur thrift-templates + vacuum, client anch-headers-fields) ;
+      anch  : même banc, AnCH a0bc174e (C2 à C6) ;
+      bench : banc modifié sans mallopt, AnCH a0bc174e ;
+      heap  : banc modifié avec mallopt (proposition complète).
+    Débit (appels/s) :
+                      base    anch            bench           heap             base -> heap
+      REST 1          1530    1536 (+0,4 %)   1564 (+1,8 %)   1772 (+13,3 %)   +15,8 %
+      REST 8          8126    7912 (-2,6 %)   8426 (+6,5 %)   8983 (+6,6 %)    +10,5 %
+      Thrift 1        1454    1484 (+2,1 %)   1594 (+7,4 %)   1588 (-0,4 %)    +9,2 %
+      Thrift 8        7421    7301 (-1,6 %)   7896 (+8,1 %)   7925 (+0,4 %)    +6,8 %
+      Protobuf 1      1579    1574 (-0,3 %)   1606 (+2,0 %)   1587 (-1,2 %)    +0,5 %
+      Protobuf 8      7746    7772 (+0,3 %)   7932 (+2,1 %)   7908 (-0,3 %)    +2,1 %
+    CPU par 1000 appels, base -> heap : serveur -2 à -12 %, client REST -40 % (1 appel) / -23 % (8), Thrift
+    -25 / -21 %, Protobuf -1 % ; PostgreSQL inchangé (±3 %).
+    Par variante :
+    - anch (AnCH seul, banc inchangé) : dans le bruit (-2,6 à +2,1 %) ; liste Thrift vue du client
+      1056 -> 1024 µs à 1 appel (C5 sur le client générique) ; REST inchangé (C6 : la réception n'est qu'une
+      petite part de la liste) ;
+    - bench : CPU serveur -3 à -11 % (réservation du DAO : liste dans le serveur REST 665 -> 579 µs à 8 appels,
+      Thrift 801 -> 719, Protobuf 827 -> 766 ; -2 à -5 % à 1 appel) ; CPU client Thrift -21 % (1 appel) / -17 % (8),
+      liste vue du client 1024 -> 899 µs ; proxy vide non mesurable ici ;
+    - heap : REST seulement, comme prévu en C1 (+14 % à 1 appel) : liste REST vue du client 947 -> 704 µs à 1
+      appel, CPU client -38 % ; Thrift et Protobuf inchangés (listes dimensionnées en une fois).
+    Fautes de page et CPU système du client (rusage du processus par série de 3003 appels, médianes de 4 séries,
+    2 cycles alternés base, bench, heap ; run-bsflt-20261220) :
+                      base                 bench                heap
+      REST 1          134 542   291 ms     134 540   297 ms     2 464   91 ms
+      REST 8          62 914    286 ms     84 003    313 ms     4 231   139 ms
+      Thrift 8        7 662     136 ms     12 900    153 ms     4 046   127 ms
+      Thrift 1 et Protobuf : 2 300 à 3 400 fautes, CPU système inchangé.
+    C6 ne change pas les fautes du client REST : elles viennent du rognage du haut du tas à la fin de chaque
+    liste (~134 fautes par liste, ~540 Kio rendus puis refautés : seuils dynamiques de la glibc relevés par les
+    premiers blocs mmap libérés), dont le corps n'est qu'une part. À 8 appels, les arènes des threads rognent de
+    façon variable (REST : 33 000 à 98 000 fautes par série ; Thrift : 10 600 à 14 300 avec bench contre 7 300 à
+    9 900 avec base, +17 ms de CPU système par série contre -190 ms de CPU user, cause non établie). mallopt les
+    supprime partout : REST à 1 appel -98 % de fautes, CPU système du client -69 %.
+    Une répétition de heap (REST 1, r1) a été perturbée (CPU serveur 0,69 s au lieu de ~0,60) : sans effet sur
+    la médiane.
+Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 ; faites : C4 à C6 et banc) :
+- Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
+  anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté
+  serveur).
+- Rognage du tas du client REST : réglage de l'application (mallopt(M_TRIM_THRESHOLD, M_MMAP_THRESHOLD) au
+  démarrage du client du banc, ou GLIBC_TUNABLES dans bench.py) ; et / ou moins de gros temporaires dans AnCH
+  (corps réservé selon Content-Length dans writeBody d'anch-rest-curl ; la croissance du vecteur JSON reste :
+  nombre inconnu, lecture en place écartée en partie A), effet à mesurer.
+- Client du banc : proxy explicitement vide dans la configuration du transport curl (CURLOPT_PROXY "") pour
+  éviter les getenv par requête (1 à 1,5 % d'un appel).
+Propositions issues de C3 (validées le 2026-12-20 ; faites : C4, C5 et banc) :
+- anch-codec-thrift : nommer les protocoles concrets qu'il crée (alias par protocole) et documenter l'option
+  templates (installThrift d'anch-rest, page anch-codec) : un processeur généré avec templates et instancié
+  dessus n'appelle plus le protocole par TProtocol*.
+- ThriftCodec (corps REST Thrift) : appeler le code généré avec le protocole concret plutôt que par
+  std::function<void(TProtocol*)>, pour que le code généré avec templates en profite.
+- Thrift côté client : la proposition C1 se combine avec templates (client généré instancié sur le protocole
+  concret du transport) : lecture compact de la liste -18 à -22 % de cycles (encodage seul), en plus de
+  borrow() / consume().
+Ensuite : arènes protobuf et chaînes déplacées dans les messages (anch-codec-protobuf, serveur et client du
+banc) ; P3 (priorité basse) ; P5 inchangé.
+
+Statuts de la partie B au 2026-12-20 : P1 fait (pas isolable sur le portable) ; P2 vérifié ; P3 prémisse
+fausse, priorité basse ; P4 repris par C1 (côté client) ; P5 inchangé.
+
+Méthode (leçons de la campagne)
+-------------------------------
+- Alterner les versions comparées dans chaque répétition : Java a varié de 1 à 5 % entre deux campagnes du
+  même jour.
+- 3 runs suffisent à 1 appel (±1 %) ; à 4 et 8 appels, 5 à 6 répétitions (séries de 0,4 à 0,7 s : CPU client
+  jusqu'à 25 % de la médiane, PostgreSQL jusqu'à 15 %).
+- Contrôler l'état de la base avant chaque série (garde-fou ci-dessus).
+- perf_event_paranoid=2 : profils plats (perf record -e cycles:u -k mono) ; les horodatages des appels
+  (steady_clock, System.nanoTime : CLOCK_MONOTONIC) rattachent les échantillons aux méthodes. libc et libcurl
+  sont strippées : symboles des fichiers de debuginfod (perf script -F dsoff, nm). Le CPU système (fautes de
+  page, appels système) n'apparaît pas dans ces profils : rusage, /proc/<pid>/stat.

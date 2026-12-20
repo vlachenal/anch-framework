@@ -119,6 +119,9 @@ namespace anch::sql {
       if(!result.next()) {
 	return;
       }
+      if(const std::optional<std::size_t> count = result.rowCount()) { // drivers which read the whole result (PostgreSQL)
+	rows.reserve(*count);
+      }
       const anch::sql::RowReader<T> reader(result); // columns are known once the first row has been fetched
       do {
 	rows.push_back(reader.read(result));

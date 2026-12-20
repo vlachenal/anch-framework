@@ -60,18 +60,43 @@ server() {
   return true;
 }
 
+bool
+templatesServer() {
+  anch::rest::Api api;
+  auto handler = std::make_shared<PetStoreHandler>();
+  //! [thrift templates]
+  // thrift --gen cpp:templates: processor of the binary protocol, without virtual call per value (others through TProtocol)
+  using Binary = anch::codec::ThriftConcreteProtocol<anch::codec::ThriftProtocol::BINARY>;
+  anch::rest::installThrift(api, "/thrift/pets", std::make_shared<pets::PetStoreProcessorT<Binary>>(handler));
+  //! [thrift templates]
+  api.validate();
+  return true;
+}
+
 // Not called: the server of the example does not exist
 void
 client(anch::rest::Client& client) {
   //! [thrift client]
-  auto transport = std::make_shared<anch::rest::ThriftTransport>(client, "/thrift/pets");            // rest/thriftTransport.hpp
-  pets::PetStoreClient pets(anch::codec::thriftProtocol(anch::codec::ThriftProtocol::BINARY, transport));
+  pets::PetStoreClient pets(anch::rest::thriftClientProtocol(client, "/thrift/pets")); // rest/thriftTransport.hpp
   pets::Pet pet;
   pets.getPet(pet, 1); // declared exceptions are raised by the generated client
   //! [thrift client]
 }
 
+// Not called: the server of the example does not exist
+void
+templatesClient(anch::rest::Client& client) {
+  //! [thrift templates client]
+  // thrift --gen cpp:templates: client of the compact protocol, without virtual call per value
+  constexpr anch::codec::ThriftProtocol COMPACT = anch::codec::ThriftProtocol::COMPACT;
+  using Compact = anch::codec::ThriftConcreteProtocol<COMPACT, anch::rest::ThriftTransport>;
+  pets::PetStoreClientT<Compact> pets(anch::rest::thriftClientProtocol<COMPACT>(client, "/thrift/pets"));
+  //! [thrift templates client]
+  pets::Pet pet;
+  pets.getPet(pet, 1);
+}
+
 int
 main() {
-  return server() ? 0 : 1;
+  return server() && templatesServer() ? 0 : 1;
 }

@@ -49,6 +49,10 @@ namespace anch::rest {
    * processor (Thrift application exceptions), unsupported content types with \c 415 , invalid
    * messages with \c 400 .
    * \snippet{trimleft} anch-rest/examples/thrift.cpp thrift rpc
+   * A processor generated with the \c templates option ( <tt>thrift --gen cpp:templates</tt> ) and instantiated on
+   * \ref anch::codec::ThriftConcreteProtocol "ThriftConcreteProtocol" processes the messages of its protocol without a
+   * virtual call per value (the other protocols through \c TProtocol ):
+   * \snippet{trimleft} anch-rest/examples/thrift.cpp thrift templates
    *
    * \param api the API
    * \param path the path pattern

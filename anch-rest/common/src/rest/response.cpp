@@ -20,6 +20,7 @@
 #include "rest/response.hpp"
 
 #include <sstream>
+#include <utility>
 
 using anch::rest::BodyWriter;
 using anch::rest::Headers;
@@ -104,13 +105,21 @@ Response::writeBody(std::ostream& out) const {
 }
 
 std::string
-Response::content() const {
+Response::content() const & {
   if(const std::string* content = std::get_if<std::string>(&_body)) {
     return *content;
   }
   std::ostringstream out;
   writeBody(out);
   return std::move(out).str();
+}
+
+std::string
+Response::content() && {
+  if(std::string* content = std::get_if<std::string>(&_body)) {
+    return std::move(*content);
+  }
+  return std::as_const(*this).content();
 }
 
 void

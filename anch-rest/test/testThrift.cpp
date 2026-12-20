@@ -27,6 +27,7 @@
 #include <thrift/TApplicationException.h>
 #include <thrift/protocol/TBinaryProtocol.h>
 #include <thrift/transport/TBufferTransports.h>
+#include <thrift/transport/TTransportException.h>
 
 #include "PetStore.h"
 
@@ -105,10 +106,39 @@ namespace {
     }
   };
 
+#ifdef ANCH_REST_TEST_THRIFT_TEMPLATES
+  // Code generated with the templates option: compact messages processed without virtual call (the others through
+  // TProtocol), clients on the protocols of anch::rest::thriftClientProtocol
+  using Processor = anch::test::thrift::PetStoreProcessorT<anch::codec::ThriftConcreteProtocol<ThriftProtocol::COMPACT>>;
+  template<ThriftProtocol P>
+  using ConcreteClient = anch::test::thrift::PetStoreClientT<anch::codec::ThriftConcreteProtocol<P, anch::rest::ThriftTransport>>;
+#else
+  using Processor = PetStoreProcessor;
+  template<ThriftProtocol P>
+  using ConcreteClient = PetStoreClient;
+#endif
+
+  /*! Reply to getPet whose pet announces 1 000 000 tags without them (binary protocol) */
+  std::string
+  hugeListReply() {
+    auto buffer = std::make_shared<apache::thrift::transport::TMemoryBuffer>();
+    apache::thrift::protocol::TBinaryProtocol writer(buffer);
+    writer.writeMessageBegin("getPet", apache::thrift::protocol::T_REPLY, 0);
+    writer.writeStructBegin("result");
+    writer.writeFieldBegin("success", apache::thrift::protocol::T_STRUCT, 0);
+    writer.writeStructBegin("Pet");
+    writer.writeFieldBegin("tags", apache::thrift::protocol::T_LIST, 3);
+    writer.writeListBegin(apache::thrift::protocol::T_STRING, 1'000'000);
+    return buffer->getBufferAsString();
+  }
+
   Api
   petApi() {
     Api api;
-    anch::rest::installThrift(api, "/thrift/pets", std::make_shared<PetStoreProcessor>(std::make_shared<PetStoreHandler>()));
+    anch::rest::installThrift(api, "/thrift/pets", std::make_shared<Processor>(std::make_shared<PetStoreHandler>()));
+    api.post("/thrift/huge", [](const Request&, std::istream&) {
+      return Response(Status::OK).contentType("application/vnd.apache.thrift.binary").body(hugeListReply());
+    });
     return api;
   }
 
@@ -126,11 +156,10 @@ namespace {
 			 anch::rest::code(response.getStatus()), response.content());
   }
 
-  /*! Call pet store with a generated client over anch-rest */
+  /*! Call pet store with a generated client */
+  template<typename Client>
   void
-  checkClient(anch::rest::Client& client, ThriftProtocol protocol) {
-    auto transport = std::make_shared<anch::rest::ThriftTransport>(client, "/thrift/pets", protocol);
-    PetStoreClient pets(anch::codec::thriftProtocol(protocol, transport));
+  checkPets(Client& pets) {
     Pet found;
     pets.getPet(found, 1);
     anch::ut::assertThat(found.id == 1 && found.name == "Rex" && found.__isset.tags && found.tags.size() == 1, "Unexpected pet");
@@ -144,6 +173,33 @@ namespace {
       notFound = (error.id == 2);
     }
     anch::ut::assertThat(notFound, "Declared exception has to be raised");
+  }
+
+  /*!
+   * Call pet store with generated clients over anch-rest: protocol of thriftClientProtocol (on the transport type)
+   * and protocol created by anch-codec on the transport (TTransport)
+   */
+  template<ThriftProtocol P>
+  void
+  checkClient(anch::rest::Client& client) {
+    ConcreteClient<P> concrete(anch::rest::thriftClientProtocol<P>(client, "/thrift/pets"));
+    checkPets(concrete);
+    auto transport = std::make_shared<anch::rest::ThriftTransport>(client, "/thrift/pets", P);
+    PetStoreClient generic(anch::codec::thriftProtocol(P, transport));
+    checkPets(generic);
+  }
+
+  /*! Check that a client refuses a size larger than the bytes left in the response */
+  template<typename Client>
+  bool
+  refusesHugeList(Client& pets) {
+    try {
+      Pet found;
+      pets.getPet(found, 1);
+    } catch(const apache::thrift::transport::TTransportException& error) {
+      return std::string_view(error.what()).find("MaxMessageSize") != std::string_view::npos;
+    }
+    return false;
   }
 
 }
@@ -220,9 +276,14 @@ testRpc() {
   Api api = petApi();
   api.validate();
   anch::rest::Client client(std::make_unique<ApiTransport>(api, "http://localhost"), "http://localhost");
-  for(ThriftProtocol protocol : {ThriftProtocol::BINARY, ThriftProtocol::COMPACT, ThriftProtocol::JSON}) {
-    checkClient(client, protocol);
-  }
+  checkClient<ThriftProtocol::BINARY>(client);
+  checkClient<ThriftProtocol::COMPACT>(client);
+  checkClient<ThriftProtocol::JSON>(client);
+  // Sizes read in a response are bounded by its bytes left: no allocation of 1 000 000 tags
+  ConcreteClient<ThriftProtocol::BINARY> concrete(anch::rest::thriftClientProtocol(client, "/thrift/huge"));
+  auto hugeTransport = std::make_shared<anch::rest::ThriftTransport>(client, "/thrift/huge");
+  PetStoreClient generic(anch::codec::thriftProtocol(ThriftProtocol::BINARY, hugeTransport));
+  anch::ut::assertThat(refusesHugeList(concrete) && refusesHugeList(generic), "Sizes larger than the response have to be refused");
   // Unknown method: Thrift application exception
   auto buffer = std::make_shared<apache::thrift::transport::TMemoryBuffer>();
   apache::thrift::protocol::TBinaryProtocol writer(buffer);
@@ -278,8 +339,8 @@ testCurl() {
   HttpTestServer server(api);
   // Generated client over anch-rest curl transport
   anch::rest::Client client(std::make_unique<anch::rest::CurlTransport>(), server.url());
-  checkClient(client, ThriftProtocol::BINARY);
-  checkClient(client, ThriftProtocol::COMPACT);
+  checkClient<ThriftProtocol::BINARY>(client);
+  checkClient<ThriftProtocol::COMPACT>(client);
   // Interoperability: Thrift HTTP client
   const std::string url = server.url();
   const std::string authority = url.substr(url.find("//") + 2);

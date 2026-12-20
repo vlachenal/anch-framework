@@ -24,6 +24,23 @@ anch_add_bench(uuid SOURCES benchUuid.cpp LIBS anch::uuid)
 anch_add_bench(json SOURCES benchJson.cpp LIBS anch::json)
 if(ANCH_BUILD_REST OR ANCH_BUILD_MSG OR ANCH_BUILD_CACHE)
   anch_add_bench(codec SOURCES benchCodec.cpp LIBS anch::codec)
+  # Thrift codecs: customers generated with the templates option (written and read with the concrete protocols)
+  find_program(ANCH_THRIFT_COMPILER thrift)
+  if(ANCH_CODEC_THRIFT_ENABLED AND ANCH_THRIFT_COMPILER)
+    set(thrift_gen ${CMAKE_CURRENT_BINARY_DIR}/thrift-gen)
+    add_custom_command(
+      OUTPUT ${thrift_gen}/customers_types.cpp
+      BYPRODUCTS ${thrift_gen}/customers_types.h ${thrift_gen}/customers_types.tcc
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${thrift_gen}
+      COMMAND ${ANCH_THRIFT_COMPILER} --gen cpp:templates -out ${thrift_gen} ${CMAKE_CURRENT_SOURCE_DIR}/customers.thrift
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/customers.thrift
+      COMMENT "Generating Thrift benchmark customers")
+    add_library(anch-bench-customers-thrift STATIC ${thrift_gen}/customers_types.cpp)
+    anch_target_build_options(anch-bench-customers-thrift)
+    target_link_libraries(anch-bench-customers-thrift PUBLIC thrift::thrift Boost::headers)
+    target_include_directories(anch-bench-customers-thrift SYSTEM PUBLIC ${thrift_gen})
+    anch_add_bench(thrift SOURCES benchThrift.cpp LIBS anch::codec-thrift anch-bench-customers-thrift)
+  endif()
 endif()
 if(ANCH_BUILD_SQL)
   # Drivers are loaded with dlopen: built with the benchmark, measured when they are enabled

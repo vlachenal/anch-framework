@@ -47,6 +47,11 @@ ResultSet::next() {
   return _connection->guard([this]() { return fetchNext(); });
 }
 
+std::optional<std::size_t>
+ResultSet::rowCount() const noexcept {
+  return std::nullopt;
+}
+
 void
 ResultSet::invalidateStatement() noexcept {
   if(_statement != NULL) {

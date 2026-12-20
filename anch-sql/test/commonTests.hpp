@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -495,6 +496,40 @@ testStmtRows(anch::sql::Connection& conn) {
     anch::ut::assertThat(error.isOK(), "More than one row should not be fatal: {}", error.what());
   }
   anch::ut::assertTrue(raised && conn.isValid(), "More than one row should raise a non fatal error");
+}
+
+/*!
+ * Number of rows of a result: known by drivers which read a whole result at once, once \c next has been called ;
+ * vector of \c queryList reserved with it
+ *
+ * \param conn the connection
+ * \param known \c true when the driver knows the number of rows (PostgreSQL)
+ */
+inline void
+testStmtRowCount(anch::sql::Connection& conn, bool known) {
+  const std::string select = "SELECT id FROM T_Test WHERE id <= :max ORDER BY id";
+  const auto format = [](const std::optional<std::size_t>& count) {
+    return count ? std::to_string(*count) : std::string("unknown");
+  };
+  std::unique_ptr<anch::sql::ResultSet> res(conn.query(select, {{"max", 3}}));
+  anch::ut::assertThat(!res->rowCount(), "Number of rows {} before the first row", format(res->rowCount()));
+  anch::ut::assertTrue(res->next(), "First row expected");
+  std::optional<std::size_t> count = res->rowCount();
+  anch::ut::assertThat(known ? count == std::size_t{3} : !count, "Number of rows {} instead of {}", format(count), known ? "3" : "unknown");
+  int rows = 1;
+  while(res->next()) {
+    ++rows;
+  }
+  count = res->rowCount();
+  anch::ut::assertThat(rows == 3 && (known ? count == std::size_t{3} : !count), "{} rows read, number of rows {} after the last one", rows, format(count));
+  res.reset(); // statement released before the next query
+  res.reset(conn.query(select, {{"max", 0}}));
+  anch::ut::assertFalse(res->next(), "No row expected");
+  count = res->rowCount();
+  anch::ut::assertThat(known ? count == std::size_t{0} : !count, "Number of rows {} for an empty result", format(count));
+  res.reset();
+  std::vector<int64_t> ids = conn.queryList<int64_t>(select, {{"max", 3}});
+  anch::ut::assertThat(ids.size() == 3 && (!known || ids.capacity() == 3), "{} identifiers in a vector of capacity {}", ids.size(), ids.capacity());
 }
 
 /*!

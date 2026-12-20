@@ -119,15 +119,22 @@ std::vector<std::pair<std::string, anch::sql::Value>> mockRow{{"a", "1"}};
 /*! Number of rows given by mock result sets */
 int mockRows = 2;
 
+/*! Mock result sets give their number of rows (as PostgreSQL) */
+bool mockRowCount = false;
+
 class MockResultSet: public ResultSet {
 public:
   Failure _failure;
   int _rows;
+  int _total;
   std::vector<anch::sql::Value> _values;
-  explicit MockResultSet(Failure failure): _failure(failure), _rows(mockRows), _values() {
+  explicit MockResultSet(Failure failure): _failure(failure), _rows(mockRows), _total(mockRows), _values() {
     for(std::size_t i = 0 ; i < mockRow.size() ; ++i) {
       _values.push_back(mockRow[i].second);
     }
+  }
+  virtual std::optional<std::size_t> rowCount() const noexcept override {
+    return mockRowCount ? std::optional<std::size_t>(static_cast<std::size_t>(_total)) : std::nullopt;
   }
 protected:
   virtual bool fetchNext() override {
@@ -678,6 +685,14 @@ testRows() {
   mockRows = 2;
   // Values: first column
   anch::ut::assertTrue(conn.queryList<int64_t>("SELECT id FROM pet") == std::vector<int64_t>{3, 3}, "Unexpected identifiers");
+  // Vector reserved with the number of rows given by the driver
+  mockRows = 5;
+  mockRowCount = true;
+  std::vector<int64_t> reserved = conn.queryList<int64_t>("SELECT id FROM pet");
+  anch::ut::assertThat(reserved.size() == 5 && reserved.capacity() == 5, "{} rows in a vector of capacity {} instead of 5",
+		       reserved.size(), reserved.capacity());
+  mockRowCount = false;
+  mockRows = 2;
   mockRow = {{"nickname", anch::sql::Value()}};
   anch::ut::assertTrue(conn.queryList<std::optional<std::string>>("SELECT nickname FROM pet") == std::vector<std::optional<std::string>>(2),
 		       "NULL values expected");

@@ -19,6 +19,8 @@
 */
 #include "rest/curlTransport.hpp"
 
+#include <algorithm>
+#include <exception>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -55,7 +57,30 @@ namespace {
     std::size_t maxSize = 0;
     /*! Body is larger than maxSize: transfer has been aborted */
     bool tooLarge = false;
+    /*! Transfer (Content-Length of the response) */
+    CURL* curl = nullptr;
   };
+
+  /*!
+   * Reserve the body of a response whose Content-Length is known (bounded by the maximum size): it is read without
+   * reallocation, nor copy of the received part
+   */
+  void
+  reserveBody(Received& received) noexcept {
+    curl_off_t length = -1;
+    if(curl_easy_getinfo(received.curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &length) != CURLE_OK || length <= 0) {
+      return;
+    }
+    std::size_t size = static_cast<std::size_t>(length);
+    if(received.maxSize != 0) {
+      size = std::min(size, received.maxSize);
+    }
+    try {
+      received.body.reserve(size);
+    } catch(const std::exception&) {
+      // Announced length can not be reserved (no maximum size): the body grows as it is received
+    }
+  }
 
   /*! Read request body stream (errors abort the transfer) */
   std::size_t
@@ -114,6 +139,9 @@ namespace {
       return 0; // CURLE_WRITE_ERROR
     }
     try {
+      if(received->body.empty()) {
+	reserveBody(*received);
+      }
       received->body.append(data, size * count);
     } catch(...) {
       return 0;
@@ -254,6 +282,7 @@ CurlTransport::send(const std::string& url, const Request& request) {
   // Response +
   Received received;
   received.maxSize = _config.maxResponseSize;
+  received.curl = curl;
   if(_config.maxResponseSize != 0) { // aborted before the transfer when Content-Length is known
     check(curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(_config.maxResponseSize)), errors);
   }

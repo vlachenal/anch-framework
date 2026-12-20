@@ -224,15 +224,37 @@ if(TARGET anch::rest-thrift AND ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB AN
   target_link_libraries(anch-rest-test-pets-thrift PUBLIC thrift::thrift Boost::headers)
   target_include_directories(anch-rest-test-pets-thrift SYSTEM PUBLIC ${thrift_gen})
 
-  anch_add_executable(anch-rest-thrift-test SOURCES testThrift.cpp
-    LIBS anch::rest-thrift anch::rest-server anch::rest-client anch-rest-test-pets-thrift anch::ut)
-  target_include_directories(anch-rest-thrift-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  if(ANCH_REST_CURL_ENABLED)
-    target_link_libraries(anch-rest-thrift-test PRIVATE anch::rest-curl anch::network)
-    target_compile_definitions(anch-rest-thrift-test PRIVATE ANCH_REST_TEST_CURL)
-    add_test(NAME anch-rest-thrift-curl COMMAND anch-rest-thrift-test -t curl)
-  endif()
-  add_test(NAME anch-rest-thrift-codecs COMMAND anch-rest-thrift-test -t codecs)
-  add_test(NAME anch-rest-thrift-rpc COMMAND anch-rest-thrift-test -t rpc)
+  # Same pet store generated with the templates option: processor and clients on the concrete protocols
+  set(thrift_gen_templates ${CMAKE_CURRENT_BINARY_DIR}/thrift-gen-templates)
+  set(thrift_templates_sources ${thrift_gen_templates}/pets_types.cpp ${thrift_gen_templates}/PetStore.cpp)
+  add_custom_command(
+    OUTPUT ${thrift_templates_sources}
+    BYPRODUCTS ${thrift_gen_templates}/pets_types.h ${thrift_gen_templates}/pets_types.tcc ${thrift_gen_templates}/PetStore.h
+               ${thrift_gen_templates}/PetStore.tcc
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${thrift_gen_templates}
+    COMMAND ${ANCH_THRIFT_COMPILER} --gen cpp:no_skeleton,templates -out ${thrift_gen_templates} ${CMAKE_CURRENT_SOURCE_DIR}/rpc/pets.thrift
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/rpc/pets.thrift
+    COMMENT "Generating Thrift pet store (templates)")
+  add_library(anch-rest-test-pets-thrift-templates STATIC ${thrift_templates_sources})
+  anch_target_build_options(anch-rest-test-pets-thrift-templates)
+  target_link_libraries(anch-rest-test-pets-thrift-templates PUBLIC thrift::thrift Boost::headers)
+  target_include_directories(anch-rest-test-pets-thrift-templates SYSTEM PUBLIC ${thrift_gen_templates})
+
+  foreach(variant IN ITEMS "" "-templates")
+    set(test_exe anch-rest-thrift${variant}-test)
+    anch_add_executable(${test_exe} SOURCES testThrift.cpp
+      LIBS anch::rest-thrift anch::rest-server anch::rest-client anch-rest-test-pets-thrift${variant} anch::ut)
+    target_include_directories(${test_exe} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    if(variant STREQUAL "-templates")
+      target_compile_definitions(${test_exe} PRIVATE ANCH_REST_TEST_THRIFT_TEMPLATES)
+    endif()
+    if(ANCH_REST_CURL_ENABLED)
+      target_link_libraries(${test_exe} PRIVATE anch::rest-curl anch::network)
+      target_compile_definitions(${test_exe} PRIVATE ANCH_REST_TEST_CURL)
+      add_test(NAME anch-rest-thrift${variant}-curl COMMAND ${test_exe} -t curl)
+    endif()
+    add_test(NAME anch-rest-thrift${variant}-codecs COMMAND ${test_exe} -t codecs)
+    add_test(NAME anch-rest-thrift${variant}-rpc COMMAND ${test_exe} -t rpc)
+  endforeach()
 endif()
 # Apache Thrift -

@@ -243,6 +243,19 @@ namespace anch::sql {
      */
     bool next();
 
+    /*!
+     * Number of rows of the current result, when the driver knows it: PostgreSQL reads a whole result at once and
+     * knows it once \ref next has been called (after the last row: number of rows of the last result) ; MySQL and
+     * SQLite read rows one by one.\n
+     * \ref Connection::queryList reserves its vector with it.
+     *
+     * \return the number of rows, \c std::nullopt when it is not known (before the first call of \ref next , or
+     * by drivers which read rows one by one)
+     *
+     * \since 0.5
+     */
+    virtual std::optional<std::size_t> rowCount() const noexcept;
+
   protected:
     /*!
      * Retrieve next row (driver implementation)

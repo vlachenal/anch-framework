@@ -192,7 +192,17 @@ namespace anch::rest {
      *
      * \return the body content, empty when there is no body
      */
-    std::string content() const;
+    std::string content() const &;
+
+    /*!
+     * Get body content of an expiring response: a string body is moved out without copy (a body writer writes it
+     * in a string)
+     *
+     * \return the body content, empty when there is no body
+     *
+     * \since 0.5
+     */
+    std::string content() &&;
 
     /*!
      * Remove body (headers are kept)

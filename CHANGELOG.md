@@ -120,9 +120,23 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (header names, authentication schemes).
 - anch-codec: `ValueContentType` concept (codecs which give the content type of each value, such as multipart).
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
-  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
-  the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
-  PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in `performance.todo`.
+  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-thrift`, `-sql`, `-rest`) which prints the
+  wall time, the CPU time and the allocations of each operation, writes CSV results and compares them with a
+  baseline. PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in
+  `performance.todo`.
+- anch-sql: `ResultSet::rowCount`, number of rows of the current result when the driver knows it (PostgreSQL, once
+  `next` has been called) ; `Connection::queryList` reserves its vector with it (PostgreSQL, 1001 rows read as
+  described objects: 10 % faster, CPU time 14 % lower).
+- anch-codec: `ThriftConcreteProtocol<P, Transport>`, concrete type of a Thrift protocol
+  (`TCompactProtocolT<TMemoryBuffer>` for the compact protocol on a memory buffer, ...): protocols created by
+  `thriftProtocol` on a `TMemoryBuffer` are of this type, and code generated with the `templates` option
+  (`thrift --gen cpp:templates`) and instantiated on it calls them without a virtual call per value (processors
+  installed with `installThrift`).
+- anch-rest-thrift: `thriftClientProtocol<P>(client, path)`, protocol of a Thrift client over a `ThriftTransport`
+  instantiated on the transport type (`ThriftConcreteProtocol<P, ThriftTransport>`): no virtual call to the
+  transport, and a client generated with the `templates` option and instantiated on it calls the protocol without a
+  virtual call per value.
+- anch-rest: `Response::content() &&`, body of an expiring response moved out without copy.
 
 ### Changed
 
@@ -131,6 +145,18 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-codec, anch-rest: Thrift codec and RPC endpoints (`installThrift`) write and read through protocols on
   `TMemoryBuffer` (list of 1001 structures written about twice faster with the compact protocol) and no longer copy
   request bodies twice.
+- anch-codec: Thrift codecs write and read structures with their concrete protocol (`ThriftConcreteProtocol`)
+  instead of a `TProtocol` given to a `std::function`, and no longer copy the encoded structure (in a string when
+  writing, in a vector when reading). Structures generated with the `templates` option, list of 1001 structures:
+  written with 37 % fewer cycles and read with 19 % fewer with the compact protocol (13 % and 26 % with the binary
+  protocol).
+- anch-rest-thrift: `ThriftTransport` reads its response in place (`readAll`, `borrow` and `consume`: binary and
+  compact protocols read strings and variable length integers in the response instead of byte by byte) and takes
+  the response body without copy. Client call of a list of 1001 structures with the compact protocol: 16 % fewer
+  cycles with an existing client, 34 % with `thriftClientProtocol`, 38 % with a client generated with `templates`.
+- anch-rest-curl: the body of a response whose `Content-Length` is known is reserved (bounded by
+  `TransportConfig::maxResponseSize`) and read without reallocation: JSON list of 87 KB received with 32 % fewer
+  cycles and without page fault (the body grew to 128 KiB, a block that glibc maps and unmaps for each response).
 - anch-sql: the PostgreSQL driver reads texts ( `text` , `varchar` , `bpchar` , `name` , `json` ) and UUID as
   `std::string` without intermediate `anch::sql::Value` (UUID are written from their 16 bytes instead of being
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
@@ -175,6 +201,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   and a batch of 2 rows in a transaction 3 instead of 5 (30 %), a batch of 100 rows without transaction 1 round trip
   and 1 commit instead of 100 (34 ms to 0.9 ms with a local server). SQLite: batch of 100 rows about 37 % faster (one
   transaction).
+- anch-sql: rows read as described objects (`queryList`, `queryOne`, `queryEach`, `readRow`, `rowAs`) format the
+  error message of a `NULL` column only when the error occurs, not for each field of each row: 1001 rows of 4 text
+  columns read 42 % faster with SQLite (4022 memory allocations to 2020), 34 % with PostgreSQL (CPU time 45 %
+  lower).
 - anch-rest: routes are searched on the request path segments without copy (decoded copies only for a
   percent-encoded path) nor exception (`404` response), path parameters are kept in a vector ; headers are fields in
   a vector (case insensitive comparison without intermediate ordering) ; an `Accept` header is parsed in place ; the
@@ -185,6 +215,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Fixed
 
+- anch-rest-thrift: sizes read in a response by a Thrift client over `ThriftTransport` (strings, containers) are
+  checked against its bytes left: a response which announces more elements than it holds is refused before they
+  are allocated (the limit was the maximum message size of the Thrift configuration, 100 MB by default).
 - anch-ini: a multiline value (`\\` at the end of a line) always raised a `ParserError` (`PARSING_ERROR`): the
   next line is appended to the value.
 - anch-rest: `rest/anch_rest_nginx.h` (nginx module C ABI, included by `rest/nginxApplication.hpp`) is installed
