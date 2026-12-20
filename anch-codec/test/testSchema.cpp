@@ -22,8 +22,10 @@
 #include "codec/all.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #ifdef ANCH_CODEC_PROTOBUF_ENABLED
@@ -88,20 +90,45 @@ testProtobuf() {
 
 #if defined(ANCH_CODEC_THRIFT_ENABLED) && !defined(ANCH_CODEC_TEST_NO_THRIFT_COMPILER)
 using ThriftPet = anch::test::thrift::Pet;
+using anch::codec::ThriftProtocol;
 static_assert(!anch::codec::Serializer<anch::codec::Json, ThriftPet> && Available::SERIALIZES<ThriftPet>
 	      && Available::DESERIALIZES<ThriftPet>);
+static_assert(std::is_same_v<anch::codec::ThriftConcreteProtocol<ThriftProtocol::COMPACT>,
+			     apache::thrift::protocol::TCompactProtocolT<apache::thrift::transport::TMemoryBuffer>>
+	      && std::is_same_v<anch::codec::ThriftConcreteProtocol<ThriftProtocol::BINARY, apache::thrift::transport::TTransport>,
+				apache::thrift::protocol::TBinaryProtocol>
+	      && std::is_same_v<anch::codec::ThriftConcreteProtocol<ThriftProtocol::JSON>, apache::thrift::protocol::TJSONProtocol>);
+
+/*!
+ * Check that the protocol created on a memory buffer is the concrete protocol (created by the library, cast here)
+ *
+ * \tparam P the protocol
+ *
+ * \return \c true when the protocol is a \c ThriftConcreteProtocol<P>
+ */
+template<ThriftProtocol P>
+bool
+isConcrete() {
+  auto protocol = anch::codec::thriftProtocol(P, std::make_shared<apache::thrift::transport::TMemoryBuffer>());
+  return dynamic_cast<anch::codec::ThriftConcreteProtocol<P>*>(protocol.get()) != nullptr;
+}
 
 void
 testThrift() {
+  // Code generated with templates and instantiated on ThriftConcreteProtocol recognizes the protocols on memory buffers
+  anch::ut::assertThat(isConcrete<ThriftProtocol::BINARY>() && isConcrete<ThriftProtocol::COMPACT>() && isConcrete<ThriftProtocol::JSON>(),
+		       "Protocols created on a memory buffer have to be ThriftConcreteProtocol");
   ThriftPet pet;
   pet.id = 5;
   pet.name = "Rex";
-  for(anch::codec::ThriftProtocol protocol : {anch::codec::ThriftProtocol::BINARY, anch::codec::ThriftProtocol::COMPACT,
-					    anch::codec::ThriftProtocol::JSON}) {
+  for(ThriftProtocol protocol : {ThriftProtocol::BINARY, ThriftProtocol::COMPACT, ThriftProtocol::JSON}) {
     const std::string_view mediaType = anch::codec::thriftMediaType(protocol);
     std::ostringstream out;
     auto type = Available::serialize(pet, out, MediaType::parseAccept(mediaType), Side::CLIENT);
     anch::ut::assertThat(type && type->essence() == mediaType, "{} codec expected", mediaType);
+    // Codecs write with the concrete protocol (structure generated with templates) the bytes of the generic one
+    const std::string generic = anch::codec::thriftWrite(protocol, [&pet](apache::thrift::protocol::TProtocol* encoder) { pet.write(encoder); });
+    anch::ut::assertThat(out.str() == generic, "{} codec has to write the bytes of the generic protocol", mediaType);
     ThriftPet read;
     std::istringstream input(out.str());
     anch::ut::assertThat(Available::deserialize(read, input, *type, Side::SERVER) && read.id == 5 && read.name == "Rex",

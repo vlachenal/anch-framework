@@ -55,16 +55,16 @@ if(TARGET anch::rest-protobuf AND ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB)
 endif()
 # Protocol Buffers and gRPC: pets.proto (package pets, as in documentation) -
 
-# Apache Thrift: pets.thrift (namespace pets, as in documentation) +
+# Apache Thrift: pets.thrift (namespace pets, as in documentation), templates option (thrift templates snippet) +
 find_program(ANCH_THRIFT_COMPILER thrift)
 if(TARGET anch::rest-thrift AND ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB AND ANCH_THRIFT_COMPILER)
   set(thrift_gen ${CMAKE_CURRENT_BINARY_DIR}/thrift-gen)
   set(thrift_sources ${thrift_gen}/pets_types.cpp ${thrift_gen}/PetStore.cpp)
   add_custom_command(
     OUTPUT ${thrift_sources}
-    BYPRODUCTS ${thrift_gen}/pets_types.h ${thrift_gen}/PetStore.h ${thrift_gen}/PetStore_server.skeleton.cpp
+    BYPRODUCTS ${thrift_gen}/pets_types.h ${thrift_gen}/pets_types.tcc ${thrift_gen}/PetStore.h ${thrift_gen}/PetStore.tcc
     COMMAND ${CMAKE_COMMAND} -E make_directory ${thrift_gen}
-    COMMAND ${ANCH_THRIFT_COMPILER} --gen cpp -out ${thrift_gen} ${CMAKE_CURRENT_SOURCE_DIR}/pets.thrift
+    COMMAND ${ANCH_THRIFT_COMPILER} --gen cpp:no_skeleton,templates -out ${thrift_gen} ${CMAKE_CURRENT_SOURCE_DIR}/pets.thrift
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pets.thrift)
   add_library(anch-example-pets-thrift STATIC ${thrift_sources})
   anch_target_build_options(anch-example-pets-thrift)
@@ -73,4 +73,4 @@ if(TARGET anch::rest-thrift AND ANCH_REST_SERVER_LIB AND ANCH_REST_CLIENT_LIB AN
   anch_add_example(rest-thrift SOURCES thrift.cpp
     LIBS anch::rest-thrift anch::rest-server anch::rest-client anch-example-pets-thrift RUN)
 endif()
-# Apache Thrift: pets.thrift (namespace pets, as in documentation) -
+# Apache Thrift: pets.thrift (namespace pets, as in documentation), templates option (thrift templates snippet) -

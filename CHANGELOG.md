@@ -120,12 +120,18 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (header names, authentication schemes).
 - anch-codec: `ValueContentType` concept (codecs which give the content type of each value, such as multipart).
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
-  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-sql`, `-rest`) which prints the wall time,
-  the CPU time and the allocations of each operation, writes CSV results and compares them with a baseline.
-  PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in `performance.todo`.
+  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-thrift`, `-sql`, `-rest`) which prints the
+  wall time, the CPU time and the allocations of each operation, writes CSV results and compares them with a
+  baseline. PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in
+  `performance.todo`.
 - anch-sql: `ResultSet::rowCount`, number of rows of the current result when the driver knows it (PostgreSQL, once
   `next` has been called) ; `Connection::queryList` reserves its vector with it (PostgreSQL, 1001 rows read as
   described objects: 10 % faster, CPU time 14 % lower).
+- anch-codec: `ThriftConcreteProtocol<P, Transport>`, concrete type of a Thrift protocol
+  (`TCompactProtocolT<TMemoryBuffer>` for the compact protocol on a memory buffer, ...): protocols created by
+  `thriftProtocol` on a `TMemoryBuffer` are of this type, and code generated with the `templates` option
+  (`thrift --gen cpp:templates`) and instantiated on it calls them without a virtual call per value (processors
+  installed with `installThrift`).
 
 ### Changed
 
@@ -134,6 +140,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-codec, anch-rest: Thrift codec and RPC endpoints (`installThrift`) write and read through protocols on
   `TMemoryBuffer` (list of 1001 structures written about twice faster with the compact protocol) and no longer copy
   request bodies twice.
+- anch-codec: Thrift codecs write and read structures with their concrete protocol (`ThriftConcreteProtocol`)
+  instead of a `TProtocol` given to a `std::function`, and no longer copy the encoded structure (in a string when
+  writing, in a vector when reading). Structures generated with the `templates` option, list of 1001 structures:
+  written with 37 % fewer cycles and read with 19 % fewer with the compact protocol (13 % and 26 % with the binary
+  protocol).
 - anch-sql: the PostgreSQL driver reads texts ( `text` , `varchar` , `bpchar` , `name` , `json` ) and UUID as
   `std::string` without intermediate `anch::sql::Value` (UUID are written from their 16 bytes instead of being
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.

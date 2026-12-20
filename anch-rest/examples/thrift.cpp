@@ -60,6 +60,19 @@ server() {
   return true;
 }
 
+bool
+templatesServer() {
+  anch::rest::Api api;
+  auto handler = std::make_shared<PetStoreHandler>();
+  //! [thrift templates]
+  // thrift --gen cpp:templates: processor of the binary protocol, without virtual call per value (others through TProtocol)
+  using Binary = anch::codec::ThriftConcreteProtocol<anch::codec::ThriftProtocol::BINARY>;
+  anch::rest::installThrift(api, "/thrift/pets", std::make_shared<pets::PetStoreProcessorT<Binary>>(handler));
+  //! [thrift templates]
+  api.validate();
+  return true;
+}
+
 // Not called: the server of the example does not exist
 void
 client(anch::rest::Client& client) {
@@ -73,5 +86,5 @@ client(anch::rest::Client& client) {
 
 int
 main() {
-  return server() ? 0 : 1;
+  return server() && templatesServer() ? 0 : 1;
 }

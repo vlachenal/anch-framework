@@ -289,6 +289,12 @@
  *
  * \snippet{trimleft} anch-rest/examples/thrift.cpp thrift client
  *
+ * Code generated with the \c templates option ( <tt>thrift --gen cpp:templates</tt> ) calls the protocol of its
+ * type without a virtual call per value. A processor instantiated on
+ * \ref anch::codec::ThriftConcreteProtocol "ThriftConcreteProtocol" processes the messages of this protocol (the
+ * others through \c TProtocol ) and the codecs write and read structures with their concrete protocol:
+ * \snippet{trimleft} anch-rest/examples/thrift.cpp thrift templates
+ *
  * \section rest_nginx_sec nginx module
  *
  * An application is a shared library which declares its API factory:

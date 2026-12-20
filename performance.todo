@@ -783,7 +783,24 @@ C3. Thrift : option templates du générateur — fait (2026-12-20, branche thri
     - témoins : Protobuf -0,8 et -0,9 % (écarts par répétition -2,3 à +1,4 %), REST bruité (+0,4 et +1,4 %).
     La liste Thrift C++ reste derrière Java vue du client (1045 µs contre 943 à 954 à 1 appel, campagne du
     matin) : l'écart est hors du serveur, côté client (C1).
-Propositions issues de C1 (à valider) :
+C4. anch-codec-thrift : protocoles concrets nommés, ThriftCodec dessus — fait (branche performance-data-path).
+    anch::codec::ThriftConcreteProtocol<P, Transport> (TMemoryBuffer par défaut) : type des protocoles que
+    thriftProtocol crée sur un TMemoryBuffer (installThrift) ; un processeur généré avec templates et instancié
+    dessus les appelle sans appel virtuel (exemple, documentation d'installThrift et des pages anch-codec et
+    anch-rest ; le test vérifie le dynamic_cast d'un protocole créé par la bibliothèque, comme dans un
+    processeur). ThriftCodec écrit et lit avec ce protocole (plus de std::function ni de TProtocol*) et ne
+    copie plus la structure encodée (chaîne à l'écriture, vecteur à la lecture). Micro-benchmark
+    anch-bench-thrift (nouveau : structures générées avec templates).
+    Avant / après (build/wsbench/profile/c4 : ancien ThriftCodec reproduit avec thriftWrite / thriftRead ;
+    perf stat, par opération, 5 passages alternés ; liste de 1001 clients, identifiant et noms) :
+                          avant                    après                    instructions   cycles
+      écriture compact    608 ki, 205 à 208 kc     433 ki, 125 à 129 kc     -29 %          -37 %
+      lecture compact     1628 ki, 539 à 548 kc    1398 ki, 435 à 442 kc    -14 %          -19 %
+      écriture binaire    487 ki, 173 à 174 kc     404 ki, 150 à 156 kc     -17 %          -13 %
+      lecture binaire     1370 ki, 470 à 473 kc    1142 ki, 347 à 353 kc    -17 %          -26 %
+    Écriture compact de la liste 49 -> 32 µs, lecture 259 -> 209 µs. Le banc ne passe pas par ThriftCodec
+    (RPC) : gain pour les corps Thrift des API REST.
+Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 : C4 et suivants) :
 - Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
   anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté
   serveur).
@@ -793,7 +810,7 @@ Propositions issues de C1 (à valider) :
   nombre inconnu, lecture en place écartée en partie A), effet à mesurer.
 - Client du banc : proxy explicitement vide dans la configuration du transport curl (CURLOPT_PROXY "") pour
   éviter les getenv par requête (1 à 1,5 % d'un appel).
-Propositions issues de C3 (à valider) :
+Propositions issues de C3 (validées le 2026-12-20 : C4 et suivants) :
 - anch-codec-thrift : nommer les protocoles concrets qu'il crée (alias par protocole) et documenter l'option
   templates (installThrift d'anch-rest, page anch-codec) : un processeur généré avec templates et instancié
   dessus n'appelle plus le protocole par TProtocol*.

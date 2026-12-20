@@ -19,7 +19,7 @@
 */
 #pragma once
 
-#include <iterator>
+#include <stdexcept>
 
 namespace anch::codec {
 
@@ -33,15 +33,36 @@ namespace anch::codec {
   template<anch::codec::ThriftStruct T>
   void
   ThriftCodec<P>::serialize(const T& value, std::ostream& out) {
-    out << anch::codec::thriftWrite(P, [&value](apache::thrift::protocol::TProtocol* protocol) { value.write(protocol); });
+    auto buffer = std::make_shared<apache::thrift::transport::TMemoryBuffer>();
+    // Concrete protocol: structures generated with the templates option call it without virtual call
+    anch::codec::ThriftConcreteProtocol<P> protocol(buffer);
+    try {
+      value.write(&protocol);
+    } catch(const apache::thrift::TException& error) {
+      // Unset required field, ...
+      throw std::invalid_argument(std::string("Invalid Thrift structure: ") + error.what());
+    }
+    uint8_t* data = nullptr;
+    uint32_t size = 0;
+    buffer->getBuffer(&data, &size);
+    out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
   }
 
   template<anch::codec::ThriftProtocol P>
   template<anch::codec::ThriftStruct T>
   void
   ThriftCodec<P>::deserialize(T& value, std::istream& input, anch::codec::Side side) {
-    const std::string content = anch::codec::readBody(input, side);
-    anch::codec::thriftRead(P, content, [&value](apache::thrift::protocol::TProtocol* protocol) { value.read(protocol); });
+    std::string content = anch::codec::readBody(input, side);
+    // Buffer reads the content, which outlives it
+    auto buffer = std::make_shared<apache::thrift::transport::TMemoryBuffer>(reinterpret_cast<uint8_t*>(content.data()),
+									    static_cast<uint32_t>(content.size()),
+									    apache::thrift::transport::TMemoryBuffer::OBSERVE);
+    anch::codec::ThriftConcreteProtocol<P> protocol(buffer);
+    try {
+      value.read(&protocol);
+    } catch(const apache::thrift::TException& error) {
+      throw std::invalid_argument(std::string("Invalid Thrift structure: ") + error.what());
+    }
   }
 
 }
