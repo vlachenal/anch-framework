@@ -45,9 +45,42 @@ namespace anch::rest {
   inline uint32_t
   ThriftTransport::read(uint8_t* buffer, uint32_t length) {
     const std::size_t count = std::min<std::size_t>(length, _response.size() - _position);
+    countConsumedMessageBytes(static_cast<long>(count));
     std::memcpy(buffer, _response.data() + _position, count);
     _position += count;
     return static_cast<uint32_t>(count);
+  }
+
+  inline uint32_t
+  ThriftTransport::readAll(uint8_t* buffer, uint32_t length) {
+    if(_response.size() - _position < length) {
+      throw apache::thrift::transport::TTransportException(apache::thrift::transport::TTransportException::END_OF_FILE,
+							   "No more data to read.");
+    }
+    countConsumedMessageBytes(length);
+    std::memcpy(buffer, _response.data() + _position, length);
+    _position += length;
+    return length;
+  }
+
+  inline const uint8_t*
+  ThriftTransport::borrow(uint8_t*, uint32_t* length) {
+    const std::size_t left = _response.size() - _position;
+    if(left < *length) {
+      return nullptr;
+    }
+    *length = static_cast<uint32_t>(std::min<std::size_t>(left, std::numeric_limits<uint32_t>::max()));
+    return reinterpret_cast<const uint8_t*>(_response.data() + _position);
+  }
+
+  inline void
+  ThriftTransport::consume(uint32_t length) {
+    if(_response.size() - _position < length) {
+      throw apache::thrift::transport::TTransportException(apache::thrift::transport::TTransportException::BAD_ARGS,
+							   "consume did not follow a borrow.");
+    }
+    countConsumedMessageBytes(length);
+    _position += length;
   }
 
   inline void
@@ -63,8 +96,19 @@ namespace anch::rest {
     if(anch::rest::code(response.getStatus()) >= 400) {
       throw anch::rest::HttpError(std::move(response));
     }
-    _response = response.content();
+    _response = std::move(response).content();
     _position = 0;
+    // Sizes read in the response (strings, containers) are checked against its bytes left (bounded by the maximum
+    // message size of the Thrift configuration)
+    resetConsumedMessageSize();
+    resetConsumedMessageSize(static_cast<long>(std::min(_response.size(), static_cast<std::size_t>(getMaxMessageSize()))));
+  }
+
+  template<anch::codec::ThriftProtocol P>
+  std::shared_ptr<anch::codec::ThriftConcreteProtocol<P, anch::rest::ThriftTransport>>
+  thriftClientProtocol(anch::rest::Client& client, std::string path) {
+    return std::make_shared<anch::codec::ThriftConcreteProtocol<P, anch::rest::ThriftTransport>>(
+      std::make_shared<anch::rest::ThriftTransport>(client, std::move(path), P));
   }
 
 }

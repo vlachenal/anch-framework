@@ -800,6 +800,27 @@ C4. anch-codec-thrift : protocoles concrets nommés, ThriftCodec dessus — fait
       lecture binaire     1370 ki, 470 à 473 kc    1142 ki, 347 à 353 kc    -17 %          -26 %
     Écriture compact de la liste 49 -> 32 µs, lecture 259 -> 209 µs. Le banc ne passe pas par ThriftCodec
     (RPC) : gain pour les corps Thrift des API REST.
+C5. anch-rest-thrift : transport Thrift du client — fait (branche performance-data-path). ThriftTransport
+    implémente readAll, borrow et consume (les protocoles binaire et compact lisent les chaînes et les varints
+    dans la réponse au lieu d'octet par octet) et prend le corps de la réponse sans copie (Response::content() &&,
+    nouveau). anch::rest::thriftClientProtocol<P>(client, chemin) crée le transport et le protocole instancié
+    dessus (ThriftConcreteProtocol<P, ThriftTransport> : pas d'appel virtuel vers le transport) ; un client
+    généré avec templates et instancié dessus appelle le protocole sans appel virtuel. En chemin : les tailles
+    lues dans une réponse (chaînes, conteneurs) sont comparées aux octets restants (resetConsumedMessageSize à
+    chaque réponse, octets consommés comptés) : une réponse qui annonce 1 000 000 d'éléments en 30 octets est
+    refusée avant l'allocation (la limite était la taille maximale de la configuration Thrift, 100 Mo). Le test
+    Thrift d'anch-rest est compilé deux fois : code généré sans et avec templates (processeur et clients sur les
+    protocoles concrets).
+    Appel listCustomers du client du banc (1001 clients, protocole compact) sur un transport anch-rest factice
+    qui renvoie la réponse encodée (copiée, comme curl la reçoit) ; perf stat, par appel, 5 passages alternés
+    (build/wsbench/profile/c5) :
+                                                        instructions         cycles
+      avant (ThriftTransport de 3f6da046)               6063 ki              1933 à 2016 kc
+      transport nouveau, code client inchangé           5042 ki (-17 %)      1654 à 1682 kc (-16 %)
+      thriftClientProtocol, client TProtocol            4600 ki (-24 %)      1297 à 1340 kc (-34 %)
+      thriftClientProtocol, client généré templates     4299 ki (-29 %)      1223 à 1283 kc (-38 %)
+    ~478 -> ~307 µs par appel hors réseau. Le client du banc passe par anch::codec::thriftProtocol sur le
+    transport : -16 % sans changement, -38 % avec templates et thriftClientProtocol (étape du banc).
 Propositions issues de C1 (validées le 2026-12-20 avec celles de C2 et C3 : C4 et suivants) :
 - Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
   anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté

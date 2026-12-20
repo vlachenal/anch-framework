@@ -155,6 +155,13 @@ testResponse() {
   streamed.body("replaced");
   anch::ut::assertThat(streamed.content() == "replaced", "Body content has to replace the body writer");
   anch::ut::assertThat(!Response().body("x").stream(nullptr).hasBody(), "Empty body writer has to remove the body");
+  // Content of an expiring response: moved out without copy
+  Response expiring = Response().body(std::string(1024, 'a'));
+  const std::string copied = expiring.content();
+  const std::string moved = std::move(expiring).content();
+  anch::ut::assertThat(moved == copied && moved.size() == 1024 && expiring.content().empty(), "Expiring response content has to be moved out");
+  anch::ut::assertThat(Response().stream([](std::ostream& output) { output << "streamed"; }).content() == "streamed",
+		       "Body writer of an expiring response has to write the content");
 }
 
 void

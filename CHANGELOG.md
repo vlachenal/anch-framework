@@ -132,6 +132,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `thriftProtocol` on a `TMemoryBuffer` are of this type, and code generated with the `templates` option
   (`thrift --gen cpp:templates`) and instantiated on it calls them without a virtual call per value (processors
   installed with `installThrift`).
+- anch-rest-thrift: `thriftClientProtocol<P>(client, path)`, protocol of a Thrift client over a `ThriftTransport`
+  instantiated on the transport type (`ThriftConcreteProtocol<P, ThriftTransport>`): no virtual call to the
+  transport, and a client generated with the `templates` option and instantiated on it calls the protocol without a
+  virtual call per value.
+- anch-rest: `Response::content() &&`, body of an expiring response moved out without copy.
 
 ### Changed
 
@@ -145,6 +150,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   writing, in a vector when reading). Structures generated with the `templates` option, list of 1001 structures:
   written with 37 % fewer cycles and read with 19 % fewer with the compact protocol (13 % and 26 % with the binary
   protocol).
+- anch-rest-thrift: `ThriftTransport` reads its response in place (`readAll`, `borrow` and `consume`: binary and
+  compact protocols read strings and variable length integers in the response instead of byte by byte) and takes
+  the response body without copy. Client call of a list of 1001 structures with the compact protocol: 16 % fewer
+  cycles with an existing client, 34 % with `thriftClientProtocol`, 38 % with a client generated with `templates`.
 - anch-sql: the PostgreSQL driver reads texts ( `text` , `varchar` , `bpchar` , `name` , `json` ) and UUID as
   `std::string` without intermediate `anch::sql::Value` (UUID are written from their 16 bytes instead of being
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
@@ -203,6 +212,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Fixed
 
+- anch-rest-thrift: sizes read in a response by a Thrift client over `ThriftTransport` (strings, containers) are
+  checked against its bytes left: a response which announces more elements than it holds is refused before they
+  are allocated (the limit was the maximum message size of the Thrift configuration, 100 MB by default).
 - anch-ini: a multiline value (`\\` at the end of a line) always raised a `ParserError` (`PARSING_ERROR`): the
   next line is appended to the value.
 - anch-rest: `rest/anch_rest_nginx.h` (nginx module C ABI, included by `rest/nginxApplication.hpp`) is installed
