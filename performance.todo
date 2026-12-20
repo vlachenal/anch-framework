@@ -756,8 +756,33 @@ C2. anch-sql : nombre de lignes d'un ResultSet quand le driver le connaît — f
     réserverait son vecteur avec res.rowCount() à la première ligne : c'est là que sont les ~4 % du CPU
     serveur attendus en REST (Customer de 304 octets), à mesurer en campagne ; modification du banc à
     valider.
-C3. Thrift : expérience avec l'option templates du générateur, pour que le code généré appelle le protocole
-    concret sans appel virtuel par valeur (serveur : 19 % de la liste) ; gain à mesurer.
+C3. Thrift : option templates du générateur — fait (2026-12-20, branche thrift-templates de
+    webservices-bench-cpp). Code du banc généré avec --gen cpp:no_skeleton,templates et processeurs instanciés
+    sur les protocoles qu'anch::codec::thriftProtocol crée sur TMemoryBuffer (TCompactProtocolT<TMemoryBuffer>,
+    TBinaryProtocolT<TMemoryBuffer>) : TDispatchProcessorT les reconnaît (dynamic_cast) et le code généré les
+    appelle sans appel virtuel ; rien à changer dans AnCH. Vérifié avec T_GLOBAL_DEBUG_VIRTUAL=1 : aucun
+    « failed to cast to specific protocol type », plus d'appel virtuel côté serveur.
+    Encodage seul (résultat de listCustomers, 1001 clients avec les champs de la liste ; protocoles créés par
+    anch-codec-thrift comme dans le serveur ; perf stat, par opération, 3 placements du code ; ki / kc :
+    milliers d'instructions / de cycles) :
+                          TProtocol*                 concret                  instructions   cycles
+      écriture compact    1780 ki, 611 à 613 kc      1246 ki, 340 à 361 kc    -30 %          -41 à -44 %
+      lecture compact     4022 ki, 1172 à 1212 kc    3597 ki, 935 à 970 kc    -11 %          -18 à -22 %
+      écriture binaire    1295 ki, 458 à 470 kc      1070 ki, 402 à 410 kc    -17 %          -11 à -13 %
+      lecture binaire     3110 ki, 947 à 972 kc      2464 ki, 638 à 673 kc    -21 %          -29 à -34 %
+    Écriture compact de la liste : ~147 -> 84 µs. Piège : une première mesure avec un protocole créé
+    localement ne montrait rien, GCC dévirtualisait le chemin générique (type connu) ; le protocole doit venir
+    de la bibliothèque, comme dans le serveur.
+    Campagne C++ alternée (AnCH 0f3d2b71 pour les deux, 1 et 8 appels, 5 répétitions, run-20261220-c3 dans
+    build/wsbench/profile/c3) :
+    - Thrift : débit +2,2 % à 1 appel et +3,3 % à 8 (médianes des écarts par répétition, tous positifs : +1,0 à
+      +4,4 %) ; CPU serveur -4 % (240 -> 230 et 355 -> 341 ms / 1000 appels) ; liste vue du client 1099 ->
+      1045 µs à 1 appel (-54 µs) et 1857 -> 1793 µs à 8 appels (-64 µs), comme l'encodage seul ;
+    - durée de la liste dans le serveur inchangée (412 -> 404 µs) : le banc la mesure dans le handler,
+      l'encodage vient après, dans le processeur ;
+    - témoins : Protobuf -0,8 et -0,9 % (écarts par répétition -2,3 à +1,4 %), REST bruité (+0,4 et +1,4 %).
+    La liste Thrift C++ reste derrière Java vue du client (1045 µs contre 943 à 954 à 1 appel, campagne du
+    matin) : l'écart est hors du serveur, côté client (C1).
 Propositions issues de C1 (à valider) :
 - Thrift côté client (avec C3 ou avant) : borrow() / consume() et readAll direct dans
   anch::rest::ThriftTransport, protocole instancié sur le transport concret (comme TMemoryBuffer côté
@@ -768,6 +793,15 @@ Propositions issues de C1 (à valider) :
   nombre inconnu, lecture en place écartée en partie A), effet à mesurer.
 - Client du banc : proxy explicitement vide dans la configuration du transport curl (CURLOPT_PROXY "") pour
   éviter les getenv par requête (1 à 1,5 % d'un appel).
+Propositions issues de C3 (à valider) :
+- anch-codec-thrift : nommer les protocoles concrets qu'il crée (alias par protocole) et documenter l'option
+  templates (installThrift d'anch-rest, page anch-codec) : un processeur généré avec templates et instancié
+  dessus n'appelle plus le protocole par TProtocol*.
+- ThriftCodec (corps REST Thrift) : appeler le code généré avec le protocole concret plutôt que par
+  std::function<void(TProtocol*)>, pour que le code généré avec templates en profite.
+- Thrift côté client : la proposition C1 se combine avec templates (client généré instancié sur le protocole
+  concret du transport) : lecture compact de la liste -18 à -22 % de cycles (encodage seul), en plus de
+  borrow() / consume().
 Ensuite : arènes protobuf et chaînes déplacées dans les messages (anch-codec-protobuf, serveur et client du
 banc) ; P3 (priorité basse) ; P5 inchangé.
 
