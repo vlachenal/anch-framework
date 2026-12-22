@@ -26,15 +26,15 @@ Doxygen documentation can be found on [project home page](https://vlachenal.gith
 
 [webservices-bench-cpp](https://github.com/vlachenal/webservices-bench-cpp) (server, nginx module) and [webservices-bench-client-cpp](https://github.com/vlachenal/webservices-bench-client-cpp) (client) implement the [webservices-bench](https://github.com/vlachenal/webservices-bench) API with AnCH libraries (REST, JSON, Protocol Buffers, Thrift, SQL). Their comparison with the Java implementation on PostgreSQL, with what AnCH could improve, is in [results-java-vs-cpp.md](https://github.com/vlachenal/webservices-bench/blob/master/results-java-vs-cpp.md).
 
-Against the Java implementation (Spring Boot), on the same machine and PostgreSQL database (3003 calls per test suite, medians of 3 runs):
+Against the Java implementation (Spring Boot), on the same desktop (AMD Ryzen 7 7800X3D) and PostgreSQL database, with AnCH after its performance work (3003 calls per test suite, medians of 3 runs, [details](https://github.com/vlachenal/webservices-bench/blob/master/results-java-vs-cpp-desktop-full.md)):
 
-| Calls/s (C++ / Java) | 1 simultaneous call | 4 simultaneous calls | 8 simultaneous calls |
-|---|---:|---:|---:|
-| REST (JSON) | 1 302 / 1 102 (×1.18) | 4 843 / 3 192 (×1.52) | 7 206 / 3 919 (×1.84) |
-| Thrift | 1 246 / 1 320 (×0.94) | 4 304 / 3 920 (×1.10) | 6 722 / 4 811 (×1.40) |
-| Protocol Buffers | 1 279 / 1 208 (×1.06) | 4 397 / 3 317 (×1.33) | 6 609 / 4 173 (×1.58) |
+| Calls/s (C++ / Java) | 1 simultaneous call | 8 simultaneous calls | 16 simultaneous calls | 64 simultaneous calls |
+|---|---:|---:|---:|---:|
+| REST (JSON) | 2 069 / 1 404 (×1.47) | 12 054 / 6 309 (×1.91) | 18 232 / 6 965 (×2.62) | 17 760 / 7 012 (×2.53) |
+| Thrift | 1 809 / 1 590 (×1.14) | 11 178 / 7 177 (×1.56) | 16 083 / 8 564 (×1.88) | 16 923 / 9 025 (×1.88) |
+| Protocol Buffers | 1 859 / 1 516 (×1.23) | 10 959 / 6 506 (×1.68) | 16 081 / 7 375 (×2.18) | 15 636 / 7 522 (×2.08) |
 
-Java figures are those of the best server mapping (manual or MapStruct). The C++ server's peak memory is 35 to 36 MB, against 751 to 762 MB for the Java server. It uses 253 to 451 ms of CPU per 1000 calls, against 278 to 481 ms for the Java server. The C++ client uses 190 to 295 ms per 1000 calls, against 551 to 1 561 ms for the Java client.
+Java figures are those of the best server mapping (manual or MapStruct). The C++ server's peak memory is 40 to 42 MB, against 995 to 1 003 MB for the Java server. It uses 140 to 217 ms of CPU per 1000 calls, against 201 to 289 ms for the Java server. The C++ client uses 86 to 250 ms per 1000 calls, against 436 to 1 476 ms for the Java client. With pools of 80 SQL connections, the C++ stack reaches 20 277 calls/s in REST with 64 simultaneous calls (×2.94, [details](https://github.com/vlachenal/webservices-bench/blob/master/results-java-vs-cpp-desktop-pool80.md)).
 
 ## AI assisted development
 
