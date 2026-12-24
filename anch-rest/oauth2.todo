@@ -3,8 +3,8 @@ OAuth 2.0 et OpenID Connect dans anch-rest (conception du 2026-12-16, validée l
 
 Demande : gérer différentes méthodes de connexion dans le client anch-rest (OAuth 2.0), la connexion déléguée à un
 fournisseur OpenID Connect côté serveur, et un mini fournisseur de test pour faire une « vraie » authentification,
-dont les utilisateurs peuvent partir pour écrire le leur. Premier utilisateur : lefacteur (connexion à kevin, requêtes
-de collections protégées par OAuth 2.0).
+dont les utilisateurs peuvent partir pour écrire le leur. Premiers besoins : connexion des utilisateurs à une
+application web, requêtes vers des API protégées par OAuth 2.0.
 
 Existant
 --------
@@ -23,7 +23,6 @@ O1. anch-rest-oauth2 : client OAuth 2.0 (découverte, jetons, TokenProvider)
 O2. mini fournisseur OpenID Connect d'exemple (squelette), utilisé par les tests de O1 et O3
 O3. connexion déléguée côté serveur (OpenID Connect, authorization code + PKCE)
 O4. rejeu après un 401 (renouvellement du jeton) ; Digest pourrait s'appuyer dessus
-Puis lefacteur : connexion à kevin, OAuth 2.0 dans les requêtes des collections.
 O2 peut être fait dans la même PR que O1 (sans lui, O1 n'est testé que contre des réponses écrites à la main).
 
 Hors périmètre : fournisseur d'identité de production (comptes, consentement, révocation, sessions), flux implicit et

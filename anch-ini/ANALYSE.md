@@ -38,7 +38,7 @@ Correction : `true` et `false` sans distinction de casse ; toute autre valeur (d
 `parseValue`, `parseSection`, `parseLine`, `addIndent`, `printSection` sont exportées par `libanch-ini.so` hors de tout namespace. Voir le point transverse dans [../ANALYSE.md](../ANALYSE.md).
 
 ### I6. `#` et `;` terminent une valeur où qu'ils soient — vérifié — **corrigé le 2026-12-20**
-`url=http://host/a;b` donnait `http://host/a`, `color=#ff0000` une valeur vide, sans erreur ni avertissement. Trouvé par la campagne webservices-bench du 2026-12-20 : `vacuum=VACUUM FULL ANALYZE customer;VACUUM FULL ANALYZE address;...` du serveur C++ ne gardait que la première instruction (deux tables jamais nettoyées, mesures faussées).
+`url=http://host/a;b` donnait `http://host/a`, `color=#ff0000` une valeur vide, sans erreur ni avertissement. Trouvé le 2026-12-20 avec une valeur de plusieurs instructions SQL : `vacuum=VACUUM FULL ANALYZE customer;VACUUM FULL ANALYZE address;...` ne gardait que la première (deux tables jamais nettoyées).
 Correction (rupture) : un commentaire commence par `#` ou `;` en début de ligne ou après un espace ou une tabulation, comme les commentaires en ligne de `configparser` (Python) ; collés à la valeur, ils en font partie (`key=;x` donne `;x`). `\#` et `\;` restent des caractères de la valeur. Test `parser-inline-comment`.
 
 ### I7. Les valeurs multilignes lèvent toujours une erreur — vérifié — **corrigé le 2026-12-20**
