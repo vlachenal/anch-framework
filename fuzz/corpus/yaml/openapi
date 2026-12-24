@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info: {title: Books, version: "1.0"}
+paths:
+  /books/{id}:
+    get:
+      summary: >-
+        Read a book,
+        if it exists
+      parameters:
+        - &id
+          name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        200:
+          description: The book
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Book'}
+        "404": {description: "Not found\n"}
+    delete:
+      parameters: [*id]
+      responses: {204: {description: Removed}}
+components:
+  schemas:
+    Book:
+      type: object
+      required: [id, title]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string, maxLength: 200}
+        price: {type: number, minimum: 0, example: 12.50}

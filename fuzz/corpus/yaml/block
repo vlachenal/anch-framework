@@ -1,0 +1,18 @@
+# comment
+name: anch   # comment
+list:
+- a
+- - b
+  -   c
+-
+- key: 1
+  other: ~
+"quoted" : 'value'
+empty:
+? explicit
+: value
+? |
+  block
+: - x
+? alone
+: no name

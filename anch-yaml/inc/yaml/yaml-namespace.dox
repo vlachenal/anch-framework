@@ -1,0 +1,7 @@
+/*!
+ * \namespace anch::yaml
+ *
+ * \brief YAML namespace.
+ *
+ * Provides the reader context of YAML documents.
+ */

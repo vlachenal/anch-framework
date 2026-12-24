@@ -1,0 +1,13 @@
+- 'it''s a
+
+   text'
+- "\0\a\b\t\n\v\f\r\e\ \"\/\\\N\_\L\P\x41\u00e9\ud83d\ude00\U0001F600"
+- "a \
+  b
+
+  c"
+- plain a#b http://x?y=z
+  b
+
+  c
+- é

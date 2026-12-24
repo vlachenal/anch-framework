@@ -1,0 +1,144 @@
+anch-yaml : conception (2026-12-24)
+===================================
+
+Conception validée le 2026-12-24 (décisions en fin de fichier). Étape Y1 (le lecteur et ses tests) implémentée ; Y2
+(SAX, toJson, documentation) à faire.
+
+Demande : un lecteur YAML 1.2 écrit de zéro, sans bibliothèque externe, sur le modèle d'anch-json. Premier besoin :
+lire à l'exécution des documents OpenAPI écrits en JSON ou en YAML (jusqu'à 16 Mio), avec les mêmes valeurs que les
+autres lecteurs YAML 1.2 (core schema). Dans AnCH, il servira ensuite à anch-oas (qui refuse YAML) et à anch-conf
+(« todo register YAML parser » de parsers.cpp).
+
+Existant sur lequel s'appuyer
+-----------------------------
+- anch-xml : la structure la plus récente (ReaderContext en « pull », Reader SAX avec observateurs, MappingError avec
+  ligne et colonne, MappingOptions avec limites). anch::json::Reader est plus ancien (std::any, nombres en double).
+- anch::json::WriterContext : écriture JSON échappée et tamponnée, réutilisée par la conversion.
+- anch::Mapping<T> : description commune des objets, pour la suite (désérialisation YAML), hors de cette version.
+
+Proposition
+-----------
+
+1. Module anch-yaml (anch::yaml, en-têtes yaml/*.hpp), option ANCH_BUILD_YAML (ON)
+- Cible exportée anch::yaml (find_package(Anch)). Le lecteur n'a pas de dépendance. Avec Y2 : anch-events, et anch-json
+  pour la conversion (dépendance privée : aucun type d'anch-json dans l'API). Aucune bibliothèque externe.
+
+2. API
+- yaml/readerContext.hpp : anch::yaml::ReaderContext, lecture en « pull », un événement par appel de next().
+  - Constructeurs : std::string_view (lu sans copie, doit vivre autant que le lecteur) ou std::istream&.
+  - EventType : VNULL, TRUE, FALSE, FIELD, NUMBER, STRING, BEGIN_OBJECT, END_OBJECT, BEGIN_ARRAY, END_ARRAY (mêmes
+    noms qu'anch-json), END_DOCUMENT, END_STREAM.
+  - text() (valide jusqu'au next() suivant), event(), depth(), line(), column(), options(), skip(), fail().
+  - NUMBER donne un texte JSON, tous les chiffres gardés ; seuls .inf, -.inf et .nan n'en sont pas un.
+- yaml/reader.hpp : anch::yaml::Reader, façade SAX (YAMLItem, observateurs d'événements, de taille et d'erreur), comme
+  anch::xml::Reader.
+- yaml/json.hpp : anch::yaml::toJson(yaml, json, options) (string_view ou istream vers ostream) et toJson(yaml, options)
+  -> std::string. C'est le minimum pour le premier besoin.
+- yaml/mappingOptions.hpp : MappingOptions et DEFAULT_MAPPING_OPTIONS (§4) ; yaml/mappingError.hpp : MappingError
+  (code, message, ligne, colonne) et ErrorCode : ceux d'anch-json, plus DUPLICATED_FIELD et UNSUPPORTED (valide en
+  YAML, mais sans équivalent dans ce modèle ou en JSON). Les noms cités dans les messages sont tronqués et échappés
+  (journaux).
+- Contrat d'erreur : toute erreur due au document est une MappingError (dérivée de std::exception) avec ligne et
+  colonne, .inf et .nan vers JSON compris. toJson vers un ostream a pu écrire le début du JSON avant l'erreur ; la forme
+  std::string rend tout ou rien.
+- yaml/yaml.hpp est réservé à serialize / deserialize sur anch::Mapping<T> (plus tard) : ReaderContext suffit à les
+  écrire, comme pour anch-xml.
+
+3. Comportement
+- Syntaxe : toute la syntaxe YAML 1.2.2, sauf les collections comme clés (refusées : UNSUPPORTED). UTF-8 seulement, BOM
+  accepté au début de chaque document ; caractères de contrôle C0 refusés ; LF, CRLF et CR.
+- Types (core schema) : null / Null / NULL / ~ / vide ; true / false (3 casses) ; entiers décimaux, 0o, 0x ; flottants ;
+  .inf, .nan. « no », « yes », « on », dates et « 1:30 » restent des chaînes.
+- Nombres mis en forme JSON : +1 -> 1, 007 -> 7, .5 -> 0.5, 0x1F -> 31. Hexadécimal et octal au-delà de 64 bits : le
+  double le plus proche.
+- Noms des champs : la valeur convertie en chaîne comme en ECMAScript : 200 -> "200", 1.50 -> "1.5", 1e3 -> "1000",
+  ~ -> "". Les grands entiers gardent leurs chiffres.
+- Clés en double : erreur, comparées sur le nom obtenu (décision 1).
+- Tags : !!str, !!int, !!float, !!bool, !!null, !!map et !!seq appliqués ; contenu qui ne correspond pas : erreur. Tag
+  inconnu (!!binary, !!timestamp, !local) : chaîne pour un scalaire, ignoré pour une collection.
+- Ancres et alias, clés comprises ; alias inconnu ou vers un nœud parent : erreur. « << » est une clé ordinaire (option
+  de fusion possible plus tard).
+- %YAML 1.x lu avec les règles 1.2 ; %YAML 1.1 refusé (UNSUPPORTED) si l'option accept_version_1_1 est à false (true
+  par défaut, décision 2) ; %YAML 2.x refusé (UNSUPPORTED) ; %TAG appliqué ; directive inconnue ignorée.
+- Conversion JSON : flux vide -> null ; plusieurs documents : erreur ; .inf et .nan : erreur (décision 3).
+- Crochet fermant à la colonne de la clé parente : accepté. La spécification le refuse, mais c'est une écriture
+  courante.
+
+4. Limites (entrées non sûres)
+- max_payload (0 : illimité) et max_depth (512, nœuds issus des alias compris), comme anch-json.
+- max_alias_expansion (16 Mi) : total d'événements et de caractères donnés par les alias (« billion laughs »). Une
+  valeur plus basse gênerait des documents OpenAPI réels : les outils qui déréférencent écrivent beaucoup de *ref_N.
+- Clé implicite : une ligne, 1024 caractères au plus (règle YAML).
+- Temps linéaire (n log n pour les clés en double et les ancres) et mémoire proportionnelle au texte.
+
+5. Principe de l'analyseur
+- Document entier en mémoire : les textes sont des vues sur la source, copiées seulement si elles sont décodées
+  (échappements, plusieurs lignes). Un flux est lu en entier, dans la limite de max_payload.
+- Une passe, pile explicite : ni récursion ni retour arrière. Un scalaire est lu une fois ; « : » derrière lui en fait
+  la première clé d'un objet.
+- Clés en double : comparaison directe jusqu'à 16 champs, tri à la fin de l'objet au-delà. Pas de table de hachage,
+  donc pas de collisions provoquées.
+- Ancres : événements enregistrés une fois, seulement pendant une collection ancrée ; les alias imbriqués restent des
+  références, rejouées à la lecture.
+- Validation UTF-8 par blocs, recherche par mots de 8 octets ; ligne et colonne calculées à la demande.
+- Fichiers internes par responsabilité dans src/yaml/detail/ : caractères, séparations et directives, scalaires, core
+  schema, noms des champs, ancres, blocs, flow.
+
+6. Tests
+- Suite officielle yaml-test-suite (402 cas, licence MIT) : un seul fichier JSON dans anch-yaml/test, avec sa notice
+  (décision 4). Les 15 cas non pris en charge sont listés dans le test avec leur raison (tous : collection comme clé) :
+  4FJ6, 6BFJ, 6PBE, 9MMW, KK5P, LX3P, M2N8/00, M2N8/01, M5DY, Q9WF, RZP5, SBG9, V9D5, X38W, XW4D. 2JQS est refusé
+  aussi (deux clés vides : clé en double).
+- Tests unitaires : types, clés, tags, ancres, limites, positions des erreurs, flux et vues, CRLF, BOM. Documents
+  hostiles lus sous un délai CTest : un temps quadratique le dépasse.
+- Fuzzing (fuzz/fuzzYaml.cpp et corpus) : événements équilibrés et positions croissantes, mêmes événements (ou même
+  erreur) avec un flux ; le JSON produit est lu par anch-json et, relu comme YAML, redonne les mêmes événements.
+- Micro-benchmark bench/benchYaml.cpp sur un document de type OpenAPI ; test d'installation.
+- Exemples écrits pour AnCH, sans copie de documents d'autres projets.
+
+Vérifications
+-------------
+- Suite officielle : les 279 cas avec JSON et les 94 cas d'erreur donnent le résultat attendu ; sur les 29 cas sans
+  JSON, 16 sont refusés (ci-dessus) et 13 sont lus (valeurs vérifiées avec les événements de la suite).
+- Comparaison avec un autre lecteur YAML 1.2 sur des documents aléatoires ou mutés (480 000 avec le prototype, 60 000
+  avec l'implémentation) : écarts classés par catégorie, listés ci-dessous.
+- Fuzzing ASan / UBSan : 1,3 million d'exécutions sans erreur (2,2 millions avec le prototype).
+- Document de type OpenAPI de 16 Mio (Release, GCC, un cœur) : 42 ms en lecture (380 Mio/s), 58 ms vers JSON (275 Mio/s,
+  conversion hors dépôt en attendant toJson).
+- 66 documents hostiles, 16 Mio pour la plupart (imbrication, commentaires, lignes vides, clés, ancres, alias, tags,
+  ...) : 0,45 s et 320 Mio au plus.
+
+Écarts possibles avec d'autres lecteurs YAML 1.2
+------------------------------------------------
+- Refusés ici, parfois acceptés ailleurs : 200 et "200" (ou ~ et "") dans le même objet ; clé en double donnée par un
+  alias ; contenu qui ne correspond pas à son tag ; caractères de contrôle C0 ; demi-paire UTF-16 (\ud83d seul) ;
+  %YAML ou %TAG répété ; textes invalides (certaines indentations, texte après un guillemet fermant, caractères
+  interdits dans un tag).
+- Lus autrement, par choix : %YAML 1.1 (les règles 1.1 donnent yes -> true, 010 -> 8 et la fusion de <<) ;
+  !!timestamp, !!binary, !!set et !!omap (chaîne ou collection ici) ; entiers au-delà de 2^53 (chiffres gardés ici).
+- Lus selon la spécification, dont d'autres lecteurs s'écartent : CR seul ; valeur vide suivie d'une clé vide ; retour
+  à la ligne échappé suivi d'une ligne vide entre guillemets doubles ; espaces seuls au début, ou en fin de fichier
+  sans retour à la ligne, d'un scalaire | ou > ; « ... » en tête de flux ; BOM répété.
+- Acceptés ici, parfois refusés ailleurs : une tabulation là où la spécification accepte un blanc (avant un scalaire à
+  la racine, entre « - » et un tag).
+
+Hors périmètre de cette version
+-------------------------------
+- Écriture YAML, correspondance avec anch::Mapping<T>, codec (application/yaml), option de fusion « << ».
+- Suites, chacune avec sa PR : anch-oas (documents YAML), anch-conf (fichiers .yaml et .yml).
+
+Étapes (une branche et une PR par étape, relecture à chaque fois)
+-----------------------------------------------------------------
+- Y1 : module, ReaderContext, erreurs, limites, suite officielle, tests unitaires, fuzzing.
+- Y2 : Reader SAX, toJson, documentation (anch-yaml.dox, index.dox, README, CLAUDE.md), exemples, CHANGELOG, test
+  d'installation, micro-benchmark et optimisation. Le premier besoin est couvert à partir de là.
+
+Décisions (2026-12-24)
+----------------------
+1. Clés 200 et "200" dans le même objet : erreur (un objet JSON ne doit pas avoir deux fois le même nom).
+2. Document déclaré %YAML 1.1 : lu avec les règles 1.2 par défaut (ce que dit la spécification, et ce qu'attendent
+   3 cas de la suite), refusé avec l'option accept_version_1_1 à false : à choisir quand un autre lecteur, qui
+   applique les règles 1.1, lit les mêmes documents, pour que les valeurs ne divergent pas en silence.
+3. .inf et .nan vers JSON : erreur.
+4. Suite officielle copiée dans le dépôt : un fichier, et sa notice (MIT).
+5. Deux PR : Y1 puis Y2.
