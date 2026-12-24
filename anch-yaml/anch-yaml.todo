@@ -4,11 +4,10 @@ anch-yaml : conception (2026-12-24)
 Conception validée le 2026-12-24 (décisions en fin de fichier). Étape Y1 (le lecteur et ses tests) implémentée ; Y2
 (SAX, toJson, documentation) à faire.
 
-Demande : un lecteur YAML 1.2 écrit de zéro (ni libyaml, ni yaml-cpp), sur le modèle d'anch-json. Premier besoin :
-costner (backend C++ de lefacteur) stocke des documents OpenAPI JSON ou YAML (jusqu'à 16 Mio) et doit les lire à
-l'exécution ; kevin (son frontend) lit les mêmes documents avec le paquet npm « yaml » (YAML 1.2, core schema) : les
-deux doivent voir les mêmes valeurs. Dans AnCH, il servira ensuite à anch-oas (qui refuse YAML) et à anch-conf (« todo
-register YAML parser » de parsers.cpp).
+Demande : un lecteur YAML 1.2 écrit de zéro, sans bibliothèque externe, sur le modèle d'anch-json. Premier besoin :
+lire à l'exécution des documents OpenAPI écrits en JSON ou en YAML (jusqu'à 16 Mio), avec les mêmes valeurs que les
+autres lecteurs YAML 1.2 (core schema). Dans AnCH, il servira ensuite à anch-oas (qui refuse YAML) et à anch-conf
+(« todo register YAML parser » de parsers.cpp).
 
 Existant sur lequel s'appuyer
 -----------------------------
@@ -34,7 +33,7 @@ Proposition
 - yaml/reader.hpp : anch::yaml::Reader, façade SAX (YAMLItem, observateurs d'événements, de taille et d'erreur), comme
   anch::xml::Reader.
 - yaml/json.hpp : anch::yaml::toJson(yaml, json, options) (string_view ou istream vers ostream) et toJson(yaml, options)
-  -> std::string. C'est le minimum dont costner a besoin.
+  -> std::string. C'est le minimum pour le premier besoin.
 - yaml/mappingOptions.hpp : MappingOptions et DEFAULT_MAPPING_OPTIONS (§4) ; yaml/mappingError.hpp : MappingError
   (code, message, ligne, colonne) et ErrorCode : ceux d'anch-json, plus DUPLICATED_FIELD et UNSUPPORTED (valide en
   YAML, mais sans équivalent dans ce modèle ou en JSON). Les noms cités dans les messages sont tronqués et échappés
@@ -52,8 +51,8 @@ Proposition
   .inf, .nan. « no », « yes », « on », dates et « 1:30 » restent des chaînes.
 - Nombres mis en forme JSON : +1 -> 1, 007 -> 7, .5 -> 0.5, 0x1F -> 31. Hexadécimal et octal au-delà de 64 bits : le
   double le plus proche.
-- Noms des champs : la valeur convertie en chaîne comme en ECMAScript, donc comme kevin : 200 -> "200", 1.50 -> "1.5",
-  1e3 -> "1000", ~ -> "". Les grands entiers gardent leurs chiffres.
+- Noms des champs : la valeur convertie en chaîne comme en ECMAScript : 200 -> "200", 1.50 -> "1.5", 1e3 -> "1000",
+  ~ -> "". Les grands entiers gardent leurs chiffres.
 - Clés en double : erreur, comparées sur le nom obtenu (décision 1).
 - Tags : !!str, !!int, !!float, !!bool, !!null, !!map et !!seq appliqués ; contenu qui ne correspond pas : erreur. Tag
   inconnu (!!binary, !!timestamp, !local) : chaîne pour un scalaire, ignoré pour une collection.
@@ -63,7 +62,7 @@ Proposition
   par défaut, décision 2) ; %YAML 2.x refusé (UNSUPPORTED) ; %TAG appliqué ; directive inconnue ignorée.
 - Conversion JSON : flux vide -> null ; plusieurs documents : erreur ; .inf et .nan : erreur (décision 3).
 - Crochet fermant à la colonne de la clé parente : accepté. La spécification le refuse, mais c'est une écriture
-  courante et kevin l'accepte.
+  courante.
 
 4. Limites (entrées non sûres)
 - max_payload (0 : illimité) et max_depth (512, nœuds issus des alias compris), comme anch-json.
@@ -95,35 +94,33 @@ Proposition
 - Fuzzing (fuzz/fuzzYaml.cpp et corpus) : événements équilibrés et positions croissantes, mêmes événements (ou même
   erreur) avec un flux ; le JSON produit est lu par anch-json et, relu comme YAML, redonne les mêmes événements.
 - Micro-benchmark bench/benchYaml.cpp sur un document de type OpenAPI ; test d'installation.
-- Exemples écrits pour AnCH : pets-3.0.yaml de kevin (GPL) n'est pas copié.
+- Exemples écrits pour AnCH, sans copie de documents d'autres projets.
 
 Vérifications
 -------------
 - Suite officielle : les 279 cas avec JSON et les 94 cas d'erreur donnent le résultat attendu ; sur les 29 cas sans
   JSON, 16 sont refusés (ci-dessus) et 13 sont lus (valeurs vérifiées avec les événements de la suite).
-- Comparaison avec npm yaml 2.9.1 sur des documents aléatoires ou mutés (480 000 avec le prototype, 60 000 avec
-  l'implémentation) : écarts classés par catégorie, listés ci-dessous.
+- Comparaison avec un autre lecteur YAML 1.2 sur des documents aléatoires ou mutés (480 000 avec le prototype, 60 000
+  avec l'implémentation) : écarts classés par catégorie, listés ci-dessous.
 - Fuzzing ASan / UBSan : 1,3 million d'exécutions sans erreur (2,2 millions avec le prototype).
 - Document de type OpenAPI de 16 Mio (Release, GCC, un cœur) : 42 ms en lecture (380 Mio/s), 58 ms vers JSON (275 Mio/s,
-  conversion hors dépôt en attendant toJson). npm yaml lit le même type de document (1 Mio) à 3 ou 4 Mio/s, avec la même
-  valeur.
+  conversion hors dépôt en attendant toJson).
 - 66 documents hostiles, 16 Mio pour la plupart (imbrication, commentaires, lignes vides, clés, ancres, alias, tags,
   ...) : 0,45 s et 320 Mio au plus.
 
-Écarts connus avec kevin (npm yaml)
------------------------------------
-- Refusés ici, acceptés par kevin : 200 et "200" (ou ~ et "") dans le même objet ; clé en double donnée par un alias ;
-  contenu qui ne correspond pas à son tag (simple avertissement chez kevin) ; caractères de contrôle C0 ; demi-paire
-  UTF-16 (\ud83d seul) ; %YAML ou %TAG répété ; textes invalides que npm tolère (certaines indentations, texte après un
-  guillemet fermant, caractères interdits dans un tag).
-- Lus autrement, par choix : %YAML 1.1 (kevin applique les règles 1.1 : yes -> true, 010 -> 8, fusion de <<) ;
-  !!timestamp, !!binary, !!set et !!omap (types JavaScript chez kevin, chaîne ou collection ici) ; entiers au-delà de
-  2^53 (chiffres gardés ici).
-- Lus autrement, npm s'écartant de la spécification : CR seul ; valeur vide suivie d'une clé vide ; retour à la ligne
-  échappé suivi d'une ligne vide entre guillemets doubles ; espaces seuls au début, ou en fin de fichier sans retour à
-  la ligne, d'un scalaire | ou > ; « ... » en tête de flux (document vide chez kevin) ; BOM répété.
-- Acceptés ici, refusés par kevin : une tabulation là où la spécification accepte un blanc (avant un scalaire à la
-  racine, entre « - » et un tag).
+Écarts possibles avec d'autres lecteurs YAML 1.2
+------------------------------------------------
+- Refusés ici, parfois acceptés ailleurs : 200 et "200" (ou ~ et "") dans le même objet ; clé en double donnée par un
+  alias ; contenu qui ne correspond pas à son tag ; caractères de contrôle C0 ; demi-paire UTF-16 (\ud83d seul) ;
+  %YAML ou %TAG répété ; textes invalides (certaines indentations, texte après un guillemet fermant, caractères
+  interdits dans un tag).
+- Lus autrement, par choix : %YAML 1.1 (les règles 1.1 donnent yes -> true, 010 -> 8 et la fusion de <<) ;
+  !!timestamp, !!binary, !!set et !!omap (chaîne ou collection ici) ; entiers au-delà de 2^53 (chiffres gardés ici).
+- Lus selon la spécification, dont d'autres lecteurs s'écartent : CR seul ; valeur vide suivie d'une clé vide ; retour
+  à la ligne échappé suivi d'une ligne vide entre guillemets doubles ; espaces seuls au début, ou en fin de fichier
+  sans retour à la ligne, d'un scalaire | ou > ; « ... » en tête de flux ; BOM répété.
+- Acceptés ici, parfois refusés ailleurs : une tabulation là où la spécification accepte un blanc (avant un scalaire à
+  la racine, entre « - » et un tag).
 
 Hors périmètre de cette version
 -------------------------------
@@ -134,14 +131,14 @@ Hors périmètre de cette version
 -----------------------------------------------------------------
 - Y1 : module, ReaderContext, erreurs, limites, suite officielle, tests unitaires, fuzzing.
 - Y2 : Reader SAX, toJson, documentation (anch-yaml.dox, index.dox, README, CLAUDE.md), exemples, CHANGELOG, test
-  d'installation, micro-benchmark et optimisation. costner peut l'utiliser à partir de là.
+  d'installation, micro-benchmark et optimisation. Le premier besoin est couvert à partir de là.
 
 Décisions (2026-12-24)
 ----------------------
 1. Clés 200 et "200" dans le même objet : erreur (un objet JSON ne doit pas avoir deux fois le même nom).
 2. Document déclaré %YAML 1.1 : lu avec les règles 1.2 par défaut (ce que dit la spécification, et ce qu'attendent
-   3 cas de la suite), refusé avec l'option accept_version_1_1 à false : lefacteur la mettra à false, pour que costner
-   et kevin ne divergent pas en silence.
+   3 cas de la suite), refusé avec l'option accept_version_1_1 à false : à choisir quand un autre lecteur, qui
+   applique les règles 1.1, lit les mêmes documents, pour que les valeurs ne divergent pas en silence.
 3. .inf et .nan vers JSON : erreur.
 4. Suite officielle copiée dans le dépôt : un fichier, et sa notice (MIT).
 5. Deux PR : Y1 puis Y2.
