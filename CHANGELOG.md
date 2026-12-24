@@ -120,8 +120,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (header names, authentication schemes).
 - anch-codec: `ValueContentType` concept (codecs which give the content type of each value, such as multipart).
 - Micro-benchmarks (`bench/`, option `ANCH_BUILD_BENCH`, `bench` preset): one executable per domain
-  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-codec`, `-thrift`, `-sql`, `-rest`) which prints the
-  wall time, the CPU time and the allocations of each operation, writes CSV results and compares them with a
+  (`anch-bench-utils`, `-log`, `-date`, `-uuid`, `-json`, `-yaml`, `-codec`, `-thrift`, `-sql`, `-rest`) which prints
+  the wall time, the CPU time and the allocations of each operation, writes CSV results and compares them with a
   baseline. PostgreSQL is measured when `ANCH_BENCH_POSTGRESQL` is set. Analysis and optimization plan in
   `performance.todo`.
 - anch-sql: `ResultSet::rowCount`, number of rows of the current result when the driver knows it (PostgreSQL, once
@@ -137,6 +137,15 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   transport, and a client generated with the `templates` option and instantiated on it calls the protocol without a
   virtual call per value.
 - anch-rest: `Response::content() &&`, body of an expiring response moved out without copy.
+- anch-yaml (target `anch::yaml`, option `ANCH_BUILD_YAML`), YAML 1.2 reader without external library. The whole syntax
+  is read, except objects and arrays used as names of fields:
+  - conversion to JSON (`anch::yaml::toJson`), from a text or an input stream, to a string or an output stream;
+  - pull reader (`anch::yaml::ReaderContext`): events in the data model of JSON, types of the YAML 1.2 core schema,
+    tags, anchors and aliases, several documents;
+  - SAX reader (`anch::yaml::Reader`: `YAMLItem`, read bytes and `MappingError` notified to `anch::events` observers);
+  - errors with their line and column, duplicated names refused, limits for untrusted documents
+    (`anch::yaml::MappingOptions`: payload, depth, expansion of the aliases). Checked with the YAML Test Suite, fuzzed
+    by `yaml`.
 
 ### Changed
 

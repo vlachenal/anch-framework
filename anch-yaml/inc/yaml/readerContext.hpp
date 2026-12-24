@@ -56,7 +56,8 @@ namespace anch::yaml {
     FIELD,
 
     /*! Number. The text is a JSON number which has all the digits of the document ( \c +1 is given as \c 1 , \c .5 as
-     * \c 0.5 , \c 0x1F as \c 31 ), except for the values which JSON does not have: \c .inf , \c -.inf and \c .nan . */
+     * \c 0.5 , \c 0x1F as \c 31 ; hexadecimal and octal integers over 64 bits are rounded to the nearest \c double ),
+     * except for the values which JSON does not have: \c .inf , \c -.inf and \c .nan . */
     NUMBER,
 
     /*! String */
@@ -239,6 +240,17 @@ namespace anch::yaml {
      */
     const anch::yaml::MappingOptions& options() const noexcept;
     // Accessors -
+
+  protected:
+    /*!
+     * Read the next bytes of the input stream
+     *
+     * \param data the buffer
+     * \param size the available size
+     *
+     * \return the number of bytes read ( \c 0 at the end of the input)
+     */
+    virtual std::streamsize refillBuffer(char* data, std::streamsize size);
 
   private:
     /*!

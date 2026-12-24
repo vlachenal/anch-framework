@@ -18,12 +18,15 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 /*
- * YAML reader fuzzer: the events of a text are balanced and have increasing positions ; they are the same ones (or
- * the same error) when the text is a stream ; written in JSON, they are read again as the same events, and the JSON is
- * read by anch-json.
+ * YAML reader fuzzer: the events of a text are balanced and have increasing positions ; the SAX reader gives the same
+ * ones (or the same error) when the text is a stream ; written in JSON, they are read again as the same events, and the
+ * JSON is read by anch-json ; the conversion to JSON gives the same JSON text.
  */
+#include "events/observer.hpp"
 #include "json/lexer.hpp"
 #include "json/writerContext.hpp"
+#include "yaml/json.hpp"
+#include "yaml/reader.hpp"
 #include "yaml/readerContext.hpp"
 
 #include <cstdint>
@@ -50,6 +53,25 @@ namespace {
       std::abort();
     }
   }
+
+  /*! Events and error notified by the SAX reader */
+  class Observer: public anch::events::Observer<anch::yaml::YAMLItem>,
+		  public anch::events::Observer<anch::yaml::MappingError> {
+  public:
+    Events events;
+
+    void
+    handle(const anch::events::Event<anch::yaml::YAMLItem>& event) noexcept override {
+      check(events.error.empty());
+      events.items.emplace_back(event.body.getType(), event.body.getText());
+    }
+
+    void
+    handle(const anch::events::Event<anch::yaml::MappingError>& event) noexcept override {
+      check(events.error.empty());
+      events.error = event.body.what();
+    }
+  };
 
   /*! Check the order of the events, their depths and their positions */
   class Checker {
@@ -125,9 +147,12 @@ namespace {
     return events;
   }
 
-  /*! Write the first document which has not been written yet, and remove what JSON does not have from its events */
+  /*!
+   * Write the first document which has not been written yet, and remove what JSON does not have from its events
+   * (\c finite becomes \c false )
+   */
   std::string
-  toJson(std::vector<std::pair<EventType, std::string>>::iterator& iter) {
+  write(std::vector<std::pair<EventType, std::string>>::iterator& iter, bool& finite) {
     std::ostringstream out;
     {
       anch::json::WriterContext writer(out, anch::json::MappingOptions());
@@ -153,6 +178,7 @@ namespace {
 	  if(iter->second.ends_with(".inf") || iter->second == ".nan") {
 	    *iter = {EventType::VNULL, ""};
 	    writer.write(std::string_view("null"));
+	    finite = false;
 	  } else {
 	    writer.write(std::string_view(iter->second));
 	  }
@@ -182,6 +208,22 @@ namespace {
     return std::move(out).str();
   }
 
+  /*! Check the conversion of a text: the JSON of its document, or an error when JSON can not have it */
+  void
+  checkConversion(std::string_view yaml, const anch::yaml::MappingOptions& options,
+		  const std::vector<std::string>& documents, bool finite) {
+    const bool valid = finite && documents.size() <= 1;
+    try {
+      const std::string json = anch::yaml::toJson(yaml, options);
+      check(valid && json == (documents.empty() ? "null" : documents.front()));
+      // Documented size: 6 times the text and the aliased values, and "null" (empty text, '?' which is {"":null})
+      const std::size_t aliases = yaml.contains('*') ? options.max_alias_expansion : 0;
+      check(json.size() <= 6 * (yaml.size() + aliases) + 4);
+    } catch(const anch::yaml::MappingError& err) {
+      check(!valid && err.getErrorCode() == anch::yaml::ErrorCode::UNSUPPORTED);
+    }
+  }
+
 }
 
 extern "C" int
@@ -192,21 +234,32 @@ LLVMFuzzerTestOneInput(const uint8_t* data, std::size_t size) {
   options.max_alias_expansion = 10000;
   anch::yaml::ReaderContext view(yaml, options);
   Events events = read(view);
-  // Same events, or same error, with a stream
+  // Same events, or same error, with the SAX reader on a stream
   {
     anch::yaml::MappingOptions small = options;
     small.buffer_size = 1;
+    Observer observer;
     std::istringstream input{std::string(yaml)};
-    anch::yaml::ReaderContext stream(input, small);
-    check(read(stream) == events);
+    anch::yaml::Reader stream(input, small);
+    stream.itemObs().addObserver(observer);
+    stream.errorObs().addObserver(observer);
+    stream.parse();
+    check(observer.events == events);
   }
   if(!events.error.empty()) {
-    return 0;
+    try {
+      anch::yaml::toJson(yaml, options);
+      std::abort(); // an invalid text can not be converted
+    } catch(const anch::yaml::MappingError&) {
+      return 0;
+    }
   }
   // JSON is YAML: the documents have the same events once they are written in JSON
   std::string all;
+  std::vector<std::string> documents;
+  bool finite = true;
   for(auto iter = events.items.begin() ; iter->first != EventType::END_STREAM ; ) {
-    const std::string json = toJson(iter);
+    const std::string json = write(iter, finite);
     std::istringstream input(json);
     anch::json::MappingOptions jsonOptions;
     jsonOptions.max_depth = options.max_depth;
@@ -218,7 +271,9 @@ LLVMFuzzerTestOneInput(const uint8_t* data, std::size_t size) {
       std::abort();
     }
     all.append("--- ").append(json).append("\n");
+    documents.push_back(json);
   }
+  checkConversion(yaml, options, documents, finite);
   anch::yaml::ReaderContext again(all, options);
   check(read(again) == events);
   return 0;

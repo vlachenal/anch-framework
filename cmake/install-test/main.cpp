@@ -44,6 +44,11 @@
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 #endif
+#ifdef ANCH_TEST_YAML
+#include "events/observer.hpp"
+#include "yaml/json.hpp"
+#include "yaml/reader.hpp"
+#endif
 #ifdef ANCH_TEST_JWT
 #include "jwt/signer.hpp"
 #include "jwt/verifier.hpp"
@@ -123,6 +128,21 @@ namespace {
     }
   }
 
+#ifdef ANCH_TEST_YAML
+  // Names of the fields notified by the YAML SAX reader
+  class YAMLFields: public anch::events::Observer<anch::yaml::YAMLItem> {
+  public:
+    std::string names;
+
+    void
+    handle(const anch::events::Event<anch::yaml::YAMLItem>& event) noexcept override {
+      if(event.body.getType() == anch::yaml::EventType::FIELD) {
+	names.append(event.body.getText()).append(" ");
+      }
+    }
+  };
+#endif
+
 }
 
 int
@@ -151,6 +171,20 @@ main() {
   // anch-crypto API (OpenSSL backend)
   const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");
   check(opensslDigest[0] == std::byte{0xba} && opensslDigest[31] == std::byte{0xad}, "anch-crypto OpenSSL SHA-256");
+#endif
+#ifdef ANCH_TEST_YAML
+  // anch-yaml
+  {
+    const std::string yaml = "# pet\nid: " + pet.id.toString() + "\nname: Rex\n";
+    const std::string converted = anch::yaml::toJson(yaml);
+    check(converted == json, "anch-yaml: '" + converted + "'");
+    std::istringstream input(yaml);
+    anch::yaml::Reader reader(input);
+    YAMLFields fields;
+    reader.itemObs().addObserver(fields);
+    reader.parse();
+    check(fields.names == "id name ", "anch-yaml SAX reader: " + fields.names);
+  }
 #endif
 #ifdef ANCH_TEST_JWT
   // anch-json-jwt (Ed25519 signature of anch-crypto)
