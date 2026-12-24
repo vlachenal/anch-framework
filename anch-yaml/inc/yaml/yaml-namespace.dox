@@ -3,5 +3,5 @@
  *
  * \brief YAML namespace.
  *
- * Provides the reader context of YAML documents.
+ * Provides YAML 1.2 readers (reader context, SAX reader based on events) and the conversion of documents to JSON.
  */

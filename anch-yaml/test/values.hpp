@@ -109,7 +109,7 @@ namespace anch::yaml::test {
    * \return the texts, separated by line feeds
    */
   inline std::string
-  toJson(std::string_view yaml, const anch::yaml::MappingOptions& options = anch::yaml::MappingOptions()) {
+  values(std::string_view yaml, const anch::yaml::MappingOptions& options = anch::yaml::MappingOptions()) {
     anch::yaml::ReaderContext reader(yaml, options);
     std::string res;
     for(const std::string& document : documents(reader)) {
@@ -182,7 +182,7 @@ namespace anch::yaml::test {
   inline std::optional<anch::yaml::MappingError>
   error(std::string_view yaml, const anch::yaml::MappingOptions& options = anch::yaml::MappingOptions()) {
     try {
-      toJson(yaml, options);
+      values(yaml, options);
     } catch(const anch::yaml::MappingError& err) {
       return err;
     }
@@ -201,7 +201,7 @@ namespace anch::yaml::test {
 	 const anch::yaml::MappingOptions& options = anch::yaml::MappingOptions()) {
     std::string found;
     try {
-      found = toJson(yaml, options);
+      found = values(yaml, options);
     } catch(const anch::yaml::MappingError& err) {
       anch::ut::assertThat(false, "Unexpected error for '{}': {}", yaml, err.what());
     }

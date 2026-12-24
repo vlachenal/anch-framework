@@ -1,0 +1,105 @@
+/*!
+ * \page page_yaml AnCH YAML library
+ *
+ * \tableofcontents
+ *
+ * \section yaml_intro_sec Introduction
+ *
+ * AnCH YAML library reads YAML 1.2 documents: conversion to JSON, pull reader and SAX reader based on events.
+ * Documents are read in the data model of JSON: objects, arrays, and scalars which have the types of the YAML 1.2 core
+ * schema. The whole syntax is supported (block and flow styles, anchors and aliases, tags, directives, several
+ * documents), except objects and arrays used as names of fields. The library has no external dependency.\n
+ * YAML is not written yet, and objects described by \c anch::Mapping are read through JSON
+ * (\c anch-yaml/anch-yaml.todo ).
+ *
+ * \section yaml_req_sec Prerequisites
+ *
+ * AnCH YAML library needs a C++23 compiler ; it depends on anch-events and anch-json.
+ *
+ * \section yaml_install_sec Installation
+ *
+ * anch-yaml is built with the framework (option \c ANCH_BUILD_YAML , \c ON by default) ; consumers link
+ * \c anch::yaml .
+ *
+ * \section yaml_json_sec Conversion to JSON
+ *
+ * \c anch::yaml::toJson converts a document, given as a text or as an input stream, to a string or to an output stream.
+ * The JSON text has no white spaces, and the fields are in the order of the document.
+ * \snippet{trimleft} anch-yaml/examples/yaml.cpp json
+ *
+ * An input without document gives \c null . What JSON does not have is refused: several documents, \c .inf ,
+ * \c -.inf and \c .nan .\n
+ * With an output stream, the beginning of the JSON text has already been written when an error is raised: use the
+ * string to have the whole JSON text or nothing.
+ *
+ * Objects described by \c anch::Mapping are read from the JSON text with anch-json:
+ * \snippet{trimleft} anch-yaml/examples/yaml.cpp objects
+ *
+ * \section yaml_values_sec Values
+ *
+ * | YAML | Event | JSON |
+ * |------|-------|------|
+ * | nothing, \c ~ , \c null , \c Null , \c NULL | \c VNULL | \c null |
+ * | \c true , \c True , \c TRUE | \c TRUE | \c true |
+ * | \c false , \c False , \c FALSE | \c FALSE | \c false |
+ * | \c 12 , \c +12 , \c 012 , \c 0o14 , \c 0xC | \c NUMBER | \c 12 |
+ * | \c 1.50 , \c .5 , \c 1e3 | \c NUMBER | \c 1.50 , \c 0.5 , \c 1e3 |
+ * | \c .inf , \c -.inf , \c .nan | \c NUMBER | refused |
+ * | other plain scalars ( \c yes , \c on , \c 1:30 , \c 2026-12-24 ), quoted and block scalars | \c STRING | string |
+ * | mapping | \c BEGIN_OBJECT , \c FIELD and value of each field, \c END_OBJECT | object |
+ * | sequence | \c BEGIN_ARRAY , values, \c END_ARRAY | array |
+ *
+ * - Numbers are given as JSON texts which keep all the digits of the document (hexadecimal and octal integers over
+ *   64 bits are rounded to the nearest \c double ).
+ * - Names of fields are strings, converted as ECMAScript does: \c 200 is \c "200" , \c 1.50 is \c "1.5" , null is an
+ *   empty name. Two fields of an object which have the same name are an error, \c 200 and \c "200" included.
+ * - Aliases are replaced by the value of their node. \c << is an ordinary name: objects are not merged.
+ * - The tags of the core schema ( \c !!str , \c !!int , \c !!float , \c !!bool , \c !!null , \c !!map , \c !!seq )
+ *   are applied, and a value which does not match its tag is an error. With another tag, a scalar is a string and the
+ *   tag of a collection is ignored.
+ * - Documents declared with \c \%YAML \c 1.1 are read with the rules of YAML 1.2, as the specification asks: \c yes is
+ *   a string and \c 010 is \c 10 . \ref anch::yaml::MappingOptions::accept_version_1_1 "accept_version_1_1" refuses
+ *   them, for applications whose documents are also read with the rules of YAML 1.1.
+ *
+ * \section yaml_context_sec Pull reader
+ *
+ * \ref anch::yaml::ReaderContext is the reader on which the conversion and the SAX reader are built:
+ * \ref anch::yaml::ReaderContext::next "next" gives the events of the documents one by one, with their text, their
+ * depth and their position. \c END_DOCUMENT is given after each document, then \c END_STREAM .
+ * \snippet{trimleft} anch-yaml/examples/yaml.cpp context
+ *
+ * \section yaml_sax_sec SAX reader
+ *
+ * \ref anch::yaml::Reader reads the whole input with \ref anch::yaml::Reader::parse "parse" and notifies its observers
+ * (\c anch::events , synchronous notifications in document order), as the anch-json and anch-xml SAX readers do:
+ * - \ref anch::yaml::YAMLItem for each event (\c itemObs ), whose text is a view valid during the notification ;
+ * - the number of bytes read on each read of the input stream (\c sizeObs ) ;
+ * - the error which stops the parsing (\c errorObs , \ref anch::yaml::MappingError ): \c parse does not throw.
+ * \snippet{trimleft} anch-yaml/examples/yaml.cpp sax observers
+ * \snippet{trimleft} anch-yaml/examples/yaml.cpp sax
+ *
+ * \section yaml_errors_sec Errors and untrusted documents
+ *
+ * An invalid document is refused with an error, \ref anch::yaml::MappingError : code, message, line and column. The
+ * texts of the document which are in the message are truncated and their control characters are escaped: it can be
+ * logged.
+ * \snippet{trimleft} anch-yaml/examples/yaml.cpp errors
+ *
+ * \ref anch::yaml::MappingOptions "MappingOptions" limit what a document can use:
+ *
+ * | Option | Default value | Limit | Error |
+ * |--------|---------------|-------|-------|
+ * | \ref anch::yaml::MappingOptions::max_payload "max_payload" | unlimited | size of the input | \c PAYLOAD_TOO_LARGE |
+ * | \ref anch::yaml::MappingOptions::max_depth "max_depth" | 512 | nested objects and arrays, the ones of aliases included | \c POTENTIAL_OVERFLOW |
+ * | \ref anch::yaml::MappingOptions::max_alias_expansion "max_alias_expansion" | 16 Mi | events and characters given by aliases ("billion laughs") | \c POTENTIAL_OVERFLOW |
+ *
+ * Applications which read untrusted documents have to set \c max_payload . The reader has no recursion ; its time is
+ * proportional to the size of the text and of the aliased values (the names of the fields and of the anchors are
+ * sorted), and the whole text is kept in memory.\n
+ * The JSON text given by \c toJson can be larger than the document: up to about 6 times the size of the text and of
+ * the aliased values (escaped control characters, names of the fields without value). Lower \c max_alias_expansion
+ * when the documents are not expected to use many aliases.\n
+ * Only UTF-8 is read (optional byte order mark) ; invalid sequences and control characters are refused.\n
+ * YAML has no end marker: a text which has been cut is often a valid document. When a text may be incomplete, its size
+ * has to be checked by the application.
+ */

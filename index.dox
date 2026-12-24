@@ -36,6 +36,7 @@
  * | \ref page_csv "anch-csv" | CSV records reading and writing (RFC 4180), as streams |
  * | \ref page_xml "anch-xml" | XML 1.0 objects mapping, DOM, SAX reader, reader and writer contexts with namespaces, safe for untrusted documents |
  * | \ref page_xsd "anch-xsd" | XML schemas (XSD): generation from the descriptions of objects, reading, writing, native validation of documents, models generator (\c anch-xsd-gen ) |
+ * | \ref page_yaml "anch-yaml" | YAML 1.2 reading: conversion to JSON, pull reader, SAX reader, safe for untrusted documents |
  * | \ref page_codec "anch-codec" | Codecs (media types, negotiation) and format plugins: JSON, CSV, XML, Protocol Buffers, Thrift |
  * | \ref page_cache "anch-cache" | Cache API, local cache (segmented LRU, weights, expirations, single load of a key) and distributed caches: memcached, Redis |
  * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ, STOMP (RabbitMQ, ActiveMQ, Artemis), Kafka, Redis streams |
@@ -92,6 +93,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-json-jwt: anch-json, anch-crypto
  * - anch-csv: anch-utils
  * - anch-xml: anch-events, anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
+ * - anch-yaml: anch-events, anch-json
  * - anch-crypto: anch-uuid, anch-utils, OpenSSL >= 3.0 ; anch-crypto-experimental: anch-crypto ; anch-device with
  *   \c ANCH_CPU_DETECTION
  * - anch-sql: anch-conf, anch-date, anch-utils

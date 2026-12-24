@@ -21,6 +21,7 @@
  * YAML Test Suite (yaml-test-suite.json, see yaml-test-suite.txt)
  */
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <sstream>
@@ -30,6 +31,7 @@
 #include "json/json.hpp"
 #include "ut/unit.hpp"
 #include "values.hpp"
+#include "yaml/json.hpp"
 
 using anch::yaml::ErrorCode;
 using anch::yaml::MappingError;
@@ -126,8 +128,25 @@ namespace {
     }
   }
 
+  /*! Check the conversion of a case to JSON, which has one document only */
   void
-  testSuite(bool stream) {
+  convert(const Case& item) {
+    std::string found;
+    try {
+      found = anch::yaml::toJson(item.yaml);
+    } catch(const MappingError& err) {
+      anch::ut::assertThat(item.error || REFUSED.contains(item.id) || item.json.size() > 1, "{} ({}): {}", item.id,
+			   item.name, err.what());
+      return;
+    }
+    anch::ut::assertThat(!item.error && !REFUSED.contains(item.id) && item.json.size() <= 1,
+			 "{} ({}) should be refused", item.id, item.name);
+    const std::string expected = item.json.empty() ? "null" : item.json.front();
+    anch::ut::assertThat(found == expected, "{} ({}): '{}' expected, '{}' found", item.id, item.name, expected, found);
+  }
+
+  void
+  testSuite(const std::function<void(const Case&)>& test) {
     std::ifstream input("yaml-test-suite.json");
     anch::json::MappingOptions options;
     options.deserialize_max_discard_char = -1; // one case by line
@@ -135,7 +154,7 @@ namespace {
     anch::json::deserialize(cases, input, options);
     anch::ut::assertThat(cases.size() == 402, "{} cases have been read", cases.size());
     for(const Case& item : cases) {
-      check(item, stream);
+      test(item);
     }
   }
 
@@ -146,6 +165,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH YAML test suite")
     .description("Read the cases of the YAML Test Suite")
-    .add("view", []() { testSuite(false); })
-    .add("stream", []() { testSuite(true); });
+    .add("view", []() { testSuite([](const Case& item) { check(item, false); }); })
+    .add("stream", []() { testSuite([](const Case& item) { check(item, true); }); })
+    .add("json", []() { testSuite(convert); });
 }

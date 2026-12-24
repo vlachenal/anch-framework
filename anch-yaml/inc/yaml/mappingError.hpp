@@ -56,7 +56,8 @@ namespace anch::yaml {
     /*! An object has two fields with the same name */
     DUPLICATED_FIELD,
 
-    /*! Valid YAML which is not supported: object or array used as a field name, refused YAML version */
+    /*! Valid YAML which is not supported: object or array used as a field name, refused YAML version, and what JSON
+     * does not have ( \c toJson ): infinite numbers, \c .nan , several documents */
     UNSUPPORTED,
 
     /*! Unexpected error code */

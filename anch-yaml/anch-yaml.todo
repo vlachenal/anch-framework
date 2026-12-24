@@ -1,8 +1,8 @@
 anch-yaml : conception (2026-12-24)
 ===================================
 
-Conception validée le 2026-12-24 (décisions en fin de fichier). Étape Y1 (le lecteur et ses tests) implémentée ; Y2
-(SAX, toJson, documentation) à faire.
+Conception validée le 2026-12-24 (décisions en fin de fichier). Étapes Y1 (le lecteur et ses tests) et Y2 (SAX, toJson,
+documentation) implémentées.
 
 Demande : un lecteur YAML 1.2 écrit de zéro, sans bibliothèque externe, sur le modèle d'anch-json. Premier besoin :
 lire à l'exécution des documents OpenAPI écrits en JSON ou en YAML (jusqu'à 16 Mio), avec les mêmes valeurs que les
@@ -20,8 +20,8 @@ Proposition
 -----------
 
 1. Module anch-yaml (anch::yaml, en-têtes yaml/*.hpp), option ANCH_BUILD_YAML (ON)
-- Cible exportée anch::yaml (find_package(Anch)). Le lecteur n'a pas de dépendance. Avec Y2 : anch-events, et anch-json
-  pour la conversion (dépendance privée : aucun type d'anch-json dans l'API). Aucune bibliothèque externe.
+- Cible exportée anch::yaml (find_package(Anch)). Dépendances : anch-events (lecteur SAX), et anch-json pour écrire le
+  JSON (dépendance privée : aucun type d'anch-json dans l'API). Aucune bibliothèque externe.
 
 2. API
 - yaml/readerContext.hpp : anch::yaml::ReaderContext, lecture en « pull », un événement par appel de next().
@@ -69,6 +69,8 @@ Proposition
 - max_alias_expansion (16 Mi) : total d'événements et de caractères donnés par les alias (« billion laughs »). Une
   valeur plus basse gênerait des documents OpenAPI réels : les outils qui déréférencent écrivent beaucoup de *ref_N.
 - Clé implicite : une ligne, 1024 caractères au plus (règle YAML).
+- Taille du JSON : au plus environ 6 fois celle du texte et des valeurs données par les alias (« false, » ou \u0007
+  pour une unité comptée par max_alias_expansion ; 5,8 fois pour un tableau de {1e20,2e20,...}). Pas d'option dédiée.
 - Temps linéaire (n log n pour les clés en double et les ancres) et mémoire proportionnelle au texte.
 
 5. Principe de l'analyseur
@@ -89,24 +91,28 @@ Proposition
   (décision 4). Les 15 cas non pris en charge sont listés dans le test avec leur raison (tous : collection comme clé) :
   4FJ6, 6BFJ, 6PBE, 9MMW, KK5P, LX3P, M2N8/00, M2N8/01, M5DY, Q9WF, RZP5, SBG9, V9D5, X38W, XW4D. 2JQS est refusé
   aussi (deux clés vides : clé en double).
-- Tests unitaires : types, clés, tags, ancres, limites, positions des erreurs, flux et vues, CRLF, BOM. Documents
-  hostiles lus sous un délai CTest : un temps quadratique le dépasse.
+- Tests unitaires : types, clés, tags, ancres, limites, positions des erreurs, flux et vues, CRLF, BOM, notifications
+  SAX, conversion JSON. Documents hostiles lus sous un délai CTest : un temps quadratique le dépasse.
 - Fuzzing (fuzz/fuzzYaml.cpp et corpus) : événements équilibrés et positions croissantes, mêmes événements (ou même
-  erreur) avec un flux ; le JSON produit est lu par anch-json et, relu comme YAML, redonne les mêmes événements.
+  erreur) avec le lecteur SAX sur un flux ; le JSON écrit à partir des événements est lu par anch-json, redonne les
+  mêmes événements relu comme YAML, et est celui de toJson.
 - Micro-benchmark bench/benchYaml.cpp sur un document de type OpenAPI ; test d'installation.
 - Exemples écrits pour AnCH, sans copie de documents d'autres projets.
 
 Vérifications
 -------------
 - Suite officielle : les 279 cas avec JSON et les 94 cas d'erreur donnent le résultat attendu ; sur les 29 cas sans
-  JSON, 16 sont refusés (ci-dessus) et 13 sont lus (valeurs vérifiées avec les événements de la suite).
+  JSON, 16 sont refusés (ci-dessus) et 13 sont lus (valeurs vérifiées avec les événements de la suite). toJson donne
+  les mêmes valeurs et refuse les cas de plusieurs documents.
 - Comparaison avec un autre lecteur YAML 1.2 sur des documents aléatoires ou mutés (480 000 avec le prototype, 60 000
   avec l'implémentation) : écarts classés par catégorie, listés ci-dessous.
-- Fuzzing ASan / UBSan : 1,3 million d'exécutions sans erreur (2,2 millions avec le prototype).
-- Document de type OpenAPI de 16 Mio (Release, GCC, un cœur) : 42 ms en lecture (380 Mio/s), 58 ms vers JSON (275 Mio/s,
-  conversion hors dépôt en attendant toJson).
-- 66 documents hostiles, 16 Mio pour la plupart (imbrication, commentaires, lignes vides, clés, ancres, alias, tags,
-  ...) : 0,45 s et 320 Mio au plus.
+- Fuzzing ASan / UBSan : 1,3 million d'exécutions sans erreur (2,2 millions avec le prototype), puis 1,8 million avec
+  le lecteur SAX et toJson, dont la moitié avec le contrôle de la taille du JSON.
+- Document de type OpenAPI de 16 Mio (Release, GCC, un cœur) : 43 ms en lecture (380 Mio/s), 55 ms vers JSON
+  (290 Mio/s). Celui du micro-benchmark a des lignes plus courtes : 551 Ko lus en 2,2 ms (240 Mio/s), 2,7 ms vers JSON
+  (195 Mio/s). Le profil est plat : aucune fonction au-delà de 12 %.
+- 72 documents hostiles, 16 Mio pour la plupart (imbrication, commentaires, lignes vides, clés, ancres, alias, tags,
+  ...), convertis en JSON : 0,75 s (2,9 millions de noms dans un objet, triés) et 330 Mio au plus.
 
 Écarts possibles avec d'autres lecteurs YAML 1.2
 ------------------------------------------------
@@ -130,8 +136,8 @@ Hors périmètre de cette version
 Étapes (une branche et une PR par étape, relecture à chaque fois)
 -----------------------------------------------------------------
 - Y1 : module, ReaderContext, erreurs, limites, suite officielle, tests unitaires, fuzzing.
-- Y2 : Reader SAX, toJson, documentation (anch-yaml.dox, index.dox, README, CLAUDE.md), exemples, CHANGELOG, test
-  d'installation, micro-benchmark et optimisation. Le premier besoin est couvert à partir de là.
+- Y2 : Reader SAX, toJson, documentation (anch-yaml.dox, index.dox, CLAUDE.md), exemples, CHANGELOG, test
+  d'installation, micro-benchmark. Le premier besoin est couvert à partir de là.
 
 Décisions (2026-12-24)
 ----------------------

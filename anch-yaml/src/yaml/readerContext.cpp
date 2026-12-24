@@ -50,6 +50,11 @@ ReaderContext::~ReaderContext() noexcept {
 // Destructor -
 
 // Methods +
+std::streamsize
+ReaderContext::refillBuffer(char* data, std::streamsize size) {
+  return _input->sgetn(data, size);
+}
+
 void
 ReaderContext::load() {
   // One more byte than the limit is enough to raise the error
@@ -60,7 +65,7 @@ ReaderContext::load() {
   while(size < limit && _input->sgetc() != std::streambuf::traits_type::eof()) {
     count = std::min(count, limit - size);
     _buffer.resize(size + count);
-    const std::streamsize read = _input->sgetn(_buffer.data() + size, static_cast<std::streamsize>(count));
+    const std::streamsize read = refillBuffer(_buffer.data() + size, static_cast<std::streamsize>(count));
     if(read <= 0) {
       break;
     }
