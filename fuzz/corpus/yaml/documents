@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !e! tag:yaml.org,2002:
+%TAG !! tag:example.com,2000:
+%OTHER directive # comment
+---
+[!e!int "1", !!int "1", !<tag:yaml.org,2002:null> '', !local a, ! 1]
+... # comment
+# comment
+--- |
+ a
+---
+...
+%YAML 1.2
+--- !!map
+!!str a: !!seq [!!float 1, !!bool "true"]

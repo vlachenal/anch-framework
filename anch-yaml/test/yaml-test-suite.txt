@@ -1,0 +1,39 @@
+YAML Test Suite
+===============
+
+yaml-test-suite.json contains the cases of the YAML Test Suite (https://github.com/yaml/yaml-test-suite), release of
+2022-01-17 (data branch, commit 6ad3d2c62885d82fc349026c136ef560838fdf3d), in one file. Members of a case:
+- id, name: identifier and name of the case ;
+- yaml: YAML text ( in.yaml file) ;
+- error: the text is invalid ( error file) ;
+- json: JSON values of the documents ( in.json file), written without white spaces.
+
+Changes: fields of RR7F and digits of UGM3 are written in the order and with the digits of the YAML text ; the values of
+4ABK, 6M2F, CFD4, DFF7, FH7J, FRK4, NHX8, NKF9, PW8X, S3PD, SM9W/01, UKK6/00 and UKK6/02, which do not have an in.json
+file, have been written from their events ( test.event file). The other valid cases without values use objects or arrays
+as names of fields, or duplicated names (2JQS).
+
+License of the YAML Test Suite
+------------------------------
+
+MIT License
+
+Copyright (c) 2016-2020 Ingy döt Net
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

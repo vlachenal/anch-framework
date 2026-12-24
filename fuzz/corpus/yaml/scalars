@@ -1,0 +1,4 @@
+- [~, null, Null, NULL, true, True, FALSE, yes, nULL]
+- [0, -0, +1, 012, 0o17, 0x1F, 0xFFFFFFFFFFFFFFFFFF, 1., .5, -1.50e+3, 1E400, .inf, -.INF, .nan]
+- [1e, 0x, 0o8, 1_000, 1:30, 2001-12-14, +, .e3]
+- {1.50: a, 0x10: b, true: c, 1e21: d, 1e-7: e, .inf: f, -.inf: g, .nan: h, 1e999: i, 1e-999: j, -0: k}
