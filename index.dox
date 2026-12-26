@@ -25,7 +25,7 @@
  * | \ref page_uuid "anch-uuid" | UUID generation and parsing (RFC 9562) |
  * | \ref page_date "anch-date" | Dates, formatting and parsing, RFC 3339 |
  * | \ref page_ini "anch-ini" | INI files parser |
- * | \ref page_res "anch-conf" | Configuration cascade (includes, profiles) and placeholders resolution |
+ * | \ref page_res "anch-conf" | Configuration cascade (includes, profiles) of INI and YAML files, and placeholders resolution |
  * | \ref page_logger "anch-log" | Configurable loggers and writers, stream API with compile-time levels |
  * | \ref page_device "anch-device" | Network interfaces and CPU features |
  * | \ref page_val "anch-val" | Fields constraints and validation, shared by formats (JSON, ...) |
@@ -85,7 +85,7 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * - anch-events: anch-utils
  * - anch-network: anch-cutils, anch-crypto
  * - anch-ut: anch-cli
- * - anch-conf: anch-ini, anch-utils
+ * - anch-conf: anch-ini, anch-utils ; anch-yaml (YAML files) when it is built
  * - anch-log: anch-conf, anch-date, anch-utils
  * - anch-device: anch-uuid, anch-utils
  * - anch-val: none ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options

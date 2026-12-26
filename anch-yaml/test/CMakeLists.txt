@@ -8,7 +8,7 @@ foreach(test IN ITEMS view stream json)
 endforeach()
 
 anch_add_executable(anch-yaml-scalars-test SOURCES testScalars.cpp LIBS anch::yaml anch::json anch::ut)
-foreach(test IN ITEMS types numbers names tags plain quoted block)
+foreach(test IN ITEMS types numbers names tags raw plain quoted block)
   add_test(NAME anch-yaml-scalars-${test} COMMAND anch-yaml-scalars-test -t ${test})
 endforeach()
 

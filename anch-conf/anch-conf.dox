@@ -8,7 +8,9 @@
  *
  * \section res_req_sec Prerequisites
  *
- * - \ref page_ini "anch-ini": this is the default configuration file parser (it will be register with extensions \c ini , \c conf , \c cnf and \c properties files)
+ * - \ref page_ini "anch-ini": INI files (extensions \c ini , \c conf , \c cnf and \c properties )
+ * - \ref page_yaml "anch-yaml": YAML files (extensions \c yaml and \c yml ), when anch-conf is built with it (option
+ *   \c ANCH_BUILD_YAML , \c ON by default)
  *
  * \section res_install_sec Installation
  *
@@ -33,6 +35,37 @@ target_link_libraries(my-app PRIVATE anch::conf)
  * (\c database , \c security ), then for each active profile \c application-\<profile\> and
  * \c \<include\>-\<profile\> when they exist. Active profiles are given to \c profiles() , or set in
  * \c ANCH_PROFILES environment variable, or \c anch::conf.default-profiles .
+ *
+ * \subsection res_formats_sec File formats
+ *
+ * The extension of a file gives its format, and files of several formats can be mixed: an INI file can include a YAML
+ * file, and conversely. When a folder has the same file with several extensions, the first one in alphabetical order is
+ * read and the others are ignored. The error raised when a file is not found gives the registered extensions. Other
+ * formats are added with \ref anch::conf::Parsers "Parsers".
+ *
+ * \subsection res_yaml_sec YAML files
+ *
+ * The same configuration in YAML:
+ * \include anch-conf/examples/yaml/application.yaml
+ *
+ * - An object is a section and a field is a value. As in an INI file, a name which contains \c '.' is a path:
+ *   <tt>server.port: 8080</tt> .
+ * - A value is the text of the file ( \c 007 , \c 1.10 , \c True ): its type is chosen by the application which reads
+ *   it. \c null , \c ~ and a missing value give an empty value.
+ * - An array is a value whose elements are separated by commas, as the lists of the INI files. Its elements can not
+ *   be objects or arrays, nor contain a comma.
+ * - In the cascade, objects are merged ; values and arrays replace the previous ones.
+ * - Several documents in a file, duplicated fields and merge keys ( \c << ) are refused.
+ *
+ * An invalid file raises a \ref anch::conf::ConfError "ConfError" ( \c PARSING_ERROR ) with its path, the line and the
+ * column.\n
+ * \n
+ * YAML gives a meaning to some characters. These values have to be quoted:
+ * - a value which contains \c ':' before a space or \c '#' after a space, such as a log pattern:
+ *   <tt>pattern: '$d [$p] $c: $m'</tt> ;
+ * - a value whose first character is special ( \c '@' , \c '\%' , \c '*' , \c '&' , \c '!' , \c '{' , \c '[' , ...),
+ *   such as a password: <tt>password: '&s3cret'</tt> (without quotes, it is an anchor and the value is empty) ;
+ * - a placeholder in an array between brackets: <tt>servers: ['${env=CACHE|localhost}:11211']</tt> .
  *
  * \subsection res_placeholders_sec Placeholders
  *

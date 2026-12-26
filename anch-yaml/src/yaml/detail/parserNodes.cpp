@@ -112,7 +112,12 @@ void
 Parser::typed(const Text& text, Tag tag) {
   Value& value = _node.value;
   resolve(text.view, _number, value);
-  value.copied = value.copied || text.copied;
+  if(_options.raw_scalars) {
+    value.text = text.view;
+    value.copied = text.copied;
+  } else {
+    value.copied = value.copied || text.copied;
+  }
   bool valid = true;
   switch(tag) {
   case Tag::NONE:
@@ -184,7 +189,7 @@ Parser::name() {
   if(_node.type != Node::Type::SCALAR) {
     failCollectionKey(_node.offset);
   }
-  const Value name = fieldName(_node.value, _name);
+  const Value name = _options.raw_scalars ? _node.value : fieldName(_node.value, _name);
   return {.text = name.copied ? _anchors.keep(name.text) : name.text, .offset = _node.offset};
 }
 

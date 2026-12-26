@@ -17,7 +17,6 @@ Fait
 
 Reste
 -----
-- fonction register pour la lib à utiliser pour lire un fichier à partir de son extension (anch-ini =>
-  .ini, .conf, .properties ; anch-json => .json ; anch-yaml => .yaml, .yml ; anch-xml => .xml ; ...)
+- autres formats que INI et YAML (.yaml et .yml, voir yaml.todo) : anch-json => .json, anch-xml => .xml
 - résolveur arg (arguments de ligne de commande) : nom protégé mais pas de résolveur enregistré
 - anch-ini : les espaces avant '=' font partie de la clé ("cle = valeur" donne la clé "cle ")

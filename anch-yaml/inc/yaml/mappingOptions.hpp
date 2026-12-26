@@ -26,7 +26,7 @@
 namespace anch::yaml {
 
   /*!
-   * \brief YAML mapping options: reading (limits)
+   * \brief YAML mapping options: reading (limits, texts of the scalars)
    *
    * Options have the same names as the anch-json ones ( \c anch::json::MappingOptions ) when they have the same
    * meaning.
@@ -56,6 +56,12 @@ namespace anch::yaml {
      * YAML 1.2, as the specification asks: \c yes , \c on or \c 010 do not have the value that a YAML 1.1 reader gives
      * them. Use \c false to refuse these documents ( \c UNSUPPORTED ). Default to \c true */
     bool accept_version_1_1 = true;
+
+    /*! Give the scalars as they are written in the document instead of their JSON text: numbers ( \c 007 , \c 0x1F ),
+     * booleans ( \c True ), null values ( \c ~ ) and names of the fields ( \c 1.50 ). Events have the same types, and
+     * the names are compared as they are written to find the duplicated fields. The conversion to JSON ignores this
+     * option. Default to \c false */
+    bool raw_scalars = false;
 
     /*! Size of the first read of an input stream, the next ones are larger. Default to \c 65536 */
     std::size_t buffer_size = 65536;

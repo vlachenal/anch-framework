@@ -82,7 +82,8 @@ namespace anch::yaml {
     anch::yaml::EventType getType() const noexcept;
 
     /*!
-     * Text getter: name of a \c EventType::FIELD , value of a \c EventType::STRING or a \c EventType::NUMBER
+     * Text getter: name of a \c EventType::FIELD , value of a \c EventType::STRING or a \c EventType::NUMBER (of any
+     * scalar with the option \ref MappingOptions::raw_scalars "raw_scalars" )
      *
      * \return the text (empty for the other events)
      */

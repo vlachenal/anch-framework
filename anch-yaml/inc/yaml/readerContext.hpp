@@ -90,6 +90,8 @@ namespace anch::yaml {
    * - Names of the fields are strings, converted as ECMAScript does: \c 200 is \c "200" , \c 1.50 is \c "1.5" , \c true
    *   is \c "true" and null is an empty name. Two fields with the same name are an error, raised at the latest at the
    *   end of the object.
+   * - With the option \ref MappingOptions::raw_scalars "raw_scalars" , texts of the scalars and names of the fields are
+   *   the ones of the document: \c 007 , \c True , \c 1.50 .
    * - Aliases are replaced by the events of the node they refer to. \c << is an ordinary name.
    * - The tags of the core schema ( \c !!str , \c !!int , \c !!float , \c !!bool , \c !!null , \c !!map , \c !!seq )
    *   are applied, a value which does not match its tag is an error. With another tag, a scalar is a string and the
@@ -205,7 +207,8 @@ namespace anch::yaml {
     anch::yaml::EventType event() const noexcept;
 
     /*!
-     * Text getter: name of a \c EventType::FIELD , value of a \c EventType::STRING or a \c EventType::NUMBER
+     * Text getter: name of a \c EventType::FIELD , value of a \c EventType::STRING or a \c EventType::NUMBER (of any
+     * scalar with the option \ref MappingOptions::raw_scalars "raw_scalars" )
      *
      * \return the text, valid until the next call of \ref next (empty for the other events)
      */

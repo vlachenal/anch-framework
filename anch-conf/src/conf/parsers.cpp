@@ -19,6 +19,7 @@
 */
 #include "conf/parsers.hpp"
 
+#include "detail/yaml.hpp"
 #include "ini/parser.hpp"
 
 using anch::conf::Parsers;
@@ -47,14 +48,14 @@ Parsers::Parsers(): _registry() {
   _protected = jsonExts;
   // Register anch::json parser for json extension and marked it as protected -
 #endif
-#ifdef ANCH_YAML
+#ifdef ANCH_CONF_YAML
   // Register anch::yaml parser for yaml and yml extensions and marked them as protected +
   std::set<std::string> yamlExts = {
     "yaml",
     "yml"
   };
-  // \todo register YAML parser
-  _protected = yamlExts;
+  registerParser(anch::conf::detail::mergeYaml, yamlExts);
+  _protected.insert(yamlExts.begin(), yamlExts.end());
   // Register anch::yaml parser for yaml and yml extensions and marked them as protected -
 #endif
 #ifdef ANCH_XML

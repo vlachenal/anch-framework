@@ -1,0 +1,9 @@
+# application.yaml
+anch::conf:
+  includes: [database, security]
+  default-profiles: [dev]
+
+server:
+  host: ${env=HOST|localhost}
+  port: 8080
+  url: http://${conf=server.host}:${conf=server.port}/

@@ -144,7 +144,9 @@ namespace anch::conf {
     /*!
      * Parse \ref Configuration from base name.\n
      * Configuration will load configuration files in this order:
-     *  - look for \<name\> file with registered extenions (default name to application ; ini, conf, cnf and properties extensions will always been registered) in folders
+     *  - look for \<name\> file (default name to application) in folders, with registered extensions in
+     *    alphabetical order: ini, conf, cnf and properties (INI files), yaml and yml (YAML files, when anch-conf is
+     *    built with anch-yaml), and the ones of the application (see \ref Parsers )
      *  - raise error when file is not found
      *  - load the first file found, which can not be a directory (others will be ignored)
      *  - load included files (\c anch::conf.includes , comma separated list in main file): an included
@@ -157,8 +159,8 @@ namespace anch::conf {
      *
      * \return the \ref Configuration
      *
-     * \throw anch::conf::ConfError on file open or resolution error (codes: CONF_NOT_FOUND, RES_NOT_FOUND,
-     *        NOT_RES, PARSING_ERROR, CYCLE)
+     * \throw anch::conf::ConfError on file open, YAML file parsing or resolution error (codes: CONF_NOT_FOUND,
+     *        NOT_READABLE, PARSING_ERROR, RES_NOT_FOUND, NOT_RES, CYCLE)
      * \throw anch::ini::ParserError INI file parser error
      */
     Configuration& load();

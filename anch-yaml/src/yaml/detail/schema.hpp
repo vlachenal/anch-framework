@@ -34,7 +34,8 @@ namespace anch::yaml::detail {
   struct Value {
     /*! Type: \c VNULL , \c TRUE , \c FALSE , \c NUMBER or \c STRING */
     anch::yaml::EventType type = anch::yaml::EventType::VNULL;
-    /*! Text of a string ; JSON text of a number, or \c .inf , \c -.inf , \c .nan ; empty for the other types */
+    /*! Text of a string ; JSON text of a number, or \c .inf , \c -.inf , \c .nan ; empty for the other types. Text of
+     * the document for all the types with the option \c raw_scalars . */
     std::string_view text = "";
     /*! The text is in a buffer: it is valid until the next scalar */
     bool copied = false;

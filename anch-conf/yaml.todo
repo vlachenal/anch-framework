@@ -1,0 +1,135 @@
+Fichiers YAML dans anch-conf (conception du 2026-12-26, validée le 2026-12-26)
+=============================================================================
+
+Demande : lire les fichiers de configuration .yaml et .yml, comme les .ini, .conf, .cnf et .properties. C'est la
+dernière suite prévue d'anch-yaml (anch-yaml/anch-yaml.todo), et sa place est réservée dans parsers.cpp.
+
+Existant
+--------
+- anch::conf::Parsers associe une extension à une fonction qui remplit une Section. Le choix des fichiers, les includes,
+  les profils et les placeholders ne dépendent pas du format.
+- anch::conf::Section est anch::ini::Section : des sous-sections et des valeurs, toutes des chaînes. Une liste est une
+  valeur dont les éléments sont séparés par des virgules (includes, default-profiles, writers des loggers, servers de
+  memcached).
+- anch-log, anch-sql, anch-msg et anch-cache lisent leur configuration dans ces sections : ils accepteront YAML sans
+  changement.
+
+Proposition
+-----------
+
+1. Correspondance entre YAML et les sections
+
+    anch::conf:
+      includes: [database, security]
+      default-profiles: [dev]
+
+    server:
+      host: ${env=HOST|localhost}
+      port: 8080
+      url: http://${conf=server.host}:${conf=server.port}/
+
+- Un objet est une section, un champ est une valeur. Une clé à points (server.port: 8080) est un chemin, comme en INI.
+- Une valeur garde le texte du fichier : 007, 0x1F, 1.10, True (Q3). null, ~ et une valeur absente donnent une valeur
+  vide, comme « clé= » en INI.
+- Une liste devient une valeur dont les éléments sont séparés par des virgules (Q2). Un objet ou une liste dans une
+  liste est une erreur, comme un élément qui contient une virgule.
+- Dans la cascade, les objets sont fusionnés ; les valeurs et les listes remplacent les précédentes.
+- Un fichier vide, ou qui ne contient que des commentaires, n'ajoute rien.
+- Sont des erreurs : une racine qui n'est pas un objet, plusieurs documents, un champ en double, une clé de fusion
+  (Q4).
+
+2. Choix des fichiers
+- L'ordre des extensions reste alphabétique : cnf, conf, ini, properties, yaml, yml. Si application.ini et
+  application.yaml sont dans le même dossier, le fichier INI est lu et l'autre est ignoré, comme aujourd'hui entre
+  deux extensions INI.
+- Les formats se mélangent : un fichier principal en INI peut inclure un fichier YAML, et inversement.
+- yaml et yml sont protégées, comme les extensions INI : une application qui enregistre son propre lecteur pour elles
+  aura l'erreur PARSER_PROTECTED (rupture, à noter dans le CHANGELOG).
+- Un dossier nommé application.yaml ou application.ini n'est pas pris pour un fichier de configuration (étape 1).
+
+3. Erreurs
+- Une anch::conf::ConfError (PARSING_ERROR) donne le fichier, la ligne et la colonne. Aucun type d'anch-yaml
+  n'apparaît dans l'API. Exemples :
+    ./application.yaml: line 3, column 2: a field does not have the indentation of the previous one
+    ./application.yaml: line 2, column 5: objects and arrays are not supported in an array
+    ./application.yaml: line 3, column 3: merge keys ('<<') are not supported
+- Un fichier illisible donne NOT_READABLE.
+- L'erreur « fichier non trouvé » cite les extensions enregistrées : on voit ainsi si YAML manque dans la construction.
+
+4. Construction (Q1)
+- anch-yaml devient une dépendance facultative et privée d'anch-conf, comme pour anch-oas : définition ANCH_CONF_YAML
+  quand la cible anch::yaml existe. Avec -DANCH_BUILD_YAML=OFF, anch-conf reste comme aujourd'hui.
+- anch-conf et anch-log sont ajoutés après anch-yaml dans le CMakeLists.txt racine. Aucun module placé entre les deux
+  ne dépend d'eux.
+- Code : src/conf/yaml.cpp et src/conf/detail/yaml.hpp (200 lignes), enregistrement dans parsers.cpp.
+
+5. Option d'anch-yaml (Q3)
+- MappingOptions::raw_scalars, false par défaut : les nombres, les booléens, null et les noms des champs gardent le
+  texte du document. anch-conf donne une valeur vide pour null. Moins de dix lignes de code dans l'analyseur.
+- toJson ignore cette option : 007 n'est pas un nombre JSON.
+
+6. Règles de YAML à rappeler dans la documentation
+- Un motif de log se met entre guillemets : « : » suivi d'un espace n'est pas permis dans un texte simple.
+- Entre accolades ou crochets, un placeholder se met entre guillemets : ["${env=HOST|localhost}"].
+- Une valeur qui commence par @, %, *, &, ! ou ` se met entre guillemets (mots de passe).
+- yes, no et on sont des textes : getValue<bool> les refuse, comme en INI.
+
+7. Tests
+- Les tests de la cascade sont lancés sur les fichiers INI, sur les mêmes fichiers en YAML et sur un mélange des deux.
+- Textes des valeurs, listes, valeurs vides, clés à points, alias ; remplacement d'une liste par un profil.
+- Chaque erreur : fichier, ligne, colonne et message. Dossier nommé comme un fichier de configuration.
+- anch-yaml : raw_scalars (valeurs, noms, alias, tags), toJson inchangé, option ajoutée au fuzzing.
+- Construction sans anch-yaml (en local, aucun job de la CI ne le fait), et test d'installation avec un fichier YAML.
+
+8. Documentation
+- anch-conf.dox : formats, correspondance, règles ci-dessus ; exemple application.yaml équivalent à application.ini,
+  vérifié par un test. Documentation de load et de Parsers, anch-yaml.dox (option), index.dox (dépendances), CHANGELOG,
+  cascade.todo et anch-yaml.todo (suite faite).
+
+Vérifications faites avec un prototype
+--------------------------------------
+- Cascade des tests écrite en YAML : mêmes sections et mêmes valeurs qu'en INI, aux espaces des listes près. Formats
+  mélangés (principal en INI, includes en YAML, profils dans les deux) : résultat identique.
+- Exemple d'anch-log avec sa configuration en YAML : mêmes lignes dans la console et dans le fichier.
+- Les 127 tests d'anch-ini, anch-conf, anch-log et anch-yaml passent.
+- Sans anch-yaml : construction et 27 tests d'anch-conf corrects, fichier YAML non trouvé.
+- Dépendance (Release, médiane de 300 démarrages) :
+    programme lié à anch-conf : 5 bibliothèques AnCH de plus (1,1 Mio), 1,3 ms -> 1,7 ms
+    programme lié à anch-log : 4 bibliothèques AnCH de plus (0,9 Mio), 1,7 ms -> 2,0 ms
+
+Vérifications de l'implémentation
+---------------------------------
+- Suite complète en debug ; modules concernés avec ASan / UBSan, Clang et Release ; construction sans anch-yaml ; test
+  d'installation avec des bibliothèques partagées et statiques.
+- Exemple d'anch-log : mêmes sections et mêmes lignes avec sa configuration en INI et en YAML.
+- raw_scalars : mêmes types d'événements et mêmes valeurs qu'en lecture normale (fuzzing ASan / UBSan, 880 000
+  exécutions). Coût pour les autres lectures : 0,05 % d'instructions en plus sur un document de 600 Ko.
+
+Hors périmètre
+--------------
+- Fichiers .json : le même lecteur lit déjà un texte JSON (essayé). Les enregistrer demanderait une ligne et des tests.
+- Lecture d'une liste en std::vector par l'API de Configuration. Écriture de fichiers de configuration.
+
+Étapes (branche conf-yaml, une PR en brouillon, relecture à chaque étape)
+-------------------------------------------------------------------------
+1. Quatre défauts trouvés pendant la conception, sans rapport avec YAML :
+   - anch-msg et anch-cache ignoraient les paramètres dont la clé contient un point (kafka.linger.ms) quand ils
+     venaient d'un fichier : anch-ini les range dans des sous-sections. Section::getAllValues les donne par chemin.
+   - SqlConnectionFactory plantait sans section anch::sql.
+   - anch-ini bouclait sans fin quand la lecture d'un fichier échouait (dossier nommé application.ini).
+   - Base64 (anch-crypto) avait la même boucle sur un flux.
+2. Fichiers YAML : cette conception (implémentée).
+
+Décisions (2026-12-26) : propositions retenues
+----------------------------------------------
+Q1. Le lecteur est dans anch-conf, avec une dépendance facultative. Un fichier YAML est lu sans rien ajouter dans
+    l'application, mais tout programme qui utilise anch-conf ou anch-log charge anch-yaml et ses dépendances (mesures
+    ci-dessus). Une bibliothèque séparée, à lier et à enregistrer dans l'application, a été écartée.
+Q2. Les listes sont jointes par des virgules : c'est ce que lisent déjà tous les modules. Avec des clés numérotées
+    (servers.0, servers.1), il faudrait changer chaque lecteur, et une liste plus courte dans un profil garderait la
+    fin de la précédente.
+Q3. Le texte des nombres est gardé tel quel, comme en INI : c'est le code qui lit la valeur qui choisit son type. Un
+    nombre que getValue<int> ne lit pas (0x1F, +1) est une erreur, pas une valeur fausse. Avec les nombres JSON que
+    donne anch-yaml, un code postal 01000 deviendrait 1000 sans avertissement, et la clé 1.10 deviendrait 1.1.
+Q4. Les clés de fusion (<<: *base) sont refusées, comme dans anch-oas. Les includes et les profils couvrent une partie
+    du besoin. Une option dans anch-yaml reste possible, dans une PR à part, utile aussi à anch-oas.
