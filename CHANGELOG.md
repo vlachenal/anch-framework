@@ -261,8 +261,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   without database: `createConnection` and `getPool` raise a `SqlException`.
 - anch-ini, anch-conf: the reading of a configuration file never ended when it failed, for example with a directory
   named `application.ini`. anch-ini now raises a `ParserError` (`NOT_READABLE`) and anch-conf ignores directories.
-- anch-crypto: `Base64` never ended when the reading of its input stream failed. It now stops, and `bad()` is `true` on
-  the stream.
+- anch-crypto: `Base64`, and in the experimental module the hash functions and the parallel cipher, never ended when the
+  reading of their input stream failed. They now stop, and `bad()` is `true` on the stream. The hash of a stream which
+  is already in error is no longer the previous one: it is the hash of an empty content.
+- anch-crypto: in the experimental module, the parallel decipher of incomplete or empty data in CBC mode could crash or
+  write wrong bytes, then refused valid data. The sequential one wrote 16 bytes of uninitialized memory when its input
+  stream could not be read.
 
 ## [0.4.0] - 2026-12-12
 

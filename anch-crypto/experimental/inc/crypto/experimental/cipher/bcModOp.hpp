@@ -111,7 +111,9 @@ namespace anch::crypto::experimental {
     // Methods +
   public:
     /*!
-     * Cipher input stream
+     * Cipher input stream.\n
+     * The stream is read until its end, or until a read error: the output is then incomplete, and \c bad() is \c true
+     * on the input stream.
      *
      * \param input the input stream to cipher
      * \param output the ouput stream to write in
@@ -120,11 +122,15 @@ namespace anch::crypto::experimental {
     void cipher(std::istream& input, std::ostream& output, const std::string& key);
 
     /*!
-     * Decipher input stream
+     * Decipher input stream.\n
+     * The stream is read until its end, or until a read error: the output is then incomplete, and \c bad() is \c true
+     * on the input stream.
      *
      * \param input the input stream to decipher
      * \param output the ouput stream to write in
      * \param key the decipher key
+     *
+     * \throw InvalidBlockException the last block is not complete (modes with padding). The other blocks are written.
      */
     void decipher(std::istream& input, std::ostream& output, const std::string& key);
 
@@ -374,7 +380,7 @@ namespace anch::crypto::experimental {
     for(std::size_t i = 1 ; i < _nbThread ; ++i) {
       ciph.push_back(Cipher(ciph[0]));
     }
-    while(!input.eof()) {
+    while(input) { // eof() is never true after a read error
       for(std::size_t i = 0 ; i < _nbThread ; ++i) {
 	input.read(reinterpret_cast<char*>(data[i].data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
 	std::streamsize nbRead = input.gcount();
@@ -420,6 +426,9 @@ namespace anch::crypto::experimental {
     std::array<uint8_t,Cipher::getBlockSize()> data;
     std::array<uint8_t,Cipher::getBlockSize()> cipherData;
     input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
+    if(input.bad()) { // there is nothing to decipher
+      return;
+    }
     std::streamsize nbRead = input.gcount();
     uint64_t index = 0;
     do {
@@ -446,9 +455,9 @@ namespace anch::crypto::experimental {
 								 std::ostream& output,
 								 const std::string& key,
 								 std::array<uint8_t,Cipher::getBlockSize()>& prevData) {
-    std::array<uint8_t,Cipher::getBlockSize()>* data = new std::array<uint8_t,Cipher::getBlockSize()>[_nbThread + 1];
-    std::array<uint8_t,Cipher::getBlockSize()>* result = new std::array<uint8_t,Cipher::getBlockSize()>[_nbThread];
-    std::size_t* nbWrite = new std::size_t[_nbThread];
+    std::vector<std::array<uint8_t,Cipher::getBlockSize()>> data(_nbThread + 1);
+    std::vector<std::array<uint8_t,Cipher::getBlockSize()>> result(_nbThread);
+    std::vector<std::size_t> nbWrite(_nbThread);
     uint64_t index = 0;
     std::deque<std::thread> threads;
     std::vector<Cipher> ciph;
@@ -457,7 +466,11 @@ namespace anch::crypto::experimental {
       ciph.push_back(Cipher(ciph[0]));
     }
     bool lastBlock = false;
+    _error = false;
     input.read(reinterpret_cast<char*>(data[0].data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
+    if(input.bad()) { // there is nothing to decipher
+      return;
+    }
     std::size_t nbRead = static_cast<std::size_t>(input.gcount());
     do {
       for(std::size_t i = 0, idx = 1 ; i < _nbThread ; ++i, ++idx) {
@@ -497,9 +510,6 @@ namespace anch::crypto::experimental {
     } while(!lastBlock);
 
     output.flush();
-    delete[] data;
-    delete[] result;
-    delete[] nbWrite;
   }
 
   template<typename Derived, typename Cipher>
@@ -526,6 +536,7 @@ namespace anch::crypto::experimental {
     try {
       nbWrite = decipherBlock(input, prevInput, nbRead, lastBlock, output, index, cipher);
     } catch(const InvalidBlockException& e) {
+      nbWrite = 0;
       _error = true;
     }
   }

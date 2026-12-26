@@ -84,7 +84,9 @@ namespace anch::crypto::experimental {
     const std::array<uint8_t,O>& digest(const uint8_t* data, std::size_t len);
 
     /*!
-     * Reset current hash context and compute hash for stream
+     * Reset current hash context and compute hash for stream.\n
+     * The stream is read until its end, or until a read error: the result is then the hash of an incomplete content,
+     * and \c bad() is \c true on the stream.
      *
      * \param stream the stream to hash
      *

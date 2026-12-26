@@ -388,6 +388,40 @@ testNoKeyStreamReuse() {
   anch::ut::assertTrue(cipher.substr(0, 16) != cipher.substr(16 * 65536, 16), "Key stream is reused after 65536 blocks");
 }
 
+/*!
+ * Text whose reading fails at its end, as the one of a device
+ */
+class FailingBuffer: public std::stringbuf {
+public:
+  using std::stringbuf::stringbuf;
+
+protected:
+  virtual int_type
+  underflow() override {
+    throw std::ios_base::failure("Read error");
+  }
+};
+
+void
+testReadError() {
+  const std::string key = "foobar    raboof";
+  const std::string plain(160, 'x');
+  const std::string expected = ctrCipher<AES128>(IV, key, plain, 1);
+  for(unsigned int nbThread : {1u, 4u}) {
+    CTR<AES128> ctr(IV, nbThread);
+    std::ostringstream output;
+    std::ifstream directory("."); // it can be opened, but not read
+    ctr.cipher(directory, output, key);
+    anch::ut::assertThat(directory.bad() && output.str().empty(), "Directory ciphered with {} thread(s)", nbThread);
+    // Blocks which have been read before the error are ciphered
+    FailingBuffer buffer(plain);
+    std::istream input(&buffer);
+    ctr.cipher(input, output, key);
+    anch::ut::assertThat(input.bad() && output.str() == expected,
+			 "Wrong data ciphered before a read error with {} thread(s)", nbThread);
+  }
+}
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -404,5 +438,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("nist-256", testNist256)
     .add("counter-wrap", testCounterWrap)
     .add("no-key-stream-reuse", testNoKeyStreamReuse)
+    .add("read-error", testReadError)
     ;
 }

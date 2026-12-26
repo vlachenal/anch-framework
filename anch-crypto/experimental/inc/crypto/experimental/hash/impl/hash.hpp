@@ -53,14 +53,11 @@ namespace anch::crypto::experimental {
   const std::array<uint8_t,O>&
   Hash<O,B>::digest(std::istream& stream) {
     reset();
-    if(stream) {
-      char data[1024];
-      while(!stream.eof()) {
-	stream.read(data, 1024);
-	addData(reinterpret_cast<uint8_t*>(data), static_cast<std::size_t>(stream.gcount()));
-      }
-      finalize();
+    char data[1024];
+    while(stream.read(data, sizeof(data)) || stream.gcount() > 0) { // eof() is never true after a read error
+      addData(reinterpret_cast<uint8_t*>(data), static_cast<std::size_t>(stream.gcount()));
     }
+    finalize();
     return digest();
   }
 
