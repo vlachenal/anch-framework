@@ -14,6 +14,9 @@ anch_add_executable(anch-json-scalar-test SOURCES testScalar.cpp LIBS ${test_lib
 add_test(NAME json-scalar-round-trip COMMAND anch-json-scalar-test -t scalar-round-trip)
 add_test(NAME json-scalar-errors COMMAND anch-json-scalar-test -t scalar-errors)
 add_test(NAME json-field-options COMMAND anch-json-scalar-test -t field-options)
+foreach(test IN ITEMS print-all numbers numbers-out-of-range invalid-numbers array-separators)
+  add_test(NAME json-reader-${test} COMMAND anch-json-reader -t reader-${test})
+endforeach()
 anch_add_executable(anch-json-bench SOURCES benchJson.cpp LIBS anch::json anch::cli)
 
 add_test(NAME lexer-bool-false COMMAND anch-json-lexer-test -t lexer-bool-false)

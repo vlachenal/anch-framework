@@ -102,6 +102,8 @@ namespace anch::json {
      *
      * \param type the event type
      * \param context the context for reading found value when needed
+     *
+     * \throw anch::json::MappingError invalid number, or number out of the range of \c double
      */
     JSONItem(anch::json::EventType type, anch::json::ReaderContext& context);
     // Constructors -

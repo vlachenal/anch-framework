@@ -25,6 +25,7 @@
 #include "json/lexer.hpp"
 #include "json/constants.hpp"
 #include "json/mappingError.hpp"
+#include "json/numberScanner.hpp"
 
 
 using anch::json::EventType;
@@ -43,15 +44,19 @@ JSONItem::JSONItem(EventType type, anch::json::ReaderContext& context): _type(ty
     break;
   case EventType::NUMBER:
     {
-      double value;
-      char* last = context.pbuf.data() + context.pbuf.size();
+      // std::from_chars reads numbers which JSON forbids ("1.", "-.5")
+      if(!anch::json::isJsonNumber(context.pbuf)) {
+	throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
+      }
+      double value = 0.;
+      const char* last = context.pbuf.data() + context.pbuf.size();
       auto res = std::from_chars(context.pbuf.data(), last, value);
-      if(res.ptr != last) {
-	if(res.ec == std::errc::result_out_of_range) {
-	  throw anch::json::MappingError(ErrorCode::POTENTIAL_OVERFLOW, context);
-	} else {
-	  throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
-	}
+      // On overflow, std::from_chars consumes every digit (ptr == last): error code has to be checked first
+      if(res.ec == std::errc::result_out_of_range) {
+	throw anch::json::MappingError(ErrorCode::POTENTIAL_OVERFLOW, context);
+      }
+      if(res.ec != std::errc() || res.ptr != last) {
+	throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
       }
       _value = value;
     }
@@ -229,6 +234,7 @@ Reader::parseArray() {
       anch::events::Observable<JSONItem>::notifyObservers(JSONItem(EventType::END_ARRAY, *this));
       break;
     }
+    throw MappingError(ErrorCode::UNEXPECTED_FIELD, *this);
   } while(true);
 }
 // Reader -
