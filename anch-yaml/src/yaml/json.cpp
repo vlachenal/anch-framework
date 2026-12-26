@@ -36,6 +36,19 @@ using anch::yaml::ReaderContext;
 namespace {
 
   /*!
+   * Options of the reader: the JSON texts of the scalars are needed
+   *
+   * \param options the options of the conversion
+   *
+   * \return the options
+   */
+  MappingOptions
+  readerOptions(MappingOptions options) noexcept {
+    options.raw_scalars = false;
+    return options;
+  }
+
+  /*!
    * Write a number
    *
    * \param reader the reader, on the number
@@ -126,13 +139,13 @@ namespace {
 
 void
 anch::yaml::toJson(std::string_view yaml, std::ostream& json, const MappingOptions& options) {
-  ReaderContext reader(yaml, options);
+  ReaderContext reader(yaml, readerOptions(options));
   convert(reader, json);
 }
 
 void
 anch::yaml::toJson(std::istream& yaml, std::ostream& json, const MappingOptions& options) {
-  ReaderContext reader(yaml, options);
+  ReaderContext reader(yaml, readerOptions(options));
   convert(reader, json);
 }
 

@@ -26,6 +26,8 @@ add_test(NAME base64-dec-binary COMMAND anch-base64-test -t base64-dec-binary)
 add_test(NAME base64-nopadding COMMAND anch-base64-test -t base64-nopadding)
 add_test(NAME base64-dec-invalid COMMAND anch-base64-test -t base64-dec-invalid)
 add_test(NAME base64-stream COMMAND anch-base64-test -t base64-stream)
+add_test(NAME base64-read-error COMMAND anch-base64-test -t base64-read-error)
+set_tests_properties(base64-read-error PROPERTIES TIMEOUT 10) # a stream which can not be read was read endlessly
 add_test(NAME base64url-vectors COMMAND anch-base64-test -t base64url-vectors)
 add_test(NAME base64url-strict COMMAND anch-base64-test -t base64url-strict)
 add_test(NAME UUID-MD5 COMMAND anch-crypto-uuid-test -t MD5)

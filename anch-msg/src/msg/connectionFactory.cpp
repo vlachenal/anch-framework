@@ -170,7 +170,7 @@ ConnectionFactory::ConnectionFactory(const anch::conf::Section& section): _confi
   for(const auto& [name, connection] : section.getSections()) {
     ConnectionConfiguration configuration;
     configuration.name = name;
-    for(const auto& [key, value] : connection.getValues()) {
+    for(const auto& [key, value] : connection.getAllValues()) { // kafka.linger.ms is in subsections
       if(key == "driver") {
 	configuration.driver = value;
       } else {

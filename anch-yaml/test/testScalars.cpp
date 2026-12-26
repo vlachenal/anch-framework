@@ -23,8 +23,49 @@
 #include "ut/unit.hpp"
 #include "values.hpp"
 
+using anch::yaml::ErrorCode;
+using anch::yaml::EventType;
 using anch::yaml::test::expect;
 using anch::yaml::test::refuse;
+
+/*!
+ * Check the scalars and the names of a text, given as they are written
+ *
+ * \param yaml the text
+ * \param expected the type and the text of each one, separated by spaces: "field:a number:007"
+ */
+void
+expectRaw(std::string_view yaml, std::string_view expected) {
+  anch::yaml::ReaderContext reader(yaml, {.raw_scalars = true});
+  std::string found;
+  while(reader.next() != EventType::END_STREAM) {
+    switch(reader.event()) {
+    case EventType::VNULL:
+      found += " null:";
+      break;
+    case EventType::TRUE:
+      found += " true:";
+      break;
+    case EventType::FALSE:
+      found += " false:";
+      break;
+    case EventType::FIELD:
+      found += " field:";
+      break;
+    case EventType::NUMBER:
+      found += " number:";
+      break;
+    case EventType::STRING:
+      found += " string:";
+      break;
+    default:
+      anch::ut::assertThat(reader.text().empty(), "'{}': unexpected text '{}'", yaml, reader.text());
+    }
+    found += reader.text();
+  }
+  found.erase(0, 1);
+  anch::ut::assertThat(found == expected, "'{}': '{}' expected, '{}' found", yaml, expected, found);
+}
 
 void
 testTypes() {
@@ -110,6 +151,31 @@ testTags() {
   refuse("- !a !b c", "1:6");
   refuse("- !a\n  !b c", "2:3");
   refuse("- !a\"b\"", "1:5");
+}
+
+void
+testRaw() {
+  const anch::yaml::MappingOptions raw{.raw_scalars = true};
+  expectRaw("[~, null, Null, True, FALSE, false, yes]",
+	    "null:~ null:null null:Null true:True false:FALSE false:false string:yes");
+  expectRaw("-\n- ''\n- \"a\\x62\"\n- a\n  b\n", "null: string: string:ab string:a b");
+  expectRaw("[007, +1, .5, 1., 1.50, 1E+3, -0, 0x1F, 0o17, +.Inf, .NaN]",
+	    "number:007 number:+1 number:.5 number:1. number:1.50 number:1E+3 number:-0 number:0x1F number:0o17 "
+	    "number:+.Inf number:.NaN");
+  // Names
+  expectRaw("{1.50: a, 0x10: b, True: c, null: d, ~: e}",
+	    "field:1.50 string:a field:0x10 string:b field:True string:c field:null string:d field:~ string:e");
+  expectRaw(": a", "field: string:a");
+  expect("{1.5: a, 1.50: b, 'true': c, True: d}", R"({"1.5":"a","1.50":"b","true":"c","True":"d"})", raw);
+  refuse("{1.50: a, '1.50': b}", "1:11", ErrorCode::DUPLICATED_FIELD, raw);
+  // Tags: the type is checked, the text is kept
+  expectRaw("[!!int 0x1F, !!int '012', !!float 1, !!bool 'True', !!null '', !!str 007, !local 007]",
+	    "number:0x1F number:012 number:1 true:True null: string:007 string:007");
+  refuse("!!int 1.5", "1:7", ErrorCode::INVALID_FORMAT, raw);
+  // Aliases: value, name, in an array
+  expectRaw("a: &a 007\n*a : *a\nb: &b [0x1F, True, ~]\nc: *b\n",
+	    "field:a number:007 field:007 number:007 field:b number:0x1F true:True null:~ "
+	    "field:c number:0x1F true:True null:~");
 }
 
 void
@@ -217,6 +283,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("numbers", testNumbers)
     .add("names", testNames)
     .add("tags", testTags)
+    .add("raw", testRaw)
     .add("plain", testPlain)
     .add("quoted", testQuoted)
     .add("block", testBlock);

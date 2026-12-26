@@ -250,6 +250,21 @@ testFactory() {
 }
 
 void
+testFactorySection() {
+  anch::conf::Section section;
+  section.section("sessions").putValue("driver", "memory").putValue("ttl", "1000");
+  section.section("sessions").section("client").putValue("name", "app"); // client.name=app in a file
+  section.section("ignored").putValue("ttl", "1000");
+  const StoreFactory factory(section);
+  const StoreConfiguration& sessions = factory.configuration("sessions");
+  anch::ut::assertThat(sessions.driver == "memory", "Unexpected driver {}", sessions.driver);
+  anch::ut::assertThat(sessions.parameters.size() == 2, "{} parameters found instead of 2", sessions.parameters.size());
+  anch::ut::assertTrue(sessions.parameter("ttl") == "1000", "Unexpected ttl parameter");
+  anch::ut::assertTrue(sessions.parameter("client.name") == "app", "Unexpected client.name parameter");
+  expectError([&factory]() { factory.configuration("ignored"); }, "Configuration without driver");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH remote cache tests")
@@ -262,5 +277,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("remote-failures", testFailures)
     .add("remote-get-or-load", testGetOrLoad)
     .add("remote-factory", testFactory)
+    .add("remote-factory-section", testFactorySection)
     ;
 }

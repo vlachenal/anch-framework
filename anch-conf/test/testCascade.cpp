@@ -20,6 +20,7 @@
 #include "conf/configuration.hpp"
 
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 
 #include "ut/assert.hpp"
@@ -28,11 +29,15 @@
 using anch::conf::Configuration;
 
 const Configuration* conf;
+std::filesystem::path directory;
 
 void
 startup() {
   ::unsetenv("ANCH_PROFILES"); // default profiles are used
-  conf = &Configuration::loader().name("cascade").load();
+  const char* const folder = std::getenv("ANCH_TEST_FOLDER"); // same files in another format
+  directory = std::filesystem::path(folder == NULL ? "." : folder) / "cascade-db.conf";
+  std::filesystem::create_directory(directory); // found before the cascade-db file
+  conf = &Configuration::loader().name("cascade").folders({directory.parent_path()}).load();
 }
 
 void
@@ -45,6 +50,12 @@ void
 testIncludes() {
   check("name", "main");
   check("inc", "yes");
+  check("db", "yes");
+}
+
+void
+testDirectory() {
+  anch::ut::assertThat(std::filesystem::is_directory(directory), "{} directory expected", directory.string());
   check("db", "yes");
 }
 
@@ -72,9 +83,10 @@ void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH conf cascade unit tests")
-    .description("Test includes, default profiles and profiles order")
+    .description("Test includes, default profiles and profiles order, with files in INI and YAML formats")
     .initialize(startup)
     .add("includes", testIncludes)
+    .add("directory", testDirectory)
     .add("profiles", testProfiles)
     .add("values", testValues)
     .add("section", testSection)

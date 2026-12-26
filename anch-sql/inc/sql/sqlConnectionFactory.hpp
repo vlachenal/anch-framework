@@ -70,7 +70,10 @@ namespace anch::sql {
   private:
     /*!
      * \ref SqlConnectionFactory private constructor.\n
-     * Read databases configuration file and create database configurations.
+     * Read databases configuration file and create database configurations (none when there is no \c anch::sql
+     * section).
+     *
+     * \throw anch::conf::ConfError when the configuration has not been loaded
      */
     SqlConnectionFactory();
 
@@ -98,6 +101,8 @@ namespace anch::sql {
      * \param name the connection name
      *
      * \return the SQL database connection
+     *
+     * \throw anch::sql::SqlException when the configuration does not exist or when the connection fails
      */
     Connection* createConnection(const std::string& name);
 
@@ -107,6 +112,8 @@ namespace anch::sql {
      * \param name the pool name
      *
      * \return the pool
+     *
+     * \throw anch::sql::SqlException when the pool does not exist
      */
     SqlConnectionPool& getPool(const std::string& name);
     // Methods -

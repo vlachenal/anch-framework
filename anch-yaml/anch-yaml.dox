@@ -53,6 +53,9 @@
  *   64 bits are rounded to the nearest \c double ).
  * - Names of fields are strings, converted as ECMAScript does: \c 200 is \c "200" , \c 1.50 is \c "1.5" , null is an
  *   empty name. Two fields of an object which have the same name are an error, \c 200 and \c "200" included.
+ * - The pull reader and the SAX reader give the scalars and the names as they are written ( \c 007 , \c 0x1F ,
+ *   \c True , \c 1.50 ) with the option \ref anch::yaml::MappingOptions::raw_scalars "raw_scalars" , for applications
+ *   whose values are texts, such as \ref page_res "anch-conf" .
  * - Aliases are replaced by the value of their node. \c << is an ordinary name: objects are not merged.
  * - The tags of the core schema ( \c !!str , \c !!int , \c !!float , \c !!bool , \c !!null , \c !!map , \c !!seq )
  *   are applied, and a value which does not match its tag is an error. With another tag, a scalar is a string and the

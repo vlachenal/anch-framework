@@ -63,6 +63,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: the SAX reader (`anch::json::Reader`) refuses invalid documents that it accepted, as the deserialization
   of objects does: any other character than `,` between the values of an array (`[1;2]` gave 1 and 2, now
   `UNEXPECTED_FIELD`) and numbers without digit before or after the dot (`1.`, `-.5`, `1.e5`, now `INVALID_FORMAT`).
+- anch-conf: the `yaml` and `yml` extensions are read by anch-conf when it is built with anch-yaml: an application can
+  not register its own parser for them (`PARSER_PROTECTED`), and a file with these extensions, which was ignored, is
+  now read as the other configuration files.
 
 ### Added
 
@@ -140,15 +143,20 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   transport, and a client generated with the `templates` option and instantiated on it calls the protocol without a
   virtual call per value.
 - anch-rest: `Response::content() &&`, body of an expiring response moved out without copy.
+- anch-ini: `Section::getAllValues`, values of a section and of its subsections by path.
 - anch-yaml (target `anch::yaml`, option `ANCH_BUILD_YAML`), YAML 1.2 reader without external library. The whole syntax
   is read, except objects and arrays used as names of fields:
   - conversion to JSON (`anch::yaml::toJson`), from a text or an input stream, to a string or an output stream;
   - pull reader (`anch::yaml::ReaderContext`): events in the data model of JSON, types of the YAML 1.2 core schema,
-    tags, anchors and aliases, several documents;
+    tags, anchors and aliases, several documents, scalars as they are written (`raw_scalars` option);
   - SAX reader (`anch::yaml::Reader`: `YAMLItem`, read bytes and `MappingError` notified to `anch::events` observers);
   - errors with their line and column, duplicated names refused, limits for untrusted documents
     (`anch::yaml::MappingOptions`: payload, depth, expansion of the aliases). Checked with the YAML Test Suite, fuzzed
     by `yaml`.
+- anch-conf: configuration files in YAML format (`yaml` and `yml` extensions) when anch-conf is built with anch-yaml,
+  which becomes a private dependency. Main file, included files and profiles can be in YAML and in INI: objects are
+  sections, values are the texts of the file, arrays are the lists separated by commas. Errors give the file, the line
+  and the column.
 - anch-oas: OpenAPI documents in YAML format, read by `anch::oas::parse` and `anch-oas-gen` when anch-oas is built with
   anch-yaml. The format is found from the content (a JSON document starts with `{`). Errors give the line, the column
   and the path of the value ; merge keys (`<<`) are refused.
@@ -227,6 +235,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   shared copy) ; the nginx bridge reuses the reading and writing areas of each thread. Request of one object about
   40 % faster (2.1 µs to 1.3 µs, 50 memory allocations to 19 ; by the nginx bridge 2.4 µs to 1.5 µs), creation 30 %,
   unknown object 50 %, unknown path 8 times (2.3 µs to 0.29 µs, 22 memory allocations to 4).
+- anch-conf: the error raised when a file is not found gives the registered extensions.
 
 ### Fixed
 
@@ -245,6 +254,15 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: the SAX reader (`anch::json::Reader`) notified an undefined value for a number out of the range of
   `double` (`1e400`, `1e-400`). `POTENTIAL_OVERFLOW` is notified to the error observers, the error that the
   deserialization of objects raises.
+- anch-msg, anch-cache: driver parameters whose key contains `.` (`kafka.linger.ms`) were ignored, without error, when
+  they were read from a configuration file. A Kafka configuration with an unknown `kafka.<property>` is now refused, as
+  documented.
+- anch-sql: `SqlConnectionFactory` crashed when the configuration had no `anch::sql` section. The factory is now created
+  without database: `createConnection` and `getPool` raise a `SqlException`.
+- anch-ini, anch-conf: the reading of a configuration file never ended when it failed, for example with a directory
+  named `application.ini`. anch-ini now raises a `ParserError` (`NOT_READABLE`) and anch-conf ignores directories.
+- anch-crypto: `Base64` never ended when the reading of its input stream failed. It now stops, and `bad()` is `true` on
+  the stream.
 
 ## [0.4.0] - 2026-12-12
 

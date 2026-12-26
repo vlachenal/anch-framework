@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "sql/connection.hpp"
+#include "sql/sqlConnectionFactory.hpp"
 #include "sql/builder/clauses.hpp"
 #include "sql/builder/sqlFunctions.hpp"
 #include "sql/placeholders.hpp"
@@ -34,6 +35,7 @@
 #include <utility>
 #include <vector>
 
+#include "conf/configuration.hpp"
 #include "resourcePool.hpp"
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
@@ -42,6 +44,7 @@ using anch::sql::Connection;
 using anch::sql::Parameters;
 using anch::sql::PreparedStatement;
 using anch::sql::ResultSet;
+using anch::sql::SqlConnectionFactory;
 using anch::sql::SqlException;
 
 // Described type (anch::Mapping) bound by fieldsOf +
@@ -903,6 +906,25 @@ testStatementCacheSize() {
 }
 
 void
+testFactoryWithoutDatabase() {
+  anch::conf::Configuration::loader().name("db_none").load();
+  SqlConnectionFactory& factory = SqlConnectionFactory::getInstance();
+  for(const bool pool : {false, true}) {
+    try {
+      if(pool) {
+	factory.getPool("missing");
+      } else {
+	std::unique_ptr<Connection>(factory.createConnection("missing"));
+      }
+      anch::ut::fail("A missing configuration should raise an exception");
+    } catch(const SqlException& e) {
+      anch::ut::assertThat(std::string(e.what()).find("missing does not exist") != std::string::npos,
+			   "Unexpected error '{}'", e.what());
+    }
+  }
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH SQL connection errors unit tests")
@@ -931,5 +953,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("statement-cache-nested-same-query", testStatementCacheNestedSameQuery)
     .add("statement-cache-invalidated", testStatementCacheInvalidated)
     .add("statement-cache-size", testStatementCacheSize)
+    .add("factory-without-database", testFactoryWithoutDatabase)
     ;
 }

@@ -7,7 +7,8 @@ foreach(test IN ITEMS basic put-if-absent lru weight expire-after-write expire-a
 endforeach()
 
 anch_add_executable(anch-cache-remote-test SOURCES testRemoteCache.cpp LIBS anch::cache anch::ut)
-foreach(test IN ITEMS basic keys ttl put-if-absent invalid-value failures get-or-load factory)
+foreach(test IN ITEMS basic keys ttl put-if-absent invalid-value failures get-or-load factory
+    factory-section)
   add_test(NAME anch-cache-remote-${test} COMMAND anch-cache-remote-test -t remote-${test})
 endforeach()
 

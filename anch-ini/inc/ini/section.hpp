@@ -21,6 +21,7 @@
 
 #include "anch-ini-export.hpp"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <optional>
@@ -95,6 +96,15 @@ namespace anch::ini {
      * \return the values
      */
     const std::map<std::string, std::string>& getValues() const;
+
+    /*!
+     * Get the values of the section and of its subsections
+     *
+     * \return the values by path ( \c key , \c subsection.key ), from this section
+     *
+     * \since 0.5
+     */
+    std::map<std::string, std::string, std::less<>> getAllValues() const;
 
     /*!
      * Get value from path.\n

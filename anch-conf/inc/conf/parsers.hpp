@@ -48,7 +48,9 @@ namespace anch::conf {
   /*!
    * \brief Parsers registry
    *
-   * Provides singleton class with manage parsers registry by file extension
+   * Provides singleton class with manage parsers registry by file extension.\n
+   * The parsers of the framework are registered and can not be replaced: INI files ( \c ini , \c conf , \c cnf and
+   * \c properties ) and YAML files ( \c yaml and \c yml , when anch-conf is built with anch-yaml).
    *
    * \since 0.1
    *
@@ -106,7 +108,7 @@ namespace anch::conf {
      * \param parser the parser to register
      * \param extensions the extensions to associate to the parser
      *
-     * \throw anch::conf::ConfError when extension as already been registered
+     * \throw anch::conf::ConfError when an extension has a parser of the framework (code: PARSER_PROTECTED)
      */
     Parsers& registerParser(Parser parser, const std::set<std::string>& extensions);
 

@@ -131,7 +131,7 @@ StoreFactory::StoreFactory(const anch::conf::Section& section): StoreFactory() {
   for(const auto& [name, store] : section.getSections()) {
     StoreConfiguration configuration;
     configuration.name = name;
-    for(const auto& [key, value] : store.getValues()) {
+    for(const auto& [key, value] : store.getAllValues()) { // a key which contains '.' is in subsections
       if(key == "driver") {
 	configuration.driver = value;
       } else {

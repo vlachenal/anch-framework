@@ -43,7 +43,7 @@ namespace anch::yaml {
    *
    * \param yaml the text of the document
    * \param json the output stream. It has received the beginning of the JSON text when an error is raised.
-   * \param options the options (limits)
+   * \param options the options (limits ; \ref MappingOptions::raw_scalars "raw_scalars" is ignored)
    *
    * \throw anch::yaml::MappingError on invalid document, on limit, or on document which JSON can not have
    *

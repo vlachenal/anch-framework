@@ -45,6 +45,7 @@
 #include "xml/writerContext.hpp"
 #endif
 #ifdef ANCH_TEST_YAML
+#include "conf/parsers.hpp"
 #include "events/observer.hpp"
 #include "yaml/json.hpp"
 #include "yaml/reader.hpp"
@@ -89,6 +90,8 @@
 #endif
 
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -184,6 +187,15 @@ main() {
     reader.itemObs().addObserver(fields);
     reader.parse();
     check(fields.names == "id name ", "anch-yaml SAX reader: " + fields.names);
+    // YAML files of anch-conf
+    const std::filesystem::path path = std::filesystem::temp_directory_path()
+      / ("anch-install-test-" + pet.id.toString() + ".yaml");
+    std::ofstream(path) << "server:\n  ports: [8080, 8081]\n";
+    anch::conf::Section section;
+    anch::conf::Parsers::getInstance().getParser("yaml")(path, section);
+    std::filesystem::remove(path);
+    const std::string ports = section.getValue<std::string>("server.ports").value_or("<none>");
+    check(ports == "8080,8081", "anch-conf YAML file: " + ports);
   }
 #endif
 #ifdef ANCH_TEST_JWT

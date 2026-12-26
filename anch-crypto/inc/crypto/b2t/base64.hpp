@@ -34,6 +34,9 @@ namespace anch::crypto {
    *
    * \ref Base64 is a common algorithm to encode binary data into text.
    *
+   * Input streams are read until their end, or until a read error: the result is then incomplete, and \c bad() is
+   * \c true on the stream.
+   *
    * \since 0.1
    *
    * \author Vincent Lachenal

@@ -28,6 +28,7 @@
 #include "conf/parsers.hpp"
 #include "conf/placeholders.hpp"
 
+using anch::conf::ConfError;
 using anch::conf::Configuration;
 using anch::conf::Section;
 using anch::conf::Parsers;
@@ -88,7 +89,8 @@ selectConfFile(const std::vector<std::string>& folders, const std::string& name)
     for(auto riter = parsers.getParsers().begin() ; riter != parsers.getParsers().end() ; ++riter) { // look for extension
       std::filesystem::path check(*fiter);
       check /= std::filesystem::path(name + "." + riter->first);
-      if(std::filesystem::exists(check)) { // when found return file
+      const std::filesystem::file_status status = std::filesystem::status(check);
+      if(std::filesystem::exists(status) && !std::filesystem::is_directory(status)) { // when found return file
 	ConfFile conf;
 	conf.file = check;
 	conf.parser = &riter->second;
@@ -97,6 +99,26 @@ selectConfFile(const std::vector<std::string>& folders, const std::string& name)
     }
   }
   return std::optional<ConfFile>();
+}
+
+/*!
+ * Error raised when a file has not been found. The extensions show if anch-conf has been built with anch-yaml.
+ *
+ * \param file the file, without extension
+ *
+ * \return the error
+ */
+static ConfError
+notFound(const std::string& file) {
+  std::ostringstream oss;
+  oss << file << " has not been found with registered extensions (";
+  const char* separator = "";
+  for(const auto& [extension, parser] : Parsers::getInstance().getParsers()) {
+    oss << separator << extension;
+    separator = ", ";
+  }
+  oss << ')';
+  return ConfError(oss.str(), ConfError::ErrorCode::CONF_NOT_FOUND);
 }
 
 
@@ -147,9 +169,7 @@ Configuration::load() {
   // Main file +
   std::optional<ConfFile> conf = selectConfFile(_folders, _name);
   if(!conf.has_value()) {
-    std::ostringstream oss;
-    oss << "File " << _name << " has not been found with registered extensions";
-    throw ConfError(oss.str(), ConfError::ErrorCode::CONF_NOT_FOUND);
+    throw notFound("File " + _name);
   }
   std::invoke(*conf->parser, conf->file, _root);
   // Main file -
@@ -163,9 +183,7 @@ Configuration::load() {
   for(const std::string& inc: _includes) {
     conf = selectConfFile(_folders, inc);
     if(!conf.has_value()) {
-      std::ostringstream oss;
-      oss << "Included file " << inc << " has not been found with registered extensions";
-      throw ConfError(oss.str(), ConfError::ErrorCode::CONF_NOT_FOUND);
+      throw notFound("Included file " + inc);
     }
     std::invoke(*conf->parser, conf->file, _root);
   }

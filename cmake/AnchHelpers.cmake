@@ -195,13 +195,15 @@ function(anch_install_executable target)
   install(TARGETS ${target} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endfunction()
 
-# Copy test fixtures in current binary directory (tests are run from there).
+# Copy test fixtures in current binary directory (tests are run from there), or in one of its sub-directories.
 #
-# anch_copy_test_files(<file>...)
+# anch_copy_test_files([DESTINATION <directory>] <file>...)
 function(anch_copy_test_files)
-  foreach(file IN LISTS ARGN)
+  cmake_parse_arguments(PARSE_ARGV 0 ARG "" "DESTINATION" "")
+  cmake_path(APPEND CMAKE_CURRENT_BINARY_DIR ${ARG_DESTINATION} OUTPUT_VARIABLE directory)
+  foreach(file IN LISTS ARG_UNPARSED_ARGUMENTS)
     get_filename_component(name ${file} NAME)
-    configure_file(${file} ${CMAKE_CURRENT_BINARY_DIR}/${name} COPYONLY)
+    configure_file(${file} ${directory}/${name} COPYONLY)
   endforeach()
 endfunction()
 # Tests -

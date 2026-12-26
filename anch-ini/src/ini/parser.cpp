@@ -183,13 +183,15 @@ anch::ini::merge(const std::filesystem::path& path, anch::ini::Section& section)
 
   // Parse file +
   Section* current = &section;
-  std::string out;
-  do {
-    std::getline(file, out);
-    current = parseLine(out, *current, section, file);
-    out.clear();
-
-  } while(!file.eof());
+  std::string line;
+  while(std::getline(file, line)) {
+    current = parseLine(line, *current, section, file);
+  }
+  if(file.bad()) { // the reading has failed before the end of the file: a directory can be opened, but not read
+    std::ostringstream oss;
+    oss << "Can not read " << path;
+    throw ParserError(oss.str(), ParserError::ErrorCode::NOT_READABLE);
+  }
   // Parse file -
 
   file.close();

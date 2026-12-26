@@ -46,7 +46,39 @@ add_test(NAME anch-conf-resolution-watchdog COMMAND anch-conf-resolution-test -t
 add_test(NAME anch-conf-resolution-literal COMMAND anch-conf-resolution-test -t literal)
 add_test(NAME anch-conf-resolution-syntax COMMAND anch-conf-resolution-test -t syntax)
 add_test(NAME anch-conf-cascade-includes COMMAND anch-conf-cascade-test -t includes)
+add_test(NAME anch-conf-cascade-directory COMMAND anch-conf-cascade-test -t directory)
 add_test(NAME anch-conf-cascade-profiles COMMAND anch-conf-cascade-test -t profiles)
 add_test(NAME anch-conf-cascade-values COMMAND anch-conf-cascade-test -t values)
 add_test(NAME anch-conf-cascade-section COMMAND anch-conf-cascade-test -t section)
+
+# YAML files +
+if(TARGET anch::yaml)
+  anch_add_executable(anch-conf-yaml-test SOURCES testYaml.cpp LIBS ${test_libs})
+  foreach(test IN ITEMS values sections arrays merge errors parsers)
+    add_test(NAME anch-conf-yaml-${test} COMMAND anch-conf-yaml-test -t ${test})
+  endforeach()
+
+  # Same cascade as the INI files, in YAML then in both formats
+  anch_copy_test_files(DESTINATION yaml
+    yaml/cascade.yaml
+    yaml/cascade-inc.yaml
+    yaml/cascade-db.yml
+    yaml/cascade-p1.yaml
+    yaml/cascade-p2.yaml
+    yaml/cascade-inc-p1.yaml)
+  anch_copy_test_files(DESTINATION mixed
+    cascade.ini
+    yaml/cascade-inc.yaml
+    cascade-db.ini
+    yaml/cascade-p1.yaml
+    cascade-p2.ini
+    yaml/cascade-inc-p1.yaml)
+  foreach(folder IN ITEMS yaml mixed)
+    foreach(test IN ITEMS includes directory profiles values section)
+      add_test(NAME anch-conf-cascade-${folder}-${test} COMMAND anch-conf-cascade-test -t ${test})
+      set_tests_properties(anch-conf-cascade-${folder}-${test} PROPERTIES ENVIRONMENT ANCH_TEST_FOLDER=${folder})
+    endforeach()
+  endforeach()
+endif()
+# YAML files -
 

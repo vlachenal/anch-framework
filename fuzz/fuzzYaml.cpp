@@ -19,8 +19,9 @@
 */
 /*
  * YAML reader fuzzer: the events of a text are balanced and have increasing positions ; the SAX reader gives the same
- * ones (or the same error) when the text is a stream ; written in JSON, they are read again as the same events, and the
- * JSON is read by anch-json ; the conversion to JSON gives the same JSON text.
+ * ones (or the same error) when the text is a stream ; the scalars given as they are written have the same types and
+ * values ; written in JSON, the events are read again as the same events, and the JSON is read by anch-json ; the
+ * conversion to JSON gives the same JSON text.
  */
 #include "events/observer.hpp"
 #include "json/lexer.hpp"
@@ -29,6 +30,7 @@
 #include "yaml/reader.hpp"
 #include "yaml/readerContext.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <sstream>
@@ -38,12 +40,14 @@
 
 namespace {
 
+  using anch::yaml::ErrorCode;
   using anch::yaml::EventType;
 
   /*! Events of a text, and its error */
   struct Events {
     std::vector<std::pair<EventType, std::string>> items;
     std::string error;
+    ErrorCode code = ErrorCode::UNKNOWN;
     bool operator==(const Events&) const = default;
   };
 
@@ -70,6 +74,7 @@ namespace {
     handle(const anch::events::Event<anch::yaml::MappingError>& event) noexcept override {
       check(events.error.empty());
       events.error = event.body.what();
+      events.code = event.body.getErrorCode();
     }
   };
 
@@ -88,8 +93,9 @@ namespace {
     void
     add(const anch::yaml::ReaderContext& reader) {
       const EventType event = reader.event();
+      const bool scalar = event == EventType::VNULL || event == EventType::TRUE || event == EventType::FALSE;
       const bool text = event == EventType::FIELD || event == EventType::STRING || event == EventType::NUMBER;
-      check(text || reader.text().empty());
+      check(text || (scalar && reader.options().raw_scalars) || reader.text().empty());
       check(std::pair(reader.line(), reader.column()) >= std::pair(_line, _column));
       _line = reader.line();
       _column = reader.column();
@@ -137,6 +143,7 @@ namespace {
       check(reader.next() == EventType::END_STREAM);
     } catch(const anch::yaml::MappingError& err) {
       events.error = err.what();
+      events.code = err.getErrorCode();
       try {
 	reader.next();
 	std::abort(); // the reader can not continue after an error
@@ -145,6 +152,48 @@ namespace {
       }
     }
     return events;
+  }
+
+  /*!
+   * Check a scalar or the name of a field given as it is written: read alone, it gives the event
+   *
+   * \param written the text of the document
+   * \param event the event of the document
+   */
+  void
+  checkWritten(const std::string& written, const std::pair<EventType, std::string>& event) {
+    if(written == event.second) { // a string for example
+      return;
+    }
+    const bool field = event.first == EventType::FIELD;
+    const std::string yaml = (field ? "? " : "") + written;
+    anch::yaml::ReaderContext reader(yaml);
+    reader.next();
+    if(field) {
+      reader.next();
+    }
+    check(reader.event() == event.first && reader.text() == event.second);
+  }
+
+  /*!
+   * Check the events of a text whose scalars are given as they are written: same types and values, until an error about
+   * the names of the fields or the size of the aliases, which are not the same ones
+   */
+  void
+  checkRaw(std::string_view yaml, anch::yaml::MappingOptions options, const Events& events) {
+    options.raw_scalars = true;
+    anch::yaml::ReaderContext reader(yaml, options);
+    const Events raw = read(reader);
+    const auto differs = [](const Events& found) {
+      return found.code == ErrorCode::DUPLICATED_FIELD || found.code == ErrorCode::POTENTIAL_OVERFLOW;
+    };
+    check(differs(raw) || differs(events)
+	  || (raw.error == events.error && raw.items.size() == events.items.size()));
+    const std::size_t size = std::min(raw.items.size(), events.items.size());
+    for(std::size_t i = 0 ; i < size ; ++i) {
+      check(raw.items[i].first == events.items[i].first);
+      checkWritten(raw.items[i].second, events.items[i]);
+    }
   }
 
   /*!
@@ -220,7 +269,7 @@ namespace {
       const std::size_t aliases = yaml.contains('*') ? options.max_alias_expansion : 0;
       check(json.size() <= 6 * (yaml.size() + aliases) + 4);
     } catch(const anch::yaml::MappingError& err) {
-      check(!valid && err.getErrorCode() == anch::yaml::ErrorCode::UNSUPPORTED);
+      check(!valid && err.getErrorCode() == ErrorCode::UNSUPPORTED);
     }
   }
 
@@ -246,6 +295,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, std::size_t size) {
     stream.parse();
     check(observer.events == events);
   }
+  checkRaw(yaml, options, events);
   if(!events.error.empty()) {
     try {
       anch::yaml::toJson(yaml, options);

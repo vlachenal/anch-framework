@@ -44,7 +44,7 @@ namespace anch::msg {
    * driver=RabbitMQ
    * url=amqp://guest:guest@localhost:5672/
    * \endcode
-   * Every key but \c driver is a driver parameter.
+   * Every key but \c driver is a driver parameter, even when it contains \c '.' ( \c kafka.linger.ms ).
    *
    * \author Vincent Lachenal
    *

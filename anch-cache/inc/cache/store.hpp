@@ -48,7 +48,7 @@ namespace anch::cache {
   /*!
    * \brief Store configuration: a sub-section of the \c anch::cache configuration section
    *
-   * Every key but \c driver is a driver parameter. Parameters of every driver:
+   * Every key but \c driver is a driver parameter, even when it contains \c '.' . Parameters of every driver:
    * - \c ttl : default time to live of the values in milliseconds, \c 0 (without limit) by default ;
    * - \c failures : \c miss or \c throw (see \ref anch::cache::Failures "Failures"), default of the driver.
    *

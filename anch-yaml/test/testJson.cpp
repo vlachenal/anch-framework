@@ -157,6 +157,8 @@ testNumbers() {
   refuse("a:\n  - .nan\n", ErrorCode::UNSUPPORTED, "2:5");
   refuse("0x1" + std::string(300, '0'), ErrorCode::UNSUPPORTED, "1:1");
   expect("[\".inf\", !!str .nan]", R"([".inf",".nan"])");
+  // The scalars are never given as they are written in the document
+  expect("{007: 0x1F, True: +1, 1.50: ~}", R"({"7":31,"true":1,"1.5":null})", {.raw_scalars = true});
 }
 
 void
