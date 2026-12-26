@@ -577,14 +577,18 @@ namespace anch::oas {
   };
 
   /*!
-   * Parse OpenAPI 3.0 document (JSON format). Unknown keywords are ignored.
+   * Parse OpenAPI 3.0 document, in JSON or YAML format. Unknown keywords are ignored.\n
+   * A document which starts with \c { (after white spaces) is read as JSON, any other document as YAML: it needs
+   * anch-oas built with anch-yaml (see \ref oas_yaml_sec "YAML documents").
    *
    * \param input the input stream to read
    *
    * \return the document
    *
-   * \throw anch::json::MappingError invalid JSON or document structure
-   * \throw std::invalid_argument the document is not an OpenAPI 3.0 document
+   * \throw anch::json::MappingError invalid JSON or document structure (JSON document)
+   * \throw anch::yaml::MappingError invalid YAML or document structure (YAML document), with its line and column
+   * \throw std::invalid_argument the document is not an OpenAPI 3.0 document, or it is in YAML and anch-oas has been
+   *        built without anch-yaml
    */
   ANCH_OAS_EXPORT anch::oas::OpenAPI parse(std::istream& input);
 

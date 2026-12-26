@@ -4,6 +4,22 @@ set_property(DIRECTORY PROPERTY LABELS oas)
 anch_add_executable(anch-oas-generator-test SOURCES testGenerator.cpp LIBS anch::oas anch::ut)
 # Generator tests -
 
+# YAML documents (anch-yaml) +
+if(TARGET anch::yaml)
+  anch_copy_test_files(petstore.json forms.json secured.json library.json invalid.yaml)
+  anch_add_executable(anch-oas-yaml-test SOURCES testYaml.cpp LIBS anch::oas anch::yaml anch::ut)
+  foreach(test IN ITEMS yaml-document yaml-json-documents yaml-errors yaml-format)
+    add_test(NAME oas-${test} COMMAND anch-oas-yaml-test -t ${test})
+  endforeach()
+  add_test(NAME oas-yaml-command COMMAND anch-oas-gen -i invalid.yaml)
+  set_tests_properties(oas-yaml-command PROPERTIES
+    PASS_REGULAR_EXPRESSION "Invalid OpenAPI document: line 5, column 12: /info/version: unexpected number")
+else()
+  target_compile_definitions(anch-oas-generator-test PRIVATE ANCH_OAS_TEST_NO_YAML)
+  add_test(NAME oas-spec-yaml-not-built COMMAND anch-oas-generator-test -t spec-yaml-not-built)
+endif()
+# YAML documents (anch-yaml) -
+
 # Models generated from petstore.json at build time +
 # anch-oas-gen does not rewrite unchanged files: a stamp file tracks the generation
 set(models_dir ${CMAKE_CURRENT_BINARY_DIR}/gen)

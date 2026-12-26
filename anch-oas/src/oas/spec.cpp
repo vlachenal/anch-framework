@@ -19,8 +19,11 @@
 */
 #include "oas/spec.hpp"
 
+#include <iterator>
+#include <sstream>
 #include <stdexcept>
 
+#include "detail/yaml.hpp"
 #include "json/json.hpp"
 #include "json/lexer.hpp"
 #include "json/numberScanner.hpp"
@@ -504,12 +507,64 @@ Properties::find(std::string_view name) const noexcept {
   return nullptr;
 }
 
+namespace {
+
+  /*!
+   * Read a JSON document
+   *
+   * \param input the input stream
+   *
+   * \return the document
+   *
+   * \throw anch::json::MappingError invalid JSON or document structure
+   */
+  OpenAPI
+  readJson(std::istream& input) {
+    anch::json::MappingOptions options;
+    options.deserialize_ignore_unknown_field = true; // only models keywords are mapped
+    options.deserialize_max_discard_char = -1;       // documents are usually indented
+    return anch::json::deserialize<OpenAPI>(input, options);
+  }
+
+  /*!
+   * Read a YAML document: it is converted to JSON
+   *
+   * \param yaml the text of the document
+   *
+   * \return the document
+   *
+   * \throw anch::yaml::MappingError invalid YAML or document structure
+   * \throw std::invalid_argument anch-oas has been built without anch-yaml
+   */
+  OpenAPI
+  readYaml(std::string_view yaml) {
+    std::istringstream json(anch::oas::detail::yamlToJson(yaml));
+    try {
+      return readJson(json);
+    } catch(const anch::json::MappingError& error) {
+      anch::oas::detail::throwYamlError(yaml, error);
+    }
+  }
+
+}
+
 OpenAPI
 anch::oas::parse(std::istream& input) {
-  anch::json::MappingOptions options;
-  options.deserialize_ignore_unknown_field = true; // only models keywords are mapped
-  options.deserialize_max_discard_char = -1;       // documents are usually indented
-  OpenAPI api = anch::json::deserialize<OpenAPI>(input, options);
+  // Format: a JSON document starts with '{'. The white spaces before the first character are kept for YAML
+  // (indentation, positions of the errors).
+  std::string text;
+  int first = input.peek();
+  while(first == ' ' || first == '\t' || first == '\n' || first == '\r') {
+    text += static_cast<char>(input.get());
+    first = input.peek();
+  }
+  OpenAPI api;
+  if(first == anch::json::OBJECT_BEGIN || first == std::istream::traits_type::eof()) {
+    api = readJson(input);
+  } else {
+    text.append(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    api = readYaml(text);
+  }
   if(api.openapi.empty()) {
     throw std::invalid_argument("Not an OpenAPI 3.0 document: 'openapi' field not found (Swagger 2.0 documents are not supported)");
   }

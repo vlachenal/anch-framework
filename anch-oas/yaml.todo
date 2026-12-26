@@ -1,0 +1,121 @@
+Documents YAML dans anch-oas (conception du 2026-12-26, validée le 2026-12-26)
+=============================================================================
+
+Demande : lire les documents OpenAPI 3.0 écrits en YAML avec anch::oas::parse et anch-oas-gen. Seul le JSON est lu
+aujourd'hui. C'est une suite prévue d'anch-yaml (anch-yaml/anch-yaml.todo).
+
+Existant
+--------
+- anch::oas::parse(std::istream&) lit le JSON avec anch-json. Les objets sont décrits par anch::Mapping<T>, sauf quatre
+  types qui ont leur propre lecteur, écrit pour anch-json : Properties, AdditionalProperties, Scalar et
+  SecurityRequirements.
+- Une erreur de structure (anch::json::MappingError) donne le chemin de la valeur, un pointeur JSON
+  (/components/schemas/Pet/nullable), sans ligne ni colonne.
+- anch::yaml::toJson convertit un document en gardant l'ordre des champs et les chiffres des nombres.
+  anch::yaml::ReaderContext donne la ligne et la colonne de chaque valeur.
+- anch-xsd est déjà une dépendance facultative et privée d'anch-oas (définition ANCH_OAS_XSD).
+
+Proposition
+-----------
+
+1. Lecture
+- Un document YAML est converti en JSON en mémoire, puis lu comme un document JSON. Les descriptions des objets et le
+  générateur ne changent pas.
+- L'API et les options ne changent pas : parse, anch-oas-gen -i et l'entrée standard acceptent les deux formats.
+- Le format est reconnu au premier caractère qui n'est pas un blanc : « { » pour JSON, tout autre pour YAML (Q1).
+  Les documents JSON sont lus comme aujourd'hui, sans passer par anch-yaml.
+- Seul cas mal reconnu : un document YAML dont la racine est entre accolades ({openapi: 3.0.3, ...}). Une première
+  ligne « --- » ou un commentaire suffit à le faire lire comme du YAML.
+
+2. Erreurs
+- Toute erreur d'un document YAML est une anch::yaml::MappingError, avec ligne et colonne (Q2).
+- Syntaxe : c'est l'erreur d'anch-yaml.
+- Valeur d'un type inattendu : anch-json donne le chemin de la valeur ; le texte YAML est relu jusqu'à ce chemin, et
+  l'erreur est levée à cette position. Une valeur donnée par un alias a la position de l'alias.
+- Messages obtenus avec le prototype :
+    line 4, column 12: /info/version: unexpected number
+    line 10, column 21: /components/schemas/A/properties/x/nullable: unexpected string
+    line 7, column 6: a field does not have the indentation of the previous one
+- Un nombre décimal à la place d'un entier (minProperties: 1.5) est signalé à la position de l'objet qui le contient,
+  avec le message d'anch-json : son lecteur d'entiers s'arrête au point.
+- anch-oas-gen écrit « Invalid OpenAPI document: » devant ces messages, comme pour JSON.
+
+3. Règles propres à YAML
+- Types de YAML 1.2 : un code de réponse sans guillemets (200:) est le champ "200" ; yes, no, on, off et les dates sont
+  des chaînes.
+- version: 1.0 est un nombre alors qu'OpenAPI demande une chaîne : erreur, comme "version": 1.0 en JSON. Il faut
+  écrire "1.0".
+- enum: [1.0, 1.1] avec type: string : avertissement qui existe déjà (« enum value 1.0 is not a std::string value »),
+  erreur avec --strict.
+- Les alias sont remplacés par leur valeur. Un champ en double, plusieurs documents, .inf et .nan sont des erreurs,
+  même dans une partie qu'anch-oas ne lit pas (example, x-...).
+- Clés de fusion (<<: *base) : refusées, avec une erreur claire (Q3). C'est un champ ordinaire en YAML 1.2. Sans ce
+  contrôle, anch-oas l'ignorerait comme tout mot-clé inconnu : une liste required fusionnée serait perdue sans
+  avertissement, et la propriété générée comme facultative.
+- Limites par défaut d'anch-yaml et d'anch-json (profondeur, alias) : le générateur lit des documents de confiance.
+
+4. Construction
+- anch-yaml devient une dépendance facultative et privée : définition ANCH_OAS_YAML quand la cible anch::yaml existe.
+- Sans anch-yaml, un document YAML est refusé (std::invalid_argument) : « YAML documents need anch-oas built with
+  anch-yaml (ANCH_BUILD_YAML) ».
+- Code : src/oas/yaml.cpp et src/oas/detail/yaml.hpp (clés de fusion, conversion, position des erreurs), choix du
+  format dans parse (spec.cpp). Moins de 200 lignes dans le prototype, documentation comprise.
+
+5. Tests
+- Un document écrit en YAML courant (commentaires, textes sur plusieurs lignes, codes sans guillemets, alias) et son
+  équivalent JSON donnent le même code.
+- Les quatre documents JSON des tests (petstore, forms, secured, library), lus comme du YAML, donnent le même code.
+- Erreurs : ligne, colonne et message de chaque cas ci-dessus, dont les chemins avec « / » et « ~ », les tableaux et
+  les alias.
+- Format : blancs et lignes vides avant le document, BOM, commentaire, « --- », flux vide.
+- Construction avec -DANCH_BUILD_YAML=OFF, vérifiée en local (aucun job de la CI ne le fait) : JSON inchangé, message
+  pour YAML.
+
+6. Documentation
+- anch-oas.dox (prérequis, utilisation, règles propres à YAML), documentation de parse, aide d'anch-oas-gen, index.dox
+  (dépendances), CHANGELOG, anch-yaml.todo (suite faite).
+
+Vérifications faites avec un prototype
+--------------------------------------
+- 10 documents OpenAPI 3.0 publics qui existent en JSON et en YAML : code et avertissements identiques (335 000 lignes
+  générées pour le plus gros).
+- 2 autres documents publics en YAML (3,4 et 3,5 Mio) : lus et générés sans erreur.
+- Ces 10 documents JSON et les 4 des tests, lus comme du YAML : code identique.
+- Seul écart de valeurs : 0.16001e0 dans des exemples, un nombre en YAML 1.2, une chaîne dans la version JSON.
+  anch-oas ne lit pas les exemples.
+- Aucun de ces 12 documents n'a de clé de fusion.
+- Durée totale d'anch-oas-gen pour le plus gros (Release, médiane de 7) : 0,37 s en YAML (10,9 Mio), 0,29 s en JSON
+  (14,0 Mio). La mémoire est la même (138 Mio).
+
+Écarté
+------
+- Désérialisation directe du YAML sur anch::Mapping<T> : prévue plus tard dans anch-yaml. Il faudrait aussi réécrire
+  les quatre lecteurs propres à anch-oas, pour un gain de temps négligeable ici.
+- Documents JSON lus eux aussi par anch-yaml : leurs erreurs auraient une ligne et une colonne, mais anch-yaml
+  deviendrait obligatoire, ou le comportement dépendrait de la construction.
+
+Hors périmètre
+--------------
+- Références vers d'autres fichiers ($ref: ./pet.yaml) : avertissement, comme aujourd'hui.
+- OpenAPI 3.1 et Swagger 2.0, toujours refusés.
+
+Étape
+-----
+Une seule : branche oas-yaml, une PR.
+
+Décisions (2026-12-26) : propositions retenues
+----------------------------------------------
+Q1. Format reconnu par le contenu, sans option. La règle est la même pour un fichier, l'entrée standard et un flux. Une
+    option --format resterait possible plus tard, sans rupture.
+Q2. Erreurs YAML levées en anch::yaml::MappingError. Une exception propre à anch-oas, commune aux deux formats,
+    éviterait à l'appelant de connaître anch-yaml, mais elle changerait aussi l'API pour JSON.
+Q3. Clés de fusion refusées. Les prendre en charge demanderait une option dans anch-yaml, dans une PR à part : les
+    champs de l'objet l'emportent sur les champs fusionnés, il faut donc le lire en entier avant de les donner, alors
+    que le lecteur donne les événements au fur et à mesure.
+
+Compte rendu (2026-12-26)
+-------------------------
+- Fait sur la branche oas-yaml, sans écart avec la conception. Les limites de lecture sont celles par défaut
+  d'anch-yaml, même si l'application a changé anch::yaml::DEFAULT_MAPPING_OPTIONS : c'est déjà le cas pour JSON.
+- Tests : oas-yaml-* (code identique au JSON, erreurs, format, message d'anch-oas-gen), et oas-spec-yaml-not-built
+  quand anch-oas est construit sans anch-yaml.

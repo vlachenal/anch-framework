@@ -131,7 +131,7 @@ Vérifications
 Hors périmètre de cette version
 -------------------------------
 - Écriture YAML, correspondance avec anch::Mapping<T>, codec (application/yaml), option de fusion « << ».
-- Suites, chacune avec sa PR : anch-oas (documents YAML), anch-conf (fichiers .yaml et .yml).
+- Suites, chacune avec sa PR : anch-oas (documents YAML, voir anch-oas/yaml.todo), anch-conf (fichiers .yaml et .yml).
 
 Étapes (une branche et une PR par étape, relecture à chaque fois)
 -----------------------------------------------------------------
