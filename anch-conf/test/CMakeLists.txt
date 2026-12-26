@@ -46,6 +46,7 @@ add_test(NAME anch-conf-resolution-watchdog COMMAND anch-conf-resolution-test -t
 add_test(NAME anch-conf-resolution-literal COMMAND anch-conf-resolution-test -t literal)
 add_test(NAME anch-conf-resolution-syntax COMMAND anch-conf-resolution-test -t syntax)
 add_test(NAME anch-conf-cascade-includes COMMAND anch-conf-cascade-test -t includes)
+add_test(NAME anch-conf-cascade-directory COMMAND anch-conf-cascade-test -t directory)
 add_test(NAME anch-conf-cascade-profiles COMMAND anch-conf-cascade-test -t profiles)
 add_test(NAME anch-conf-cascade-values COMMAND anch-conf-cascade-test -t values)
 add_test(NAME anch-conf-cascade-section COMMAND anch-conf-cascade-test -t section)

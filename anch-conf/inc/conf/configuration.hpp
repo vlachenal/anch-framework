@@ -146,7 +146,7 @@ namespace anch::conf {
      * Configuration will load configuration files in this order:
      *  - look for \<name\> file with registered extenions (default name to application ; ini, conf, cnf and properties extensions will always been registered) in folders
      *  - raise error when file is not found
-     *  - load the first file found (others will be ignored)
+     *  - load the first file found, which can not be a directory (others will be ignored)
      *  - load included files (\c anch::conf.includes , comma separated list in main file): an included
      *    file which is not found is an error
      *  - active profiles are the profiles set with \ref profiles , or \c ANCH_PROFILES environment

@@ -88,7 +88,8 @@ selectConfFile(const std::vector<std::string>& folders, const std::string& name)
     for(auto riter = parsers.getParsers().begin() ; riter != parsers.getParsers().end() ; ++riter) { // look for extension
       std::filesystem::path check(*fiter);
       check /= std::filesystem::path(name + "." + riter->first);
-      if(std::filesystem::exists(check)) { // when found return file
+      const std::filesystem::file_status status = std::filesystem::status(check);
+      if(std::filesystem::exists(status) && !std::filesystem::is_directory(status)) { // when found return file
 	ConfFile conf;
 	conf.file = check;
 	conf.parser = &riter->second;

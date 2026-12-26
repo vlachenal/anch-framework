@@ -20,6 +20,7 @@
 #include "conf/configuration.hpp"
 
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 
 #include "ut/assert.hpp"
@@ -32,6 +33,7 @@ const Configuration* conf;
 void
 startup() {
   ::unsetenv("ANCH_PROFILES"); // default profiles are used
+  std::filesystem::create_directory("cascade-db.conf"); // found before cascade-db.ini, but it is not a file
   conf = &Configuration::loader().name("cascade").load();
 }
 
@@ -46,6 +48,12 @@ testIncludes() {
   check("name", "main");
   check("inc", "yes");
   check("db", "yes");
+}
+
+void
+testDirectory() {
+  anch::ut::assertTrue(std::filesystem::is_directory("cascade-db.conf"), "cascade-db.conf directory expected");
+  check("db", "yes"); // from cascade-db.ini
 }
 
 void
@@ -75,6 +83,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .description("Test includes, default profiles and profiles order")
     .initialize(startup)
     .add("includes", testIncludes)
+    .add("directory", testDirectory)
     .add("profiles", testProfiles)
     .add("values", testValues)
     .add("section", testSection)

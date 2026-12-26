@@ -22,6 +22,7 @@ add_test(NAME msg-listener-dead-letter COMMAND anch-msg-memory-test -t msg-liste
 
 anch_add_executable(anch-msg-factory-test SOURCES testFactory.cpp LIBS anch::msg anch::ini anch::ut)
 add_test(NAME msg-factory-memory COMMAND anch-msg-factory-test -t msg-factory-memory)
+add_test(NAME msg-factory-dotted-parameters COMMAND anch-msg-factory-test -t msg-factory-dotted-parameters)
 add_test(NAME msg-factory-registered-driver COMMAND anch-msg-factory-test -t msg-factory-registered-driver)
 add_test(NAME msg-factory-library COMMAND anch-msg-factory-test -t msg-factory-library)
 

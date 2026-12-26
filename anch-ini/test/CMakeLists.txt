@@ -27,3 +27,6 @@ add_test(NAME parser-bool-values COMMAND anch-ini-parser-test -t parser-bool-val
 add_test(NAME parser-bool-invalid COMMAND anch-ini-parser-test -t parser-bool-invalid)
 add_test(NAME parser-inline-comment COMMAND anch-ini-parser-test -t parser-inline-comment)
 add_test(NAME parser-multiline COMMAND anch-ini-parser-test -t parser-multiline)
+add_test(NAME parser-not-readable COMMAND anch-ini-parser-test -t parser-not-readable)
+set_tests_properties(parser-not-readable PROPERTIES TIMEOUT 10) # a file which can not be read was read endlessly
+add_test(NAME parser-all-values COMMAND anch-ini-parser-test -t parser-all-values)

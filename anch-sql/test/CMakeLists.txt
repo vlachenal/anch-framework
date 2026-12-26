@@ -1,6 +1,6 @@
 set_property(DIRECTORY PROPERTY LABELS sql)
 
-anch_copy_test_files(anch.db)
+anch_copy_test_files(anch.db db_none.conf)
 
 # Connection factory configuration: only enabled drivers (the factory creates a pool for each configured database) +
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/db_con.conf db_con)
@@ -191,6 +191,7 @@ add_test(NAME SqlConnection-statement-cache-busy COMMAND anch-sql-connection-tes
 add_test(NAME SqlConnection-statement-cache-nested-same-query COMMAND anch-sql-connection-test -t statement-cache-nested-same-query)
 add_test(NAME SqlConnection-statement-cache-invalidated COMMAND anch-sql-connection-test -t statement-cache-invalidated)
 add_test(NAME SqlConnection-statement-cache-size COMMAND anch-sql-connection-test -t statement-cache-size)
+add_test(NAME SqlConnection-factory-without-database COMMAND anch-sql-connection-test -t factory-without-database)
 # Connection errors and pool (without database) -
 
 # SELECT builder +

@@ -94,6 +94,30 @@ Section::putValue(const std::string& key, const std::string& value) {
   return *this;
 }
 
+/*!
+ * Add the values of a section and of its subsections
+ *
+ * \param section the section
+ * \param prefix the beginning of the paths: empty, or path of the section and \c '.'
+ * \param values the values by path
+ */
+static void
+addValues(const Section& section, const std::string& prefix, std::map<std::string, std::string, std::less<>>& values) {
+  for(const auto& [key, value] : section.getValues()) {
+    values.emplace(prefix + key, value);
+  }
+  for(const auto& [name, subsection] : section.getSections()) {
+    addValues(subsection, prefix + name + '.', values);
+  }
+}
+
+std::map<std::string, std::string, std::less<>>
+Section::getAllValues() const {
+  std::map<std::string, std::string, std::less<>> values;
+  addValues(*this, "", values);
+  return values;
+}
+
 template<>
 std::optional<std::string>
 Section::getValue(const std::string& path) const {

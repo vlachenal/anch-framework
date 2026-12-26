@@ -48,6 +48,9 @@ anch::sql::make_shared_connection(const SqlConnectionConfiguration& config) {
 // Constructors +
 SqlConnectionFactory::SqlConnectionFactory(): _configs(), _pools() {
   const Section* conf = Configuration::inst().section(SQL_SECTION);
+  if(conf == NULL) { // no database in the configuration
+    return;
+  }
   for(auto iter = conf->getSections().begin() ; iter != conf->getSections().end() ; ++iter) {
     const Section& connection = iter->second;
     std::optional<std::string> optdriver = connection.getValue<std::string>("driver");

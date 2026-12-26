@@ -290,6 +290,39 @@ multilineValue() {
   }
 }
 
+void
+notReadable() {
+  std::cout << "Execute notReadable" << std::endl;
+  for(const std::string path : {"missing.ini", "."}) { // a directory can be opened, but not read
+    try {
+      anch::ini::parse(path);
+      anch::ut::fail("This test should have failed");
+    } catch(const ParserError& e) {
+      std::cout << e.what() << std::endl;
+      anch::ut::assertThat(e.getErrorCode() == ParserError::ErrorCode::NOT_READABLE, "Error code should be NOT_READABLE for {}", path);
+    }
+  }
+}
+
+void
+allValues() {
+  std::cout << "Execute allValues" << std::endl;
+  anch::ini::Section root;
+  root.putValue("key", "root");
+  root.section("sub").putValue("key", "sub").section("sub").putValue("key", "subsub");
+  root.section("empty");
+  const std::map<std::string, std::string, std::less<>> expected = {
+    {"key", "root"},
+    {"sub.key", "sub"},
+    {"sub.sub.key", "subsub"}
+  };
+  anch::ut::assertTrue(root.getAllValues() == expected, "Unexpected values of the root section");
+  for(const auto& [path, value] : section.getAllValues()) {
+    anch::ut::assertThat(section.getValue<std::string>(path) == value, "{} is not the path of '{}'", path, value);
+  }
+  anch::ut::assertTrue(section.getAllValues().contains("plop.plip.plup"), "plop.plip.plup not found");
+}
+
 
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
@@ -320,5 +353,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("parser-bool-invalid", boolInvalid)
     .add("parser-inline-comment", inlineComment)
     .add("parser-multiline", multilineValue)
+    .add("parser-not-readable", notReadable)
+    .add("parser-all-values", allValues)
     ;
 }

@@ -140,6 +140,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   transport, and a client generated with the `templates` option and instantiated on it calls the protocol without a
   virtual call per value.
 - anch-rest: `Response::content() &&`, body of an expiring response moved out without copy.
+- anch-ini: `Section::getAllValues`, values of a section and of its subsections by path.
 - anch-yaml (target `anch::yaml`, option `ANCH_BUILD_YAML`), YAML 1.2 reader without external library. The whole syntax
   is read, except objects and arrays used as names of fields:
   - conversion to JSON (`anch::yaml::toJson`), from a text or an input stream, to a string or an output stream;
@@ -245,6 +246,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: the SAX reader (`anch::json::Reader`) notified an undefined value for a number out of the range of
   `double` (`1e400`, `1e-400`). `POTENTIAL_OVERFLOW` is notified to the error observers, the error that the
   deserialization of objects raises.
+- anch-msg, anch-cache: driver parameters whose key contains `.` (`kafka.linger.ms`) were ignored, without error, when
+  they were read from a configuration file. A Kafka configuration with an unknown `kafka.<property>` is now refused, as
+  documented.
+- anch-sql: `SqlConnectionFactory` crashed when the configuration had no `anch::sql` section. The factory is now created
+  without database: `createConnection` and `getPool` raise a `SqlException`.
+- anch-ini, anch-conf: the reading of a configuration file never ended when it failed, for example with a directory
+  named `application.ini`. anch-ini now raises a `ParserError` (`NOT_READABLE`) and anch-conf ignores directories.
 
 ## [0.4.0] - 2026-12-12
 

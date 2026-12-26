@@ -27,6 +27,8 @@
 #include "ut/unit.hpp"
 
 #include <chrono>
+#include <functional>
+#include <map>
 
 using anch::msg::Connection;
 using anch::msg::ConnectionConfiguration;
@@ -108,6 +110,24 @@ testFactoryMemory() {
 }
 
 void
+testFactoryDottedParameters() {
+  const ConnectionConfiguration configuration = factory().configuration("dotted");
+  anch::ut::assertThat(configuration.driver == "memory", "Unexpected driver {}", configuration.driver);
+  const std::map<std::string, std::string, std::less<>> expected = {
+    {"kafka.acks", "all"},
+    {"kafka.linger.ms", "5"},
+    {"kafka.ssl.ca.location", "/etc/ssl/ca.pem"}
+  };
+  for(const auto& [key, value] : configuration.parameters) {
+    anch::ut::assertThat(expected.contains(key), "Unexpected parameter {}={}", key, value);
+  }
+  for(const auto& [key, value] : expected) {
+    anch::ut::assertThat(configuration.parameter(key) == value, "{} should be {} ; found '{}'", key, value,
+			 configuration.parameter(key).value_or("<none>"));
+  }
+}
+
+void
 testFactoryRegisteredDriver() {
   anch::msg::MemoryBroker broker;
   std::string url;
@@ -138,6 +158,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .name("AnCH messaging connections factory unit tests")
     .description("Test AnCH messaging connections factory")
     .add("msg-factory-memory", testFactoryMemory)
+    .add("msg-factory-dotted-parameters", testFactoryDottedParameters)
     .add("msg-factory-registered-driver", testFactoryRegisteredDriver)
     .add("msg-factory-library", testFactoryLibrary)
     ;
