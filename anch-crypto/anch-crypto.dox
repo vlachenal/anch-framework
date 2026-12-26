@@ -157,7 +157,9 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * \c ANCH_CPU_AES (or \c ANCH_CPU_DETECTION and a CPU which supports it), AES-NI instructions are used.\n
  * \n
  * Block cipher modes of operation (\c CBC , \c CFB , \c OFB and \c CTR ) cipher and decipher streams with a block
- * cipher and a padding (\c PKCS5Padding , \c ISO7816_4Padding , \c ANSIX923 ). They do not authenticate data.\n
+ * cipher. They do not authenticate data.\n
+ * \c CBC has a padding (\c PKCS5Padding , \c ISO7816_4Padding or \c ANSIX923 ), which is always added: a whole block
+ * when the size of the text is a multiple of the block size. \c PKCS5Padding is the one of OpenSSL.\n
  * \c CTR follows NIST SP 800-38A (as OpenSSL): its nonce is the initial counter block, incremented as a big endian
  * integer for each block. A nonce must never be used twice with the same key.
  *

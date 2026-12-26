@@ -28,7 +28,11 @@ namespace anch::crypto::experimental {
   /*!
    * \brief Cipher-block chaining implementation.
    *
-   * CBC is the most commonly used mode of operation
+   * CBC is the most commonly used mode of operation.\n
+   * The text is always padded: a whole block is added when its size is a multiple of the block size.
+   * \ref PKCS5Padding is the padding of OpenSSL.\n
+   * An invalid padding raises an \ref InvalidBlockException : whoever sends the data must not know it, as it helps to
+   * decipher them (padding oracle). \c anch::crypto::Aead does not have this weakness.
    *
    * \since 0.1
    *
@@ -75,7 +79,7 @@ namespace anch::crypto::experimental {
      * This method will handle initialization vector management.
      *
      * \param input the input block to cipher
-     * \param nbRead the size of block which has been read
+     * \param nbRead the size of block which has been read: an incomplete or empty block is padded
      * \param output the output block
      * \param cipher the cipher instance
      *
@@ -98,6 +102,8 @@ namespace anch::crypto::experimental {
      * \param cipher the cipher instance
      *
      * \return the number of bytes to write
+     *
+     * \throw InvalidBlockException the last block is not complete, or its padding is not valid
      */
     virtual std::size_t decipherBlock(std::array<uint8_t,Cipher::getBlockSize()>& input,
 				      std::array<uint8_t,Cipher::getBlockSize()>& prevInput,
@@ -172,11 +178,14 @@ namespace anch::crypto::experimental {
     for(std::size_t i = 0 ; i < Cipher::getBlockSize() ; ++i) {
       output[i] = data[i] ^ prevInput[i];
     }
-    if(lastBlock) {
-      return Padding::length(output.data(), Cipher::getBlockSize());
-    } else {
+    if(!lastBlock) {
       return Cipher::getBlockSize();
     }
+    const std::size_t length = Padding::length(output.data(), Cipher::getBlockSize());
+    if(length == Cipher::getBlockSize()) { // the last block always has a padding
+      throw InvalidBlockException("Invalid padding");
+    }
+    return length;
   }
 
   template<typename Cipher, typename Padding>

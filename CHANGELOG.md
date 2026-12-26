@@ -66,6 +66,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-conf: the `yaml` and `yml` extensions are read by anch-conf when it is built with anch-yaml: an application can
   not register its own parser for them (`PARSER_PROTECTED`), and a file with these extensions, which was ignored, is
   now read as the other configuration files.
+- anch-crypto: in the experimental module, the CBC mode always adds a padding, as OpenSSL does: a whole block when the
+  size of the text is a multiple of 16 bytes. Without it, the end of such a text was lost when it looked like a padding,
+  and an empty text could not be deciphered. Data without valid padding (truncated, wrong key) are now refused
+  (`InvalidBlockException`). So are the texts of these sizes ciphered by a previous version, which have no padding:
+  they have to be deciphered with that version.
 
 ### Added
 
@@ -267,6 +272,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-crypto: in the experimental module, the parallel decipher of incomplete or empty data in CBC mode could crash or
   write wrong bytes, then refused valid data. The sequential one wrote 16 bytes of uninitialized memory when its input
   stream could not be read.
+- anch-crypto: in the experimental module, the parallel cipher and decipher never ended after `setNbThread(0)`, which
+  now sets the number of CPU, as the constructor does.
 
 ## [0.4.0] - 2026-12-12
 

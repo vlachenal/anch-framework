@@ -19,6 +19,7 @@
 */
 #include <iostream>
 #include <fstream>
+#include <numeric>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -35,6 +36,8 @@
 
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
+
+#include "failingBuffer.hpp"
 
 using anch::crypto::experimental::CBC;
 using anch::crypto::experimental::InvalidBlockException;
@@ -757,14 +760,91 @@ void testANSIX923parallel256() {
   std::cout << "Exit CBC with parallel AES256 and ANSIX923 padding tests" << std::endl;
 }
 
+std::string
+fromHex(const std::string& hex) {
+  std::string res;
+  for(std::size_t i = 0 ; i + 1 < hex.size() ; i += 2) {
+    res += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+  }
+  return res;
+}
+
+template<typename Mode>
+std::string
+cbcCipher(Mode&& cbc, const std::string& key, const std::string& data) {
+  std::istringstream input(data);
+  std::ostringstream output;
+  cbc.cipher(input, output, key);
+  return output.str();
+}
+
+template<typename Mode>
+std::string
+cbcDecipher(Mode&& cbc, const std::string& key, const std::string& data) {
+  std::istringstream input(data);
+  std::ostringstream output;
+  cbc.decipher(input, output, key);
+  return output.str();
+}
+
+// NIST SP 800-38A F.2.1 vector followed by its block of padding, then an empty text: values of openssl enc -aes-128-cbc
+void
+testOpenSSL() {
+  const std::string key = fromHex("2b7e151628aed2a6abf7158809cf4f3c");
+  std::array<uint8_t,16> iv;
+  std::iota(iv.begin(), iv.end(), static_cast<uint8_t>(0));
+  const std::string plain = fromHex("6bc1bee22e409f96e93d7e117393172a"
+				    "ae2d8a571e03ac9c9eb76fac45af8e51"
+				    "30c81c46a35ce411e5fbc1191a0a52ef"
+				    "f69f2445df4f9b17ad2b417be66c3710");
+  const std::string ciphered = fromHex("7649abac8119b246cee98e9b12e9197d"
+				       "5086cb9b507219ee95db113a917678b2"
+				       "73bed6b8e3c1743b7116e69e22229516"
+				       "3ff1caa1681fac09120eca307586e1a7"
+				       "8cb82807230e1321d3fae00d18cc2012");
+  const std::string emptyCiphered = fromHex("c84af0b613435d5d9182801a9bd9320b");
+  using Mode = CBC<AES128,PKCS5Padding>;
+  anch::ut::assertTrue(cbcCipher(Mode(iv), key, plain) == ciphered, "Wrong ciphered data");
+  anch::ut::assertTrue(cbcCipher(Mode(iv), key, "") == emptyCiphered, "Wrong ciphered data for an empty text");
+  for(unsigned int nbThread : {1u, 4u}) {
+    anch::ut::assertThat(cbcDecipher(Mode(iv, nbThread), key, ciphered) == plain,
+			 "Wrong text with {} thread(s)", nbThread);
+    anch::ut::assertThat(cbcDecipher(Mode(iv, nbThread), key, emptyCiphered).empty(),
+			 "Empty text expected with {} thread(s)", nbThread);
+  }
+}
+
+template<typename Padding>
+void
+checkTextLikePadding(const std::string& name) {
+  const std::string key = "foobar    raboof";
+  for(const char value : {'\x00', '\x01', '\x10', '\x80'}) {
+    for(const std::size_t size : {0uz, 1uz, 15uz, 16uz, 17uz, 32uz, 64uz, 80uz}) {
+      const std::string plain(size, value);
+      const std::string ciphered = cbcCipher(CBC<AES128,Padding>(IV), key, plain);
+      anch::ut::assertThat(ciphered.size() == (size / 16 + 1) * 16, "{}: {} bytes ciphered in {}",
+			   name, size, ciphered.size());
+      for(unsigned int nbThread : {1u, 4u}) {
+	anch::ut::assertThat(cbcDecipher(CBC<AES128,Padding>(IV, nbThread), key, ciphered) == plain,
+			     "{}: wrong text for {} bytes {:#04x} with {} thread(s)",
+			     name, size, static_cast<uint8_t>(value), nbThread);
+      }
+    }
+  }
+}
+
+void
+testTextLikePadding() {
+  checkTextLikePadding<PKCS5Padding>("PKCS#7");
+  checkTextLikePadding<ISO7816_4Padding>("ISO/IEC 7816-4");
+  checkTextLikePadding<ANSIX923>("ANSI X.923");
+}
+
 void
 testInvalidData() {
   const std::string key = "foobar    raboof";
   const std::string plain(100, 'x');
-  std::istringstream plainInput(plain);
-  std::ostringstream cipherOutput;
-  CBC<AES128,PKCS5Padding>(IV).cipher(plainInput, cipherOutput, key);
-  const std::string ciphered = cipherOutput.str();
+  const std::string ciphered = cbcCipher(CBC<AES128,PKCS5Padding>(IV), key, plain);
   for(unsigned int nbThread : {1u, 4u}) {
     CBC<AES128,PKCS5Padding> cbc(IV, nbThread);
     // Is the data valid ? What has been written ?
@@ -786,6 +866,12 @@ testInvalidData() {
       anch::ut::assertThat(decipher(ciphered.substr(0, size)) == std::pair(false, expected),
 			   "Wrong result for {} bytes with {} thread(s)", size, nbThread);
     }
+    // Without the block which has the padding: the last block is refused
+    for(const std::size_t size : {16uz, 96uz}) {
+      const std::string expected = plain.substr(0, size - AES128::getBlockSize());
+      anch::ut::assertThat(decipher(ciphered.substr(0, size)) == std::pair(false, expected),
+			   "Wrong result for {} bytes without padding with {} thread(s)", size, nbThread);
+    }
     anch::ut::assertThat(decipher(ciphered) == std::pair(true, plain),
 			 "Valid data are refused after invalid ones with {} thread(s)", nbThread);
   }
@@ -793,12 +879,28 @@ testInvalidData() {
 
 void
 testReadError() {
+  const std::string key = "foobar    raboof";
+  const std::string plain(160, '\x01'); // each block looks like a padded one
+  const std::string ciphered = cbcCipher(CBC<AES128,PKCS5Padding>(IV), key, plain).substr(0, plain.size());
   for(unsigned int nbThread : {1u, 4u}) {
     CBC<AES128,PKCS5Padding> cbc(IV, nbThread);
     std::ifstream directory("."); // it can be opened, but not read
     std::ostringstream output;
-    cbc.decipher(directory, output, "foobar    raboof");
+    cbc.decipher(directory, output, key);
     anch::ut::assertThat(directory.bad() && output.str().empty(), "Directory deciphered with {} thread(s)", nbThread);
+    // The end of the data is not known: no padding is added to the text, nor looked for in the ciphered data
+    FailingBuffer plainBuffer(plain);
+    std::istream plainInput(&plainBuffer);
+    std::ostringstream cipherOutput;
+    cbc.cipher(plainInput, cipherOutput, key);
+    anch::ut::assertThat(plainInput.bad() && cipherOutput.str() == ciphered,
+			 "Wrong data ciphered before a read error with {} thread(s)", nbThread);
+    FailingBuffer cipherBuffer(ciphered);
+    std::istream cipherInput(&cipherBuffer);
+    std::ostringstream plainOutput;
+    cbc.decipher(cipherInput, plainOutput, key);
+    anch::ut::assertThat(cipherInput.bad() && plainOutput.str() == plain,
+			 "Wrong data deciphered before a read error with {} thread(s)", nbThread);
   }
 }
 
@@ -826,6 +928,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("PKCS7-parallel-256", testPKCS7parallel256)
     .add("ANSIX923-sequential-256", testANSIX923sequential256)
     .add("ANSIX923-parallel-256", testANSIX923parallel256)
+    .add("openssl", testOpenSSL)
+    .add("text-like-padding", testTextLikePadding)
     .add("invalid-data", testInvalidData)
     .add("read-error", testReadError)
     ;

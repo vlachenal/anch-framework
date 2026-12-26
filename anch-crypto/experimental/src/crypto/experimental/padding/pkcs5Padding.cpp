@@ -19,6 +19,8 @@
 */
 #include "crypto/experimental/padding/pkcs5Padding.hpp"
 
+#include <algorithm>
+
 using anch::crypto::experimental::PKCS5Padding;
 
 
@@ -26,18 +28,12 @@ using anch::crypto::experimental::PKCS5Padding;
  * Pad data
  *
  * \param data the data to pad
- * \param len the data length
+ * \param len the data length: 0 for a whole block of padding
  * \param expLen the expected length
  */
 void
 PKCS5Padding::pad(uint8_t* data, std::size_t len, std::size_t expLen) {
-  std::size_t diff = expLen - len;
-  if(diff > 0) {
-    data[expLen - 1] = static_cast<uint8_t>(diff);
-    for(std::size_t i = expLen - 2 ; i >= len ; i--) {
-      data[i] = static_cast<uint8_t>(diff);
-    }
-  }
+  std::fill(data + len, data + expLen, static_cast<uint8_t>(expLen - len));
 }
 
 /*!
@@ -46,27 +42,15 @@ PKCS5Padding::pad(uint8_t* data, std::size_t len, std::size_t expLen) {
  * \param data the data to unpad
  * \param len the block length
  *
- * \return the data length
+ * \return the data length, \c len when the padding is not valid
  */
 std::size_t
 PKCS5Padding::length(uint8_t* data, std::size_t len) {
-  std::size_t dataLen = len;
-  uint8_t nbBytes = data[len - 1];
-  if(nbBytes > 1 && nbBytes < len) {
-    bool isPadded = true;
-    for(std::size_t i = len - 2 ; i > len - nbBytes - 1 ; i--) {
-      if(data[i] != nbBytes) {
-	isPadded = false;
-	break;
-      }
-    }
-    if(isPadded) {
-      dataLen = len - nbBytes;
-    }
-
-  } else if(nbBytes == 1) {
-    dataLen = len - 1;
+  const uint8_t nbBytes = data[len - 1];
+  if(nbBytes == 0 || nbBytes > len) {
+    return len;
   }
-
-  return dataLen;
+  const std::size_t dataLen = len - nbBytes;
+  const bool isPadded = std::all_of(data + dataLen, data + len, [nbBytes](uint8_t byte) { return byte == nbBytes; });
+  return isPadded ? dataLen : len;
 }
