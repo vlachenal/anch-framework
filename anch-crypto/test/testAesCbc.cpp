@@ -19,6 +19,9 @@
 */
 #include <iostream>
 #include <fstream>
+#include <sstream>
+#include <string>
+#include <utility>
 
 #include "crypto/experimental/cipher/cbc.hpp"
 #include "crypto/experimental/cipher/aes128.hpp"
@@ -34,6 +37,7 @@
 #include "ut/unit.hpp"
 
 using anch::crypto::experimental::CBC;
+using anch::crypto::experimental::InvalidBlockException;
 using anch::crypto::experimental::AES128;
 using anch::crypto::experimental::AES192;
 using anch::crypto::experimental::AES256;
@@ -754,6 +758,51 @@ void testANSIX923parallel256() {
 }
 
 void
+testInvalidData() {
+  const std::string key = "foobar    raboof";
+  const std::string plain(100, 'x');
+  std::istringstream plainInput(plain);
+  std::ostringstream cipherOutput;
+  CBC<AES128,PKCS5Padding>(IV).cipher(plainInput, cipherOutput, key);
+  const std::string ciphered = cipherOutput.str();
+  for(unsigned int nbThread : {1u, 4u}) {
+    CBC<AES128,PKCS5Padding> cbc(IV, nbThread);
+    // Is the data valid ? What has been written ?
+    const auto decipher = [&cbc, &key](const std::string& data) {
+      std::istringstream input(data);
+      std::ostringstream output;
+      bool valid = true;
+      try {
+	cbc.decipher(input, output, key);
+      } catch(const InvalidBlockException&) {
+	valid = false;
+      }
+      return std::pair(valid, output.str());
+    };
+    // Without block, or with 4 bytes in the last one, after 1 block then after more blocks than threads: the complete
+    // blocks are written
+    for(const std::size_t size : {0uz, 20uz, 100uz}) {
+      const std::string expected = plain.substr(0, size - size % AES128::getBlockSize());
+      anch::ut::assertThat(decipher(ciphered.substr(0, size)) == std::pair(false, expected),
+			   "Wrong result for {} bytes with {} thread(s)", size, nbThread);
+    }
+    anch::ut::assertThat(decipher(ciphered) == std::pair(true, plain),
+			 "Valid data are refused after invalid ones with {} thread(s)", nbThread);
+  }
+}
+
+void
+testReadError() {
+  for(unsigned int nbThread : {1u, 4u}) {
+    CBC<AES128,PKCS5Padding> cbc(IV, nbThread);
+    std::ifstream directory("."); // it can be opened, but not read
+    std::ostringstream output;
+    cbc.decipher(directory, output, "foobar    raboof");
+    anch::ut::assertThat(directory.bad() && output.str().empty(), "Directory deciphered with {} thread(s)", nbThread);
+  }
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH AES CBC unit tests")
@@ -777,5 +826,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("PKCS7-parallel-256", testPKCS7parallel256)
     .add("ANSIX923-sequential-256", testANSIX923sequential256)
     .add("ANSIX923-parallel-256", testANSIX923parallel256)
+    .add("invalid-data", testInvalidData)
+    .add("read-error", testReadError)
     ;
 }
