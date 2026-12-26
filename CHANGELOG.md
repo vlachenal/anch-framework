@@ -253,6 +253,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   without database: `createConnection` and `getPool` raise a `SqlException`.
 - anch-ini, anch-conf: the reading of a configuration file never ended when it failed, for example with a directory
   named `application.ini`. anch-ini now raises a `ParserError` (`NOT_READABLE`) and anch-conf ignores directories.
+- anch-crypto: `Base64` never ended when the reading of its input stream failed. It now stops, and `bad()` is `true` on
+  the stream.
 
 ## [0.4.0] - 2026-12-12
 

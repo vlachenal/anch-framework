@@ -110,13 +110,10 @@ encode(const uint8_t* data, uint64_t length, char* buffer, const char alphabet[6
 
 void
 Base64::encode(std::istream& data, std::ostream& output, uint8_t options) noexcept {
-  if(data) {
-    // multiple of 3: only the last group of the stream can be padded
-    char buffer[1023];
-    while(!data.eof()) {
-      data.read(buffer, sizeof(buffer));
-      encode(reinterpret_cast<uint8_t*>(buffer), static_cast<uint64_t>(data.gcount()), output, options);
-    }
+  // multiple of 3: only the last group of the stream can be padded
+  char buffer[1023];
+  while(data.read(buffer, sizeof(buffer)) || data.gcount() > 0) { // eof() is never true after a read error
+    encode(reinterpret_cast<uint8_t*>(buffer), static_cast<uint64_t>(data.gcount()), output, options);
   }
 }
 
@@ -207,12 +204,10 @@ decode(const char* data, uint64_t length, uint8_t buffer[3], const char alphabet
 
 void
 Base64::decode(std::istream& data, std::ostream& output, uint8_t options) {
-  if(data) {
-    char buffer[1024];
-    while(!data.eof()) {
-      data.read(buffer, 1024);
-      decode(buffer, static_cast<uint64_t>(data.gcount()), output, options);
-    }
+  // multiple of 4: only the last group of the stream can be incomplete
+  char buffer[1024];
+  while(data.read(buffer, sizeof(buffer)) || data.gcount() > 0) { // eof() is never true after a read error
+    decode(buffer, static_cast<uint64_t>(data.gcount()), output, options);
   }
 }
 

@@ -222,6 +222,17 @@ testStream() {
 }
 
 void
+testReadError() {
+  std::cout << "Encode and decode a stream which can not be read" << std::endl;
+  std::ifstream data("."); // a directory can be opened, but not read
+  anch::ut::assertTrue(Base64::encode(data).empty(), "Nothing should be encoded");
+  anch::ut::assertTrue(data.bad(), "Read error expected on the stream to encode");
+  std::ifstream encoded(".");
+  anch::ut::assertTrue(Base64::decode(encoded).empty(), "Nothing should be decoded");
+  anch::ut::assertTrue(encoded.bad(), "Read error expected on the stream to decode");
+}
+
+void
 testBase64UrlVectors() {
   // RFC 4648 section 10 vectors, without padding
   const std::pair<std::string_view, std::string_view> vectors[] = {
@@ -275,6 +286,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("base64-nopadding", testNoPadding)
     .add("base64-dec-invalid", testDecInvalid)
     .add("base64-stream", testStream)
+    .add("base64-read-error", testReadError)
     .add("base64url-vectors", testBase64UrlVectors)
     .add("base64url-strict", testBase64UrlStrict)
     ;
