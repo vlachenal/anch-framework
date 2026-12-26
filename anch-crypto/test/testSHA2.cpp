@@ -24,6 +24,7 @@
 #include "crypto/experimental/hash/md5.hpp"
 #include "crypto/experimental/hash/sha1.hpp"
 
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -169,6 +170,33 @@ testDigestOverloads() {
 					     "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e");
 }
 
+/*!
+ * Check the hash of streams which can not be read: it is the one of an empty content
+ */
+template<typename H>
+void
+checkReadError() {
+  H hash;
+  const std::string expected = hex(hash.digest(std::string()));
+  for(const std::string path : {".", "missing-file"}) { // a directory can be opened, but not read
+    hash.digest(std::string("previous content"));
+    std::ifstream stream(path);
+    anch::ut::assertThat(hex(hash.digest(stream)) == expected, "{} bytes hash of '{}': {} instead of {}",
+			 H::getOutputSize(), path, hex(hash.digest()), expected);
+    anch::ut::assertThat(stream.fail() && !stream.eof(), "Read error expected on '{}'", path);
+  }
+}
+
+void
+testReadError() {
+  checkReadError<anch::crypto::experimental::MD5>();
+  checkReadError<anch::crypto::experimental::SHA1>();
+  checkReadError<SHA224>();
+  checkReadError<SHA256>();
+  checkReadError<SHA384>();
+  checkReadError<SHA512>();
+}
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -179,6 +207,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("sha2-384", testSHA384)
     .add("sha2-512", testSHA512)
     .add("hash-digest-overloads", testDigestOverloads)
+    .add("hash-read-error", testReadError)
     ;
 }
 

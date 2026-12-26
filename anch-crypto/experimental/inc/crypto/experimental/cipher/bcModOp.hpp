@@ -111,7 +111,9 @@ namespace anch::crypto::experimental {
     // Methods +
   public:
     /*!
-     * Cipher input stream
+     * Cipher input stream.\n
+     * The stream is read until its end, or until a read error: the output is then incomplete, and \c bad() is \c true
+     * on the input stream.
      *
      * \param input the input stream to cipher
      * \param output the ouput stream to write in
@@ -374,7 +376,7 @@ namespace anch::crypto::experimental {
     for(std::size_t i = 1 ; i < _nbThread ; ++i) {
       ciph.push_back(Cipher(ciph[0]));
     }
-    while(!input.eof()) {
+    while(input) { // eof() is never true after a read error
       for(std::size_t i = 0 ; i < _nbThread ; ++i) {
 	input.read(reinterpret_cast<char*>(data[i].data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
 	std::streamsize nbRead = input.gcount();
