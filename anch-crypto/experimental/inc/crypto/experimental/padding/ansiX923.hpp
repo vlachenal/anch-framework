@@ -44,7 +44,7 @@ namespace anch::crypto::experimental {
      * Pad data
      *
      * \param data the data to pad
-     * \param len the data length
+     * \param len the data length: 0 for a whole block of padding
      * \param expLen the expected length
      */
     static void pad(uint8_t* data, std::size_t len, std::size_t expLen);
@@ -55,7 +55,7 @@ namespace anch::crypto::experimental {
      * \param data the data to unpad
      * \param len the block length
      *
-     * \return the data length
+     * \return the data length, \c len when the padding is not valid
      */
     static std::size_t length(uint8_t* data, std::size_t len);
 

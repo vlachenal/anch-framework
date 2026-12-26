@@ -19,6 +19,8 @@
 */
 #include "crypto/experimental/padding/ansiX923.hpp"
 
+#include <algorithm>
+
 using anch::crypto::experimental::ANSIX923;
 
 
@@ -26,17 +28,14 @@ using anch::crypto::experimental::ANSIX923;
  * Pad data
  *
  * \param data the data to pad
- * \param len the data length
+ * \param len the data length: 0 for a whole block of padding
  * \param expLen the expected length
  */
 void
 ANSIX923::pad(uint8_t* data, std::size_t len, std::size_t expLen) {
-  std::size_t diff = expLen - len;
-  if(diff > 0) {
-    data[expLen - 1] = static_cast<uint8_t>(diff);
-    for(std::size_t i = expLen - 2 ; i >= len ; i--) {
-      data[i] = 0x00;
-    }
+  if(len < expLen) {
+    std::fill(data + len, data + expLen - 1, static_cast<uint8_t>(0x00));
+    data[expLen - 1] = static_cast<uint8_t>(expLen - len);
   }
 }
 
@@ -46,27 +45,15 @@ ANSIX923::pad(uint8_t* data, std::size_t len, std::size_t expLen) {
  * \param data the data to unpad
  * \param len the block length
  *
- * \return the data length
+ * \return the data length, \c len when the padding is not valid
  */
 std::size_t
 ANSIX923::length(uint8_t* data, std::size_t len) {
-  std::size_t dataLen = len;
-  uint8_t nbBytes = data[len - 1];
-  if(nbBytes > 1 && nbBytes < len) {
-    bool isPadded = true;
-    for(std::size_t i = len - 2 ; i > len - nbBytes - 1 ; i--) {
-      if(data[i] != 0x00) {
-	isPadded = false;
-	break;
-      }
-    }
-    if(isPadded) {
-      dataLen = len - nbBytes;
-    }
-
-  } else if(nbBytes == 1) {
-    dataLen = len - 1;
+  const uint8_t nbBytes = data[len - 1];
+  if(nbBytes == 0 || nbBytes > len) {
+    return len;
   }
-
-  return dataLen;
+  const std::size_t dataLen = len - nbBytes;
+  const bool isPadded = std::all_of(data + dataLen, data + len - 1, [](uint8_t byte) { return byte == 0x00; });
+  return isPadded ? dataLen : len;
 }

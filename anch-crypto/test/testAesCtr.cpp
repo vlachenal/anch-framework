@@ -31,6 +31,8 @@
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"
 
+#include "failingBuffer.hpp"
+
 using anch::crypto::experimental::CTR;
 using anch::crypto::experimental::AES128;
 using anch::crypto::experimental::AES192;
@@ -388,20 +390,6 @@ testNoKeyStreamReuse() {
   anch::ut::assertTrue(cipher.substr(0, 16) != cipher.substr(16 * 65536, 16), "Key stream is reused after 65536 blocks");
 }
 
-/*!
- * Text whose reading fails at its end, as the one of a device
- */
-class FailingBuffer: public std::stringbuf {
-public:
-  using std::stringbuf::stringbuf;
-
-protected:
-  virtual int_type
-  underflow() override {
-    throw std::ios_base::failure("Read error");
-  }
-};
-
 void
 testReadError() {
   const std::string key = "foobar    raboof";
@@ -423,6 +411,23 @@ testReadError() {
 }
 
 void
+testNbThread() {
+  const std::string key = "foobar    raboof";
+  const std::string plain(160, 'x');
+  const std::string ciphered = ctrCipher<AES128>(IV, key, plain, 1);
+  CTR<AES128> ctr(IV);
+  ctr.setNbThread(0); // number of CPU
+  std::istringstream plainInput(plain);
+  std::ostringstream cipherOutput;
+  ctr.cipher(plainInput, cipherOutput, key);
+  anch::ut::assertTrue(cipherOutput.str() == ciphered, "Wrong ciphered data");
+  std::istringstream cipherInput(ciphered);
+  std::ostringstream plainOutput;
+  ctr.decipher(cipherInput, plainOutput, key);
+  anch::ut::assertTrue(plainOutput.str() == plain, "Wrong deciphered data");
+}
+
+void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
     .name("AnCH AES CTR unit tests")
@@ -439,5 +444,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("counter-wrap", testCounterWrap)
     .add("no-key-stream-reuse", testNoKeyStreamReuse)
     .add("read-error", testReadError)
+    .add("nb-thread", testNbThread)
     ;
 }

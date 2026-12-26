@@ -23,6 +23,7 @@
 
 #include "crypto/experimental/cipher/invalidBlockException.hpp"
 
+#include <algorithm>
 #include <istream>
 #include <ostream>
 #include <array>
@@ -130,7 +131,8 @@ namespace anch::crypto::experimental {
      * \param output the ouput stream to write in
      * \param key the decipher key
      *
-     * \throw InvalidBlockException the last block is not complete (modes with padding). The other blocks are written.
+     * \throw InvalidBlockException the last block is not complete, or its padding is not valid (modes with padding).
+     *        The other blocks are written.
      */
     void decipher(std::istream& input, std::ostream& output, const std::string& key);
 
@@ -140,7 +142,8 @@ namespace anch::crypto::experimental {
      * This method will handle initialization vector management.
      *
      * \param input the input block to cipher
-     * \param nbRead the size of block which has been read
+     * \param nbRead the size of block which has been read. The last block is never complete: it is empty when the size
+     *               of the data is a multiple of the block size.
      * \param output the output block
      * \param index the block index
      * \param cipher the cipher instance
@@ -267,7 +270,8 @@ namespace anch::crypto::experimental {
     /*!
      * Maximum number of parallel thread setter
      *
-     * \param nbThread the maximum number of parallel thread to set
+     * \param nbThread the maximum number of parallel thread to set.
+     *                 If is set to 0, it will be set to the number of CPU if found (1 otherwise).
      */
     void setNbThread(unsigned int nbThread);
     // Accessors -
@@ -281,17 +285,12 @@ namespace anch::crypto::experimental {
 									 unsigned int nbThread):
     _cipherParallelizable(cipherParallelizable),
     _decipherParallelizable(decipherParallelizable),
-    _nbThread(nbThread),
+    _nbThread(1),
     _writeBlock(),
     _endIdx(UINT32_MAX),
     _writeIdx(0),
     _error(false) {
-    if(nbThread == 0 && (cipherParallelizable || decipherParallelizable)) {
-      _nbThread = std::thread::hardware_concurrency();
-      if(_nbThread == 0) { // Keep at least 1 thread running
-	_nbThread = 1;
-      }
-    }
+    setNbThread(nbThread);
   }
   // Constructors -
 
@@ -350,18 +349,19 @@ namespace anch::crypto::experimental {
     std::array<uint8_t, Cipher::getBlockSize()> data;
     std::array<uint8_t, Cipher::getBlockSize()> out;
     uint64_t index = 0;
-    while(!input.eof()) {
+    std::streamsize nbRead = 0;
+    do {
       input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
-      std::streamsize nbRead = input.gcount();
-      if(nbRead == 0) {
+      if(input.bad()) { // no padding: the output must not look complete
 	break;
       }
+      nbRead = input.gcount();
       std::size_t nbBlocks = cipherBlock(data, nbRead, out, index, cipher);
       for(std::size_t i = 0 ; i < nbBlocks ; ++i) {
 	output << out[i];
       }
       index++;
-    }
+    } while(static_cast<std::size_t>(nbRead) == Cipher::getBlockSize()); // the last block is not complete, or empty
     output.flush();
   }
 
@@ -383,10 +383,10 @@ namespace anch::crypto::experimental {
     while(input) { // eof() is never true after a read error
       for(std::size_t i = 0 ; i < _nbThread ; ++i) {
 	input.read(reinterpret_cast<char*>(data[i].data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
-	std::streamsize nbRead = input.gcount();
-	if(nbRead == 0) {
+	if(input.bad()) { // no padding: the output must not look complete
 	  break;
 	}
+	std::streamsize nbRead = input.gcount();
 	threads.push_back(std::thread(&Derived::deferredCipherBlock,
 				      this,
 				      index++,
@@ -435,14 +435,15 @@ namespace anch::crypto::experimental {
       cipherData = data;
       std::streamsize read = nbRead;
       input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(Cipher::getBlockSize()));
+      nbRead = input.gcount();
 
-      std::size_t end = decipherBlock(cipherData, prevData, read, input.eof(), out, index, cipher);
+      const bool lastBlock = nbRead == 0 && !input.bad(); // the end is missing after a read error
+      std::size_t end = decipherBlock(cipherData, prevData, read, lastBlock, out, index, cipher);
       for(std::size_t i = 0 ; i < end ; ++i) {
 	output << out[i];
       }
 
       prevData = cipherData;
-      nbRead = input.gcount();
       index++;
 
     } while(nbRead != 0);
@@ -485,7 +486,7 @@ namespace anch::crypto::experimental {
 				      std::ref(data[i]),
 				      prevData,
 				      nbRead,
-				      lastBlock,
+				      lastBlock && !input.bad(), // the end is missing after a read error
 				      std::ref(result[i]),
 				      std::ref(ciph[i]),
 				      std::ref(nbWrite[i])));
@@ -547,7 +548,8 @@ namespace anch::crypto::experimental {
   template<typename Derived, typename Cipher>
   inline void
   BlockCipherModeOfOperation<Derived,Cipher>::setNbThread(unsigned int nbThread) {
-    _nbThread = nbThread;
+    // Keep at least 1 thread running when the number of CPU is not found
+    _nbThread = nbThread == 0 ? std::max(1u, std::thread::hardware_concurrency()) : nbThread;
   }
   // Accessors -
 

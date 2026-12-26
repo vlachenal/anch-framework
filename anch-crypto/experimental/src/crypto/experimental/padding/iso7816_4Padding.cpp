@@ -26,7 +26,7 @@ using anch::crypto::experimental::ISO7816_4Padding;
  * Pad data
  *
  * \param data the data to pad
- * \param len the data length
+ * \param len the data length: 0 for a whole block of padding
  * \param expLen the expected length
  */
 void
@@ -45,28 +45,13 @@ ISO7816_4Padding::pad(uint8_t* data, std::size_t len, std::size_t expLen) {
  * \param data the data to unpad
  * \param len the block length
  *
- * \return the data length
+ * \return the data length, \c len when the padding is not valid
  */
 std::size_t
 ISO7816_4Padding::length(uint8_t* data, std::size_t len) {
-  std::size_t dataLen = len;
-  std::size_t i = len - 1;
-  do {
-    if(data[i] == 0x80) {
-      dataLen = i;
-      break;
-    } else if(data[i] != 0x00) {
-      break;
-    }
-    --i;
-  } while(i != 0);
-  // for(std::size_t i = len - 1 ; i >= 0 ; --i) {
-  //   if(data[i] == 0x80) {
-  //     dataLen = i;
-  //     break;
-  //   } else if(data[i] != 0x00) {
-  //     break;
-  //   }
-  // }
-  return dataLen;
+  std::size_t end = len;
+  while(end > 0 && data[end - 1] == 0x00) {
+    --end;
+  }
+  return end > 0 && data[end - 1] == 0x80 ? end - 1 : len;
 }
