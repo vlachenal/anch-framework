@@ -13,26 +13,28 @@
  *
  * \section oas_prereq_sec Prerequisites
  *
- * AnCH OAS depends on \ref page_json "anch-json" (document parsing) and \ref page_cli "anch-cli" ( \c anch-oas-gen
- * arguments). Generated code depends on anch-json, on anch-uuid when \c uuid format is used, and on
- * \ref page_date "anch-date" when \c date-time , \c date or \c time formats are used (linked by anch-json when \c ANCH_DATE is
- * \c ON ).\n
- * Documents have to be in JSON format (YAML is not supported). Swagger 2.0 and OpenAPI 3.1 documents are refused.
+ * AnCH OAS depends on \ref page_json "anch-json" (document parsing), \ref page_cli "anch-cli" ( \c anch-oas-gen
+ * arguments) and, when it is built, \ref page_yaml "anch-yaml" (YAML documents). Generated code depends on anch-json, on
+ * anch-uuid when \c uuid format is used, and on \ref page_date "anch-date" when \c date-time , \c date or \c time
+ * formats are used (linked by anch-json when \c ANCH_DATE is \c ON ).\n
+ * Documents are in JSON or YAML format (see \ref oas_yaml_sec "YAML documents"). Swagger 2.0 and OpenAPI 3.1 documents
+ * are refused.
  *
  * \section oas_install_sec Installation
  *
  * \c anch-oas is built with \c ANCH_BUILD_OAS option (\c ON by default) ; \c cmake \c --install installs
- * \c anch-oas-gen with the libraries.
+ * \c anch-oas-gen with the libraries. YAML documents need \c ANCH_BUILD_YAML option (\c ON by default).
  *
  * \section oas_usage_sec Usage
  *
  * \code{.sh}
 anch-oas-gen -i petstore.json -o gen -n petstore::model -f petstore   # generates gen/petstore.hpp and gen/petstore.cpp
+anch-oas-gen -i petstore.yaml -o gen -n petstore::model -f petstore   # same files from a YAML document
 cat petstore.json | anch-oas-gen -o gen                              # document on standard input: gen/models.hpp and gen/models.cpp
  * \endcode
  *
  * Options:
- * - \c -i / \c --input : OpenAPI document (default to standard input) ;
+ * - \c -i / \c --input : OpenAPI document, in JSON or YAML format (default to standard input) ;
  * - \c -o / \c --output : output directory, created when needed (default to current directory) ;
  * - \c -n / \c --namespace : models namespace (default to \c model ) ;
  * - \c -f / \c --file : generated files base name (default to \c models ) ;
@@ -70,6 +72,29 @@ target_link_libraries(petstore PRIVATE anch::json anch::uuid)
  * too) ; the source only includes the header.\n
  * Generated models are used with anch-json:
  * \snippet{trimleft} anch-oas/examples/models.cpp models
+ *
+ * \section oas_yaml_sec YAML documents
+ *
+ * YAML documents are read with \ref page_yaml "anch-yaml" and give the same code as JSON ones. The format is found from
+ * the content: a document which starts with \c { (after white spaces) is JSON, any other document is YAML. A YAML
+ * document whose root object is written with braces needs a first line <tt>\---</tt> (or a comment).
+ *
+ * The errors give the line and the column in the YAML document, and the path of the value:
+ * \code{.unparsed}
+Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
+ * \endcode
+ *
+ * Values have the types of YAML 1.2:
+ * - <tt>version: 1.0</tt> is a number where OpenAPI needs a string: it is refused, write <tt>version: "1.0"</tt> . In
+ *   the same way, the values of <tt>enum: [1.0, 1.1]</tt> are not the ones of a string (warning, error with
+ *   \c --strict ) ;
+ * - \c yes , \c no , \c on , \c off and dates are strings: <tt>nullable: yes</tt> is refused, write
+ *   <tt>nullable: true</tt> ;
+ * - names of the fields do not need quotes ( \c 200: in \c responses ).
+ *
+ * Aliases are replaced by their values. Merge keys ( <tt><<: *base</tt> ) are not in YAML 1.2: they are refused, because
+ * the merged fields would be lost. Fields with the same name, several documents, \c .inf and \c .nan are errors too, even
+ * in the parts of the document which are not read (examples, extensions).
  *
  * \section oas_mapping_sec Mapping
  *

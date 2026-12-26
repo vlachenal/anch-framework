@@ -36,7 +36,7 @@ option(ANCH_INSTALL_RPATH "Relative RPATH on installed binaries: libraries find 
 option(ANCH_BUILD_CSV "Build anch-csv" ON)
 option(ANCH_BUILD_XML "Build anch-xml" ON)
 option(ANCH_BUILD_XSD "Build anch-xsd (XML schemas: generation, reading, validation; needs anch-xml)" ON)
-option(ANCH_BUILD_YAML "Build anch-yaml" ON)
+option(ANCH_BUILD_YAML "Build anch-yaml (needed by anch-oas to read YAML documents)" ON)
 option(ANCH_BUILD_SQL "Build anch-sql" ON)
 option(ANCH_BUILD_REST "Build anch-rest" ON)
 option(ANCH_BUILD_MSG "Build anch-msg (messaging API, memory provider)" ON)

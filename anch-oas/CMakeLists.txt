@@ -11,6 +11,12 @@ if(TARGET anch::xsd)
   target_compile_definitions(anch-oas PRIVATE ANCH_OAS_XSD)
 endif()
 # XML schemas of the models (--xsd) with anch-xsd -
+# YAML documents with anch-yaml +
+if(TARGET anch::yaml)
+  target_link_libraries(anch-oas PRIVATE anch::yaml)
+  target_compile_definitions(anch-oas PRIVATE ANCH_OAS_YAML)
+endif()
+# YAML documents with anch-yaml -
 
 # Models generator +
 anch_add_executable(anch-oas-gen SOURCES utils/oasGen.cpp

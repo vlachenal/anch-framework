@@ -1,0 +1,5 @@
+# Document of the error message of anch-oas-gen
+openapi: 3.0.3
+info:
+  title: Invalid document
+  version: 1.0 # a number, OpenAPI needs a string

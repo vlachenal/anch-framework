@@ -27,7 +27,6 @@
 
 #include "cli/args.hpp"
 #include "cli/utils.hpp"
-#include "json/mappingError.hpp"
 #include "oas/modelGenerator.hpp"
 #include "oas/spec.hpp"
 
@@ -63,7 +62,7 @@ void
 parseArgs(int argc, char** argv, GeneratorOptions& opts) {
   anch::cli::App app = {
     .name = "anch-oas-gen",
-    .description = "Generate C++ models and their anch-json deserializers from OpenAPI 3.0 document schemas (JSON format), "
+    .description = "Generate C++ models and their anch-json deserializers from OpenAPI 3.0 document schemas (JSON or YAML format), "
                    "and anch-rest endpoints (server and client) from its paths",
     .version = ANCH_OAS_VERSION,
     .author = "Vincent Lachenal",
@@ -71,7 +70,7 @@ parseArgs(int argc, char** argv, GeneratorOptions& opts) {
   };
   std::vector<anch::cli::Arg> args = {
     {.handler = anch::cli::bindIFS(opts.input), .sopt = 'i', .lopt = "input", .value = true, .name = "FILE",
-     .pipe = anch::cli::bindPipe(opts.input), .description = "OpenAPI 3.0 document in JSON format (default to stdin)"},
+     .pipe = anch::cli::bindPipe(opts.input), .description = "OpenAPI 3.0 document in JSON or YAML format (default to stdin)"},
     {.handler = anch::cli::bindPath(opts.output), .sopt = 'o', .lopt = "output", .value = true, .name = "DIR",
      .description = "Output directory, created when needed (default to current directory)"},
     {.handler = anch::cli::bindStr(opts.models.ns), .sopt = 'n', .lopt = "namespace", .value = true, .name = "NS",
@@ -148,7 +147,15 @@ main(int argc, char** argv) {
       std::cerr << "No OpenAPI document: use -i or pipe it on standard input" << std::endl;
       return 1;
     }
-    anch::oas::OpenAPI api = anch::oas::parse(*opts.input);
+    anch::oas::OpenAPI api;
+    try {
+      api = anch::oas::parse(*opts.input);
+    } catch(const std::invalid_argument&) { // complete message: not an OpenAPI 3.0 document, YAML not supported
+      throw;
+    } catch(const std::exception& error) { // error of anch-json or anch-yaml
+      std::cerr << "Invalid OpenAPI document: " << error.what() << std::endl;
+      return 1;
+    }
     anch::oas::GeneratedModels models = anch::oas::generateModels(api, opts.models);
     for(const std::string& warning : models.warnings) {
       std::cerr << "warning: " << warning << std::endl;
@@ -171,9 +178,6 @@ main(int argc, char** argv) {
     for(const anch::oas::GeneratedSchema& schema : models.schemas) {
       writeFile(opts.output / schema.location, schema.content);
     }
-  } catch(const anch::json::MappingError& error) {
-    std::cerr << "Invalid OpenAPI document: " << error.what() << std::endl;
-    return 1;
   } catch(const std::exception& error) {
     std::cerr << "Error: " << error.what() << std::endl;
     return 1;

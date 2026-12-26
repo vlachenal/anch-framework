@@ -149,6 +149,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   - errors with their line and column, duplicated names refused, limits for untrusted documents
     (`anch::yaml::MappingOptions`: payload, depth, expansion of the aliases). Checked with the YAML Test Suite, fuzzed
     by `yaml`.
+- anch-oas: OpenAPI documents in YAML format, read by `anch::oas::parse` and `anch-oas-gen` when anch-oas is built with
+  anch-yaml. The format is found from the content (a JSON document starts with `{`). Errors give the line, the column
+  and the path of the value ; merge keys (`<<`) are refused.
 
 ### Changed
 

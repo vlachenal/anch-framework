@@ -91,6 +91,13 @@ testInvalidJson() {
   checkError<anch::json::MappingError>([]() { generate(R"({"openapi":"3.0.0","components":{"schemas":{"A":{"type":}}}})"); }, "");
 }
 
+#ifdef ANCH_OAS_TEST_NO_YAML
+void
+testYamlNotBuilt() {
+  checkError<std::invalid_argument>([]() { generate("openapi: 3.0.3\n"); }, "ANCH_BUILD_YAML");
+}
+#endif
+
 void
 testUnknownReference() {
   checkError<GeneratorError>([]() {
@@ -772,6 +779,9 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .description("Test OpenAPI document parsing and models generation")
     .add("spec-version", testVersion)
     .add("spec-invalid-json", testInvalidJson)
+#ifdef ANCH_OAS_TEST_NO_YAML
+    .add("spec-yaml-not-built", testYamlNotBuilt)
+#endif
     .add("gen-unknown-reference", testUnknownReference)
     .add("gen-external-reference", testExternalReference)
     .add("gen-strict", testStrict)
