@@ -60,6 +60,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-rest: `Request::getPathParameters()` and `setPathParameters()` use the names and decoded values in pattern
   order (`std::vector<std::pair<std::string, std::string>>`) instead of a `std::map` ; `Route::handle(Request&)` reads
   the path parameters in the request (the vector of values argument is removed).
+- anch-json: the SAX reader (`anch::json::Reader`) refuses invalid documents that it accepted, as the deserialization
+  of objects does: any other character than `,` between the values of an array (`[1;2]` gave 1 and 2, now
+  `UNEXPECTED_FIELD`) and numbers without digit before or after the dot (`1.`, `-.5`, `1.e5`, now `INVALID_FORMAT`).
 
 ### Added
 
@@ -236,6 +239,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `ResultSet::columns` lost them. `columnIndex` and `get` by name still give the last column of a name.
 - anch-sql: a PostgreSQL result set read until its end and deleted after another statement of its connection read
   the results of this statement, which were lost (empty result set, without error).
+- anch-json: the SAX reader (`anch::json::Reader`) notified an undefined value for a number out of the range of
+  `double` (`1e400`, `1e-400`). `POTENTIAL_OVERFLOW` is notified to the error observers, the error that the
+  deserialization of objects raises.
 
 ## [0.4.0] - 2026-12-12
 
