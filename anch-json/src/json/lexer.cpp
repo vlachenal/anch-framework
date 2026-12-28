@@ -49,6 +49,9 @@ anch::json::lexEnd(anch::json::ReaderContext& context) {
   if(context.discard() != '\0') {
     throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context, "Unexpected data after JSON value");
   }
+  if(context.offset <= context.buffered) { // character of the data, not the mark of their end
+    throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context, "Unexpected '\\0' character after JSON value");
+  }
 }
 
 char

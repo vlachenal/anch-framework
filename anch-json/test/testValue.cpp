@@ -165,6 +165,11 @@ testInvalid() {
       "{\"a\" 1}", "{,}", "{\"a\":1,}", "{a:1}", "{1:1}", "}", "{} {}", "// comment\n1"}) {
     checkError(json, options, ErrorCode::INVALID_FORMAT, "");
   }
+  // A '\0' character is not the end of data
+  using namespace std::string_view_literals;
+  for(const std::string_view json : {"1\0"sv, "{\"a\":1}\0{"sv, "[1] \0"sv, "[1\0]"sv, "\"a\0b\""sv, "\0[]"sv}) {
+    checkError(json, options, ErrorCode::INVALID_FORMAT, "");
+  }
   // The path is the one of the value in error: a separator or the name of a field are not in this value
   checkError("[", options, ErrorCode::INVALID_FORMAT, "/0");
   checkError("[,1]", options, ErrorCode::INVALID_FORMAT, "/0");

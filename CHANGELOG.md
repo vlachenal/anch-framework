@@ -24,6 +24,12 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   refusing the document (default).
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
 
+### Fixed
+
+- anch-json: a `\0` character after the value was taken for the end of the document, and what followed it was ignored.
+  It is now refused (`INVALID_FORMAT`), as the XML and YAML readers do. A `std::ispanstream` built directly from a
+  string literal contains the `\0` which ends the literal: build it from a `std::string_view`.
+
 ## [0.5.0] - 2026-12-28
 
 ### Breaking changes

@@ -843,6 +843,34 @@ testParseIntFormatKO() {
 // Object +
 // Object -
 
+// End of data +
+void
+testEnd() {
+  const std::string nul(1, '\0'); // a character like another, wherever it is in the reading buffer
+  for(const std::string value : {"1", "null", R"("a")", R"({"a":[1]})"}) {
+    for(const auto& [end, valid] : std::initializer_list<std::pair<std::string, bool>>{
+	{"", true}, {" \n", true}, {"x", false}, {" x", false}, {nul, false}, {nul + "x", false}, {nul + nul, false},
+	{nul + " ", false}, {" " + nul, false}}) {
+      const std::string json = value + end;
+      for(std::size_t bufferSize = 1 ; bufferSize <= json.size() + 2 ; ++bufferSize) {
+	std::istringstream sis(json);
+	anch::json::ReaderContext context(sis, {.deserialize_max_discard_char = -1, .buffer_size = bufferSize});
+	anch::json::lexUnknown(context);
+	bool accepted = true;
+	try {
+	  anch::json::lexEnd(context);
+	} catch(const MappingError& e) {
+	  accepted = false;
+	  anch::ut::assertThat(e.getErrorCode() == ErrorCode::INVALID_FORMAT, "Unexpected error {}", e.what());
+	}
+	anch::ut::assertThat(accepted == valid, "{} followed by {} characters, buffer_size={}: accepted = {}",
+			     value, end.size(), bufferSize, accepted);
+      }
+    }
+  }
+}
+// End of data -
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -930,5 +958,8 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     // Number scanning -
     // Object +
     // Object -
+    // End of data +
+    .add("lexer-end", testEnd)
+    // End of data -
     ;
 }

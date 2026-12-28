@@ -18,10 +18,10 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 /*
- * JSON value fuzzer: a document is accepted or refused as by the reader of unknown fields ; the value is written then
- * read again to the same value, with and without indentation ; its fields and its items are found by their name, their
- * index and their JSON Pointer ; numbers have the order of their floating point values, and their conversion to an
- * integer is exact.
+ * JSON value fuzzer: a document is accepted or refused as by the reader of unknown fields, and it is refused when it
+ * contains a '\0' character ; the value is written then read again to the same value, with and without indentation ; its
+ * fields and its items are found by their name, their index and their JSON Pointer ; numbers have the order of their
+ * floating point values, and their conversion to an integer is exact.
  */
 #include "json/lexer.hpp"
 #include "json/mappingError.hpp"
@@ -186,7 +186,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, std::size_t size) {
     check(error == invalid.getErrorCode());
     return 0;
   }
-  check(!error);
+  check(!error && !json.contains('\0'));
   check(readAgain(value, {}) == value);
   check(readAgain(value, {.prettify_nbs = 3}) == value);
   const Value copy = value;

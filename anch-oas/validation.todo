@@ -216,7 +216,9 @@ V1. anch-json : anch::json::Value. Faite, précisions de réalisation :
       objets imbriqués dont les noms font 32 Kio ;
     - mesures (GCC, release) sur une description de 13,5 Mio : lecture 32 ms, écriture 8 ms, copie 9 ms, comparaison
       5 ms, mémoire 24 Mio ; pile de 600 octets par objet imbriqué au plus ;
-    - lecture comparée à JSON.parse sur 398 534 textes aléatoires : aucune différence.
+    - lecture comparée à JSON.parse sur 398 534 textes aléatoires : aucune différence ;
+    - défaut plus ancien corrigé dans la même étape : tous les lecteurs d'anch-json prenaient un caractère \0 placé
+      après la valeur pour la fin des données, et ignoraient la suite. JSON.parse le refuse.
 V2. anch-val : anch::val::Regex, moteur par défaut d'anch::val::pattern (selon Q1).
 V3. anch-oas : validateur, suite officielle.
 V4. anch-oas : comparaison des réponses.
