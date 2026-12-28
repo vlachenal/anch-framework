@@ -17,6 +17,7 @@ endfunction()
 # anch_add_fuzzer(<name> SOURCES <files>... LIBS <targets>...) -
 
 anch_add_fuzzer(json SOURCES fuzzJson.cpp LIBS anch::json)
+anch_add_fuzzer(json-value SOURCES fuzzJsonValue.cpp LIBS anch::json)
 if(TARGET anch::json-jwt)
   anch_add_fuzzer(jwt SOURCES fuzzJwt.cpp LIBS anch::json-jwt)
 endif()

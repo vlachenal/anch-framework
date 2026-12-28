@@ -28,7 +28,8 @@ target_link_libraries(my-app PRIVATE anch::json)
  * \n
  * \c anch::json::serialize writes JSON in a stream or returns a string ; \c anch::json::deserialize reads a
  * stream and raises \ref anch::json::MappingError on invalid JSON (with its position). Mapping options
- * (\ref anch::json::MappingOptions ) control unknown fields, \c null values and limits (depth, payload size).\n
+ * (\ref anch::json::MappingOptions ) control unknown fields, \c null values, lone UTF-16 surrogates and limits (depth,
+ * payload size).\n
  * With \c ANCH_UUID and \c ANCH_DATE options, \c anch::UUID , \c anch::date::DateTime and
  * \c anch::date::Date , \c anch::date::Time and \c anch::date::OffsetTime are mapped as strings (RFC 3339 for dates and
  * times: \c full-time , with its offset, for \c OffsetTime ). Value types mapped by \c anch::ScalarMapping
@@ -47,6 +48,44 @@ target_link_libraries(my-app PRIVATE anch::json)
 {"id":1,"name":"Rex","tags":["dog","good boy"]}
 Médor Vincent
 \endcode
+ *
+ * \section json_value_sec Values of any structure
+ *
+ * \ref anch::json::Value (header \c json/value.hpp ) is a JSON value of any type: \c null , boolean, number, string,
+ * array ( \ref anch::json::Array ) or object ( \ref anch::json::Object ). It reads, modifies and writes documents whose
+ * structure is not known in advance:
+ *
+ * \snippet{trimleft} anch-json/examples/value.cpp read
+ *
+ * Output:
+ * \code{.txt}
+second item: pen
+25.00 1 25
+\endcode
+ *
+ * Numbers keep the digits of the document and are compared by their exact value ( \ref anch::json::Number ), objects
+ * keep the order of their fields and are equal whatever this order. Values are built from C++ types:
+ *
+ * \snippet{trimleft} anch-json/examples/value.cpp build
+ *
+ * Output:
+ * \code{.txt}
+{"paid":false,"items":["book","pen",{"name":"bag"}],"total":25.00}
+\endcode
+ *
+ * A value, an object or a number can also be a field of a described object, for the part which has no description:
+ *
+ * \snippet{trimleft} anch-json/examples/value.cpp mapping
+ * \snippet{trimleft} anch-json/examples/value.cpp map
+ *
+ * Output:
+ * \code{.txt}
+moved {"from":[0,1.50],"to":null}
+\endcode
+ *
+ * Documents which are not trusted: \c max_depth option limits the nested arrays and objects (512 by default), and
+ * \c max_payload the size of the document (not limited by default). The value of a usual document uses about twice its
+ * size in memory, but a document made of the shortest values ( \c [0,0,0] ) can use up to 40 times its size.
  *
  * \section json_required_sec Required fields and error path
  *

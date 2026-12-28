@@ -18,9 +18,12 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include <iostream>
+#include <initializer_list>
 #include <sstream>
+#include <string>
 #include <chrono>
 #include <limits>
+#include <utility>
 
 #include "json/lexer.hpp"
 
@@ -148,6 +151,44 @@ testParseStrUnicode() {
 void
 testParseStrSurrogate() {
   checkParseStr("\"\\uD83D\\uDE00\"", "\xF0\x9F\x98\x80", 1024);
+}
+
+void
+testParseStrLoneSurrogate() {
+  // Replaced by U+FFFD, as JavaScript does when it writes such a string in UTF-8
+  const auto parse = [](const std::string& json, std::size_t bufferSize) {
+    std::istringstream sis(json);
+    anch::json::ReaderContext context(sis, {.deserialize_replace_lone_surrogates = true, .buffer_size = bufferSize});
+    std::string value;
+    anch::json::lexString(value, context);
+    return value;
+  };
+  const std::string replacement = "\xEF\xBF\xBD";
+  const std::string emoji = "\xF0\x9F\x98\x80";
+  for(const auto& [json, expected] : std::initializer_list<std::pair<std::string, std::string>>{
+      {R"("\ud83d")", replacement}, {R"("\ude00")", replacement}, {R"("a\ud83dz")", "a" + replacement + "z"},
+      {R"("\ud83d\n")", replacement + "\n"}, {R"("\ud83d\\u0041")", replacement + "\\u0041"},
+      {R"("\ud83d\u0041")", replacement + "A"},
+      {R"("\ud83d\ud83d\ude00")", replacement + emoji}, {R"("\ud83d\ude00\ude00")", emoji + replacement},
+      {R"("\ud800\udbff\ud83d")", replacement + replacement + replacement}, {R"("\udfff\ud800")", replacement + replacement},
+      {"\"\\ud83d\xC3\xA9\"", replacement + "\xC3\xA9"}, {R"("\ud83d\ude00")", emoji}}) {
+    for(std::size_t bufferSize = 1 ; bufferSize <= json.size() + 1 ; ++bufferSize) {
+      const std::string value = parse(json, bufferSize);
+      anch::ut::assertThat(value == expected, "Parsing {} with buffer_size={}: expected '{}' ; found '{}'",
+			   json, bufferSize, expected, value);
+    }
+  }
+  for(const std::string json : {
+      R"("\ud83d)", R"("\ud83d\)", R"("\ud83d\")", R"("\ud83d\x")", R"("\ud83d\u12G4")", "\"\\ud83d\t\""}) {
+    for(std::size_t bufferSize = 1 ; bufferSize <= json.size() + 1 ; ++bufferSize) {
+      try {
+	parse(json, bufferSize);
+	anch::ut::fail("Parsing should have failed for " + json);
+      } catch(const MappingError& e) {
+	anch::ut::assertThat(e.getErrorCode() == ErrorCode::INVALID_FORMAT, "Unexpected error for {}", json);
+      }
+    }
+  }
 }
 
 void
@@ -821,6 +862,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("lexer-str-escapes", testParseStrEscapes)
     .add("lexer-str-unicode", testParseStrUnicode)
     .add("lexer-str-surrogate", testParseStrSurrogate)
+    .add("lexer-str-lone-surrogate", testParseStrLoneSurrogate)
     .add("lexer-str-escape-ko", testParseStrEscapeKO)
     .add("lexer-str-unterminated-ko", testParseStrUnterminatedKO)
     .add("lexer-str-buffer", testParseStrBuffer)

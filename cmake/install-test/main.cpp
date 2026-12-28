@@ -22,6 +22,7 @@
  */
 #include "date/dateFormatter.hpp"
 #include "json/json.hpp"
+#include "json/value.hpp"
 #include "log/loggerFactory.hpp"
 #include "network/tlsSocket.hpp"
 #include "uuid.hpp"
@@ -157,6 +158,10 @@ main() {
   std::istringstream in(json);
   Pet copy = anch::json::deserialize<Pet>(in, anch::json::DEFAULT_MAPPING_OPTIONS);
   check(copy.id == pet.id && copy.name == pet.name, "anch-json deserialization");
+  anch::json::Value value = anch::json::parse(json);
+  value.object()->set("age", anch::json::Number("3.0"));
+  check(value.resolve("/age")->number()->to<int>() == 3 && *value.find("name") == "Rex",
+	"anch-json value: " + anch::json::serialize(value));
   // anch-date
   anch::date::DateFormatter formatter("%Y-%m-%d");
   std::string date;

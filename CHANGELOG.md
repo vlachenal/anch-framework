@@ -12,6 +12,18 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+### Added
+
+- anch-json: `anch::json::Value` (`json/value.hpp`), a JSON value of any type and structure which owns its content:
+  `parse` and `serialize`, access by name, index or JSON Pointer (RFC 6901), modification, comparison.
+  `anch::json::Number` keeps the digits of the document and compares exact values (`1` and `1.0` are equal, two
+  integers of 20 digits are not rounded), `anch::json::Object` keeps the order of its fields. They can be fields of
+  objects described by `anch::Mapping`, for the parts which have no description.
+- anch-json: `MappingOptions::deserialize_replace_lone_surrogates` replaces the lone UTF-16 surrogates of the escape
+  sequences (`\ud83d` without the other half of its pair), which JavaScript applications can send, by U+FFFD instead of
+  refusing the document (default).
+- anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
+
 ## [0.5.0] - 2026-12-28
 
 ### Breaking changes

@@ -1,0 +1,232 @@
+Validation de valeurs JSON par des schémas OpenAPI (conception du 2026-12-28, validée le même jour)
+===================================================================================================
+
+Demande : une application reçoit des descriptions d'API pendant qu'elle tourne (OpenAPI 3.0, 3.1 et Swagger 2.0) et
+leur compare des réponses HTTP. Il lui faut :
+1. une valeur JSON générique publique : lire, parcourir, chercher un champ, comparer, écrire ;
+2. un validateur (document, schéma, valeur -> erreurs) pour les trois versions, qui dit aussi si tout a été vérifié ;
+3. la comparaison d'une réponse (statut, en-têtes, corps) à un endpoint.
+89 cas de schémas et 16 réponses sont fournis avec la demande : ils donnent les règles à garder, appelées ici « règles
+actuelles ». Un deuxième validateur, dans un navigateur, applique les mêmes règles et doit donner les mêmes verdicts.
+
+Contraintes : descriptions (jusqu'à 16 Mio) et réponses viennent de sources non sûres ; les descriptions sont souvent
+imparfaites (un mot-clé mal formé ou une référence introuvable est ignoré) ; construction possible sans XML, XSD ni CSV
+(vérifiée : anch-oas se construit déjà sans eux).
+
+Existant
+--------
+- anch::oas::parse n'accepte que 3.0. Le modèle anch::oas::Schema sert à générer du code : il perd ou refuse ce qu'il
+  ne connaît pas (not, const, prefixItems, type en liste, schéma true ou false, ...). Il ne convient pas pour valider.
+- anch-json n'a pas de valeur générique. Le lecteur SAX donne les nombres en double.
+- anch-val : contraintes, formats enregistrés, chemins (anch::val::Path). Les motifs y sont des std::regex sur des
+  octets, avec retour arrière :
+  - « ^.$ » ne trouve pas « é » (documenté) ;
+  - le temps peut être exponentiel (non documenté) : « ^(a+)+$ » sur 28 « a » suivis de « ! » n'a pas fini en 20 s. La
+    valeur testée vient souvent du client d'un serveur REST.
+- Précédents : anch::xsd::Validator (validateur et générateur dans la même bibliothèque), anch::xml::dom (arbre
+  propriétaire de son contenu, modifiable).
+
+Proposition
+-----------
+
+1. Valeur JSON : anch::json::Value (anch-json, json/value.hpp)
+- Null, booléen, nombre, texte, tableau ou objet. Elle possède son contenu, se copie et se modifie, comme le DOM
+  d'anch-xml.
+- Lecture par anch::json::parse(string_view | istream, options), écriture par anch::json::serialize. Elle peut aussi
+  être un champ d'un objet décrit par anch::Mapping<T>, pour les contenus libres.
+- Nombres : chiffres gardés tels qu'ils sont écrits, comme anch::oas::Scalar (10.00 est réécrit 10.00) ; lecture en
+  double ou en entier. Comparaison exacte sur la valeur : 1, 1.0 et 10e-1 sont égaux, 12345678901234567890 et
+  12345678901234567891 sont différents (Q3).
+- Objets : ordre du document gardé, égalité indépendante de l'ordre des champs. Champ en double : la dernière valeur
+  l'emporte. Recherche directe jusqu'à 16 champs, index trié au-delà ; pas de table de hachage, donc pas de collisions
+  provoquées.
+- Accès par nom, par indice et par pointeur JSON (RFC 6901), qui sert aussi à suivre les $ref.
+- Limites : max_depth et max_payload existent déjà. Mémoire : 40 octets par valeur, soit 2 fois la taille d'un document
+  courant et 40 fois au plus (mesuré : 528 Mio pour 16 Mio de « [0,0,0,0,0], » répétés). C'est à max_payload de borner
+  ce cas.
+- Nouvelle option de lecture (refus par défaut, comme aujourd'hui) : remplacer une demi-paire UTF-16 seule (\ud83d) par
+  U+FFFD. JSON.parse l'accepte, et un serveur JavaScript qui coupe un texte au milieu d'un emoji en écrit une.
+
+2. Motifs : anch::val::Regex (anch-val, val/regex.hpp) (Q1)
+- Moteur écrit pour AnCH, sans retour arrière : il suit tous les états possibles en même temps. Le temps est
+  proportionnel à la taille du texte fois celle du motif, sauf avec des assertions, réévaluées à chaque position. La
+  recherche s'arrête à une échéance donnée. Sa mémoire dépend de la taille du motif, pas de celle du texte.
+- Syntaxe ECMAScript avec le drapeau u, sur des caractères et non des octets : classes, groupes, quantificateurs, \b,
+  \u, assertions avant et arrière. Les échappements inutiles (\_, \@), courants dans les descriptions, sont acceptés.
+- Refusés (std::invalid_argument avec la raison) : \p{..}, références arrière (\1), écritures d'autres langages (\A,
+  \z, \h, {,3}) qu'ECMAScript lirait comme de simples lettres, plus de 65 536 caractères, de 100 groupes imbriqués ou
+  de 50 000 instructions.
+- Il devient le moteur par défaut d'anch::val::pattern, ce qui corrige les deux défauts ci-dessus. Rupture : une
+  référence arrière est refusée à l'enregistrement. setPatternCompiler permet toujours de brancher un autre moteur.
+- Les motifs XSD gardent std::regex pour l'instant.
+
+3. Validateur : anch::oas::Validator (anch-oas, oas/validator.hpp) (Q4)
+- Construit avec le document (anch::json::Value) et des options, puis utilisable par plusieurs threads. Les schémas
+  sont lus directement dans le document, sans compilation préalable ; seuls les motifs sont compilés, une fois.
+- validate(schéma, valeur) donne les erreurs et complete. Une erreur : chemin (anch::val::Path), mot-clé du schéma,
+  message en anglais.
+- Un paramètre de validate donne le sens de l'échange (requête, réponse ou aucun) : un champ required peut manquer s'il
+  est readOnly dans une requête ou writeOnly dans une réponse. Sa description est cherchée dans les schémas appliqués
+  au même objet : celui qui porte required et ceux qui l'englobent, à travers $ref et allOf. Les autres choix d'un
+  oneOf ou d'un anyOf ne comptent pas.
+- Union des règles des trois versions, sans lire celle du document, comme les règles actuelles (Q2). Les mots-clés à
+  côté de $ref comptent donc toujours.
+- Mots-clés : ceux des règles actuelles et ceux de JSON Schema 2020-12 qui leur manquent : patternProperties, if / then
+  / else, contains (minContains, maxContains), dependentRequired, dependentSchemas, propertyNames,
+  unevaluatedProperties, unevaluatedItems, références par $anchor.
+- Ignorés : références externes, $id, format inconnu, mot-clé mal formé, type inconnu (dont « file » de 2.0).
+- Trois résultats par schéma : valide, invalide ou inconnu (motif refusé, limite atteinte). Une erreur n'est donnée que
+  si elle est certaine, et complete ne vaut false que si une partie de la valeur reste sans résultat certain. Exemple :
+  anyOf avec un motif refusé et un autre schéma valide est valide, et complete reste true.
+- Limites, en options : schémas imbriqués (512, environ 1 Kio de pile chacun), schémas appliqués (5 millions), erreurs
+  (20, ou 1 Mio de chemins), durée (5 s). Au-delà, complete vaut false, sans exception ; seul le nombre d'erreurs ne
+  change pas complete.
+- La durée est contrôlée selon le travail fait, et pas seulement entre deux schémas : longues listes enum, required ou
+  type, grands textes, nombres de millions de chiffres. Avec les règles actuelles, une liste type de 14 Mio prend
+  12,8 s pour une limite de 5 s.
+- Les motifs compilés sont gardés dans 16 Mio au plus (option) ; les moins récemment utilisés sont oubliés. Sans cette
+  limite, 20 000 grands motifs (750 Kio de description) prennent plus de 2 Gio.
+- Un schéma qui revient à lui-même sur la même valeur par des choix (anyOf, oneOf, not) est reconnu tout de suite, au
+  lieu d'être appliqué jusqu'à la limite.
+- Formats : l'option formats associe un nom à une fonction (anch::val::FormatValidator). Par défaut, ceux d'anch-val ;
+  l'application donne les siens si elle les veut plus souples. Sur 26 valeurs essayées, 14 ont un verdict différent.
+
+4. Comparaison d'une réponse : Validator::response
+- Entrée : méthode, chemin de la description (/pets/{id}), statut, en-têtes (nom, valeur) et corps. Aucune dépendance à
+  anch-rest.
+- Résultat : entrée de la description utilisée (« 200 », « 2XX », « default »), écarts et complete. Un écart a une
+  nature (endpoint, statut, en-tête absent, type de média, corps non décrit, JSON invalide, schéma), ses valeurs et un
+  message en anglais : l'application peut le traduire.
+- Statut : code exact, puis plage, puis default. Corps : content en 3.x, schema et produces en 2.0 ; validé si le type
+  se termine par /json ou +json.
+- Type de média : l'entrée la plus précise (text/plain, puis text/*, puis */*), comme le demande la spécification ; les
+  règles actuelles prennent le type exact, sinon la première entrée compatible.
+- L'en-tête Content-Type de la liste headers est ignoré, comme le demande la spécification.
+
+Verdicts qui changent par rapport aux règles actuelles
+------------------------------------------------------
+Aucun des 89 cas n'est concerné. Le validateur du navigateur doit suivre pour donner les mêmes verdicts.
+
+Erreurs à tort, corrigées :
+- multipleOf: 0.01 refuse 10 à 15 % des montants valides au-delà de 100 000 (295124.47), à cause d'une tolérance fixe.
+  Le calcul devient exact, sur les chiffres décimaux.
+- Champ required absent alors qu'il est writeOnly dans une réponse, ou readOnly dans une requête. OpenAPI 3.0 : « the
+  required will take effect on the request only » (writeOnly).
+- const et enum avec un objet dont les champs sont dans un autre ordre.
+- not avec un motif refusé ; oneOf avec un schéma valide et une référence ignorée.
+- patternProperties avec additionalProperties: false ; type: file.
+- « \s » et les espaces Unicode dans un motif.
+- Motifs « \A...\z » d'autres langages : les adresses qu'ils décrivent sont toutes refusées, car \A est lu comme la
+  lettre A. Ils ne sont plus vérifiés, et complete vaut false.
+- null pour { "$ref": ..., "nullable": true } (ou x-nullable). Au sens strict, 3.0 ignore ce nullable ; l'union des
+  règles en tient compte, et 92 schémas de 10 descriptions 3.0 de l'échantillon ci-dessous l'écrivent ainsi.
+
+Erreurs non vues, signalées :
+- Au-delà de 64 schémas imbriqués, rien n'est vérifié et complete vaut true : une valeur fausse au 41e niveau d'un
+  schéma récursif passe.
+- uniqueItems avec deux objets égaux dont les champs sont dans un autre ordre.
+- Mots-clés de 2020-12 ajoutés.
+
+Moins de réponses incomplètes : textes de plus de 10 000 caractères et motifs coûteux. Deux tests de limites fournis
+attendent complete = false pour « ^(a|b)*$ » sur 100 000 caractères et pour « (a?){500}b » : ils seraient vérifiés en 3
+et 23 ms, et les tests sont à adapter.
+
+Écarts qui resteraient avec un navigateur qui applique les mêmes règles :
+- nombres de plus de 15 chiffres significatifs : JSON.parse peut les arrondir ;
+- motifs trop grands ou trop coûteux : RegExp n'a ni limite de taille ni échéance ;
+- positions au milieu d'une paire UTF-16, que V8 essaie (jamais vu avec un motif réel).
+
+Vérifications faites avec un prototype (hors du dépôt, réponses non comprises)
+------------------------------------------------------------------------------
+- 89 cas : mêmes chemins, mêmes mots-clés et même complete. 98 cas écrits en plus pour les verdicts qui changent : 51
+  ont un autre résultat avec les règles actuelles.
+- 50 645 exemples écrits dans 513 descriptions publiques (150 en 2.0, 328 en 3.0, 35 en 3.1), validés par leur schéma :
+  mêmes erreurs qu'avec les règles actuelles (4 234 exemples en ont), sauf 5 erreurs à tort de moins (\A...\z).
+- 6 748 exemples de requêtes et de réponses des mêmes descriptions : donner le sens de l'échange retire 36 erreurs à
+  tort et n'en ajoute aucune.
+- Les 50 645 exemples avec les règles strictes de la version du document : aucun verdict ne change (sauf pour un objet
+  que le parcours prend à tort pour un schéma).
+- Suite officielle JSON Schema, 1 349 tests obligatoires de 2020-12 : 1 306 justes, 39 faux (tous avec $id, absent des
+  513 descriptions) et 4 sans verdict (\p{..}). Règles actuelles : 1 113 justes, 233 faux, 3 sans verdict.
+- Motifs : 848 motifs distincts des mêmes descriptions, mêmes résultats que Node sur leurs textes ; 35 refusés (32 pour
+  \p, 2 pour \A, 1 pour {,2}). Puis 580 000 motifs aléatoires et 4,9 millions de textes : les seuls écarts viennent des
+  positions au milieu d'une paire UTF-16.
+- Égalité et multipleOf, écrits aussi en JavaScript : même résultat pour 2,2 millions de paires, jusqu'à 15 chiffres
+  significatifs. À partir de 16 chiffres, une partie diffère.
+- 29 descriptions et valeurs hostiles avec une limite de 200 ms : arrêt en 270 ms au plus, 50 Mio au plus en plus du
+  document. 20 motifs hostiles : 201 ms et 12 Mio au plus.
+- 7 motifs courants, comparés au std::regex actuel d'anch::val::pattern : de 6 fois plus rapide à 1,4 fois plus lent.
+- Document de 13,5 Mio : lu en 24 ms, 24 Mio de mémoire. Une variante en vues sur le texte : 26 ms et 35 Mio.
+- Réponse de 4,6 Mio (20 000 objets, 440 000 schémas appliqués) : 92 ms, contre 137 ms aujourd'hui.
+- Taille du prototype : valeur 370 lignes, motifs 740, validateur 990, sans documentation ni tests.
+
+Q1 : comparaison des deux voies pour les motifs
+-----------------------------------------------
+std::regex sans PCRE2 a été choisi le 2026-12-24. Mesures faites depuis, pour une limite de 200 ms :
+- Aujourd'hui, la durée n'est vérifiée qu'entre deux recherches. Un motif de 2 Ko (« ^((a?)...(a?)){20}$ », 500
+  groupes) sur 1 000 caractères bloque un thread 32 s et prend 240 Mio.
+- std::wregex peut être borné : un itérateur vérifie l'échéance, les groupes ne capturent plus. Même motif : arrêté en
+  208 ms, 10 Mio.
+
+                                  Moteur propre                   std::wregex borné
+  Code                            740 lignes                      150 lignes environ
+  Motif ci-dessus                 vérifié en 91 ms                arrêté à l'échéance
+  Motifs réels refusés            35 sur 848                      39 sur 848 (règles actuelles)
+  Verdicts faux (motifs réels)    0                               9 motifs (\s et espaces Unicode)
+  Temps, motifs courants          référence                       2 à 13 fois plus long
+  Bibliothèque standard           toutes                          libstdc++ (mode __polynomial, non standard)
+  Pile                            100 groupes imbriqués au plus   2 000 groupes : plantage avec 1 Mio de pile
+  anch::val::pattern              corrigé                         à traiter à part
+
+Écarté
+------
+- Étendre le modèle anch::oas::Schema à 3.1 et 2.0 : il refuserait des descriptions imparfaites et devrait garder tout
+  ce que la génération ignore.
+- Compiler les schémas à la construction : 14 Mio de description pour quelques schémas utilisés, et les mesures
+  ci-dessus suffisent.
+- PCRE2 : dépendance externe, et recherche avec retour arrière, bornée seulement par un nombre de pas.
+- Valeur JSON en vues sur le texte : plus de mémoire, et un document à garder en vie à côté.
+
+Hors périmètre
+--------------
+- Génération de code pour 3.1 et 2.0 ; lecture du YAML par le validateur (anch::yaml::toJson convertit déjà).
+- Comparaison d'une requête à un endpoint (paramètres, type de média) : validate peut vérifier son corps, sans plus.
+  Valeurs des en-têtes.
+- Suites possibles : \p{..} avec une table Unicode (16 Ko environ), motifs XSD avec le même moteur, contenus libres
+  générés en anch::json::Value par anch-oas-gen.
+
+Tests, fuzzing, documentation
+-----------------------------
+- Les 89 cas, les 16 réponses et les tests de limites fournis, les 98 cas des verdicts qui changent ; la suite
+  officielle (licence MIT) en un seul fichier avec sa notice, comme pour anch-yaml, et la liste des tests non pris en
+  charge avec leur raison.
+- Motifs : résultats attendus enregistrés avec Node ; motifs et textes hostiles sous un délai CTest.
+- Cibles de fuzzing : valeur (lecture, écriture, relecture égale), motifs, validateur (document, schéma et valeur
+  quelconques). Le workflow fuzz construira anch-oas, désactivé aujourd'hui.
+- Pages .dox, exemples, CHANGELOG, test d'installation.
+
+Étapes (une branche et une PR par étape, relecture à chaque fois)
+-----------------------------------------------------------------
+V1. anch-json : anch::json::Value. Faite, précisions de réalisation :
+    - anch::json::Object et anch::json::Number peuvent aussi être des champs d'objets décrits ;
+    - les espaces sont refusés par défaut, comme par deserialize (option deserialize_max_discard_char) ;
+    - l'option des demi-paires UTF-16 s'appelle deserialize_replace_lone_surrogates et vaut pour tous les lecteurs ;
+    - les exposants sont limités à 10^18 dans les comparaisons de nombres ;
+    - le chemin d'une erreur est écrit une seule fois (MappingError::prependPath) : 60 ms au lieu de 1,1 s pour 512
+      objets imbriqués dont les noms font 32 Kio ;
+    - mesures (GCC, release) sur une description de 13,5 Mio : lecture 32 ms, écriture 8 ms, copie 9 ms, comparaison
+      5 ms, mémoire 24 Mio ; pile de 600 octets par objet imbriqué au plus ;
+    - lecture comparée à JSON.parse sur 398 534 textes aléatoires : aucune différence.
+V2. anch-val : anch::val::Regex, moteur par défaut d'anch::val::pattern (selon Q1).
+V3. anch-oas : validateur, suite officielle.
+V4. anch-oas : comparaison des réponses.
+
+Décisions (2026-12-28)
+----------------------
+Q1. Motifs : moteur propre dans anch-val, aussi par défaut pour anch::val::pattern. Écartés : moteur propre pour le
+    validateur seulement, std::wregex borné.
+Q2. Versions : union des règles des trois versions. Écarté : règles de la version du document ; l'union n'a changé
+    aucun verdict sur les exemples réels.
+Q3. Nombres de plus de 15 chiffres significatifs : comparaison exacte. Écarté : en double, pour avoir toujours le
+    verdict du navigateur.
+Q4. Emplacement : dans la bibliothèque anch-oas, comme anch-xsd. Écarté : une bibliothèque séparée, sans le générateur.

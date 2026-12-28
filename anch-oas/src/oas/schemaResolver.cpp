@@ -128,7 +128,7 @@ Generator::resolve(const Schema& schema, const std::string& name) {
       value.nullable = nullable;
       return value;
     }
-    throw Unsupported{"free-form object (anch-json has no generic JSON value type)"};
+    throw Unsupported{"free-form object"};
   }
   // Containers -
   // Primitives +
