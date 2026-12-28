@@ -208,7 +208,7 @@ namespace anch::json {
 
   /*!
    * Check that only discardable characters (according to \c deserialize_max_discard_char option) follow the root
-   * value until the end of input stream
+   * value until the end of input stream. A \c '\0' character is refused as any other one.
    *
    * \param context the parser context
    *

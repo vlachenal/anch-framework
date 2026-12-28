@@ -166,6 +166,16 @@ namespace anch::json {
      */
     void prependIndex(std::size_t index);
 
+    /*!
+     * Add a path at the beginning of the path. It is used by the readers which know the whole path of the value in
+     * error, instead of adding the field or the index of each enclosing value.
+     *
+     * \param path the path (JSON Pointer)
+     *
+     * \since 0.6
+     */
+    void prependPath(std::string_view path);
+
   private:
     /*!
      * Compute error message from path and detail

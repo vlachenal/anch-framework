@@ -164,7 +164,7 @@ Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
  *
  * The following schemas are not generated (warning, or error with \c --strict ):
  * - \c oneOf / \c anyOf compositions (anch-json does not support polymorphism) ;
- * - free-form objects and schemas without type (anch-json has no generic JSON value type) ;
+ * - free-form objects and schemas without type ;
  * - nested containers: array of arrays, map of arrays, ... ;
  * - references outside \c #/components/schemas/ .
  *

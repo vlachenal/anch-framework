@@ -23,6 +23,8 @@
 #include <algorithm>
 #include <string>
 
+#include "detail/pointer.hpp"
+
 using anch::json::MappingError;
 using anch::json::ErrorCode;
 
@@ -121,28 +123,20 @@ MappingError::what() const noexcept {
 void
 MappingError::prependField(std::string_view field) {
   std::string path;
-  path.reserve(field.size() + _path.size() + 1);
-  path += '/';
-  for(char c : field) {
-    switch(c) {
-    case '~':
-      path += "~0";
-      break;
-    case '/':
-      path += "~1";
-      break;
-    default:
-      path += c;
-    }
-  }
-  path += _path;
-  _path = std::move(path);
-  computeMessage();
+  anch::json::detail::appendField(path, field);
+  prependPath(path);
 }
 
 void
 MappingError::prependIndex(std::size_t index) {
-  _path = '/' + std::to_string(index) + _path;
+  std::string path;
+  anch::json::detail::appendIndex(path, index);
+  prependPath(path);
+}
+
+void
+MappingError::prependPath(std::string_view path) {
+  _path.insert(0, path);
   computeMessage();
 }
 

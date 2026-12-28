@@ -80,6 +80,14 @@ namespace anch::json {
      */
     bool deserialize_check_constraints = true;
 
+    /*! Replace the lone UTF-16 surrogates written as \c \\uXXXX escape sequences ( \c \\ud83d without the other half of
+     * its pair) by the replacement character U+FFFD. JavaScript applications can send them: for JavaScript, a string
+     * cut in the middle of a pair is valid. Default to \c false : the document is refused.
+     *
+     * \since 0.6
+     */
+    bool deserialize_replace_lone_surrogates = false;
+
     /*! Maximum nesting depth of objects and arrays (root object or array is level \c 1 ) before raising error. It protects parser against stack overflow. Use \c 0 value for unlimited depth. Default to \c 512 */
     std::size_t max_depth = 512;
     // Deserialization -

@@ -33,7 +33,8 @@ ReaderContext::ReaderContext(std::istream& is, const anch::json::MappingOptions&
   offset(0),
   bufferSize(mapOpts.buffer_size),
   read(0),
-  depth(0) {
+  depth(0),
+  buffered(0) {
   // Initialize buffers +
   pbuf.reserve(options.buffer_size);
   buffer = new char[options.buffer_size + 1];
@@ -44,6 +45,7 @@ ReaderContext::ReaderContext(std::istream& is, const anch::json::MappingOptions&
   auto count = input.gcount();
   std::memset(buffer + static_cast<int>(count), '\0', options.buffer_size - static_cast<std::size_t>(count) + 1);
   read += static_cast<std::size_t>(count);
+  buffered = static_cast<std::size_t>(count);
   // Input stream initial read -
 
   // Check payload size +
@@ -81,6 +83,7 @@ ReaderContext::refillBuffer() {
     std::memset(buffer, '\0', options.buffer_size);
   }
   offset = 0; // reset offset
+  buffered = static_cast<std::size_t>(count);
   return count;
 }
 

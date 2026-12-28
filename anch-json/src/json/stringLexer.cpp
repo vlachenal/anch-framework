@@ -260,35 +260,63 @@ namespace {
   }
 
   /*!
+   * Refuse a lone UTF-16 surrogate, or replace it according to \c deserialize_replace_lone_surrogates option
+   *
+   * \param out the string to append the replacement character to
+   * \param context the reader context
+   *
+   * \throw anch::json::MappingError lone surrogates are refused
+   */
+  void
+  loneSurrogate(std::string& out, anch::json::ReaderContext& context) {
+    if(!context.options.deserialize_replace_lone_surrogates) {
+      throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
+    }
+    out += "\xEF\xBF\xBD"; // U+FFFD
+  }
+
+  /*!
    * Decode \c \\uXXXX escape sequence (\c \\u has already been read) with UTF-16 surrogate pairs
    *
    * \param out the string to append to
+   * \param type the character which follows \c \\ in the next escape sequence, when it has been read
    * \param context the reader context
+   *
+   * \return \c true when a lone surrogate is followed by an escape sequence of another type, which has to be decoded
    *
    * \throw anch::json::MappingError invalid sequence or lone surrogate
    */
-  void
-  decodeUnicode(std::string& out, anch::json::ReaderContext& context) {
+  bool
+  decodeUnicode(std::string& out, char& type, anch::json::ReaderContext& context) {
     uint32_t cp = readHex4(context);
-    if(cp >= 0xD800 && cp <= 0xDBFF) { // high surrogate: low surrogate has to follow
+    while(cp >= 0xD800 && cp <= 0xDBFF) { // high surrogate: low surrogate has to follow
       char current;
       context.next(current);
       if(current != '\\') {
-	throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
+	loneSurrogate(out, context);
+	context.back();
+	return false;
       }
       context.next(current);
       if(current != 'u') {
-	throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
+	loneSurrogate(out, context);
+	type = current;
+	return true;
       }
-      uint32_t low = readHex4(context);
-      if(low < 0xDC00 || low > 0xDFFF) {
-	throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
+      const uint32_t low = readHex4(context);
+      if(low >= 0xDC00 && low <= 0xDFFF) {
+	cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+      } else {
+	loneSurrogate(out, context);
+	cp = low; // it can be the first half of another pair
       }
-      cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
-    } else if(cp >= 0xDC00 && cp <= 0xDFFF) { // lone low surrogate
-      throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);
     }
-    appendUtf8(out, cp);
+    if(cp >= 0xDC00 && cp <= 0xDFFF) { // low surrogate without the first half of its pair
+      loneSurrogate(out, context);
+    } else {
+      appendUtf8(out, cp);
+    }
+    return false;
   }
 
   /*!
@@ -303,6 +331,9 @@ namespace {
   decodeEscape(std::string& out, anch::json::ReaderContext& context) {
     char current;
     context.next(current);
+    if(current == 'u' && !decodeUnicode(out, current, context)) {
+      return;
+    }
     switch(current) {
     case '"':
     case '\\':
@@ -323,9 +354,6 @@ namespace {
       break;
     case 't':
       out += '\t';
-      break;
-    case 'u':
-      decodeUnicode(out, context);
       break;
     default: // includes end of data
       throw anch::json::MappingError(ErrorCode::INVALID_FORMAT, context);

@@ -69,6 +69,14 @@ namespace anch::json {
     /*! Current nesting depth of objects and arrays */
     std::size_t depth;
 
+    /*!
+     * Number of characters of \c buffer which come from the input stream. The next ones are \c '\0' : they mark the end
+     * of data, unlike a \c '\0' character of the stream.
+     *
+     * \since 0.6
+     */
+    std::size_t buffered;
+
     // Attributes -
 
     // Constructors +

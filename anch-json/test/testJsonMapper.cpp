@@ -2396,6 +2396,12 @@ testDeserTrailingData() {
   checkTrailingKo(array, R"([{"s":"a"}]])", ErrorCode::INVALID_FORMAT);
   checkTrailingKo(array, R"([{"s":"a"}],[])", ErrorCode::INVALID_FORMAT);
   checkTrailingKo(map, R"({"k":{"s":"a"}}x)", ErrorCode::INVALID_FORMAT);
+  // A '\0' character is not the end of data
+  const std::string nul(1, '\0');
+  checkTrailingKo(object, R"({"s":"a"})" + nul, ErrorCode::INVALID_FORMAT);
+  checkTrailingKo(value, R"({"s":"a"})" + nul + "x", ErrorCode::INVALID_FORMAT);
+  checkTrailingKo(array, R"([{"s":"a"}])" + nul + "x", ErrorCode::INVALID_FORMAT);
+  checkTrailingKo(map, R"({"k":{"s":"a"}})" + nul + "x", ErrorCode::INVALID_FORMAT);
   // Trailing whitespaces are discardable characters, as whitespaces between tokens
   checkTrailingKo(object, "{\"s\":\"a\"}\n", ErrorCode::POTENTIAL_OVERFLOW);
   checkTrailingKo(object, "{\"s\":\"a\"}\n  \n", ErrorCode::POTENTIAL_OVERFLOW, 2);
