@@ -52,12 +52,14 @@
  * - POSIX system
  *
  * Optional dependencies:
- * - SQL drivers: libmariadb (or libmysqlclient), libpq, libsqlite3
+ * - SQL drivers: libmariadb (or libmysqlclient), libpq 14 or later, libsqlite3
  * - anch-rest curl transport: libcurl
  * - anch-rest nginx module: nginx sources (built with \c --with-threads )
  * - anch-rest Protobuf codecs and RPC: Protobuf (and gRPC for the gRPC server), built when they are found
  * - anch-rest Thrift codecs and RPC: Thrift and Boost headers, built when they are found
- * - anch-msg RabbitMQ driver: librabbitmq-c, built when it is found (the STOMP driver has no external dependency)
+ * - anch-msg drivers: librabbitmq-c (RabbitMQ), librdkafka (Kafka) and hiredis (Redis streams), built when they are
+ *   found (the STOMP driver has no external dependency)
+ * - anch-cache Redis driver: hiredis, built when it is found (the memcached driver has no external dependency)
  *
  * \section install_sec Installation
  *
@@ -69,7 +71,9 @@ ctest --preset release
 cmake --install build/release --prefix /usr/local
 \endcode
  *
- * Main options: \c ANCH_BUILD_TESTS , \c BUILD_SHARED_LIBS , optional libraries (\c ANCH_BUILD_SQL , \c ANCH_BUILD_OAS , \c ANCH_BUILD_REST , \c ANCH_BUILD_MSG ) and features (\c ANCH_UUID , \c ANCH_DATE ,
+ * Main options: \c ANCH_BUILD_TESTS , \c BUILD_SHARED_LIBS , optional libraries (\c ANCH_BUILD_CSV ,
+ * \c ANCH_BUILD_XML , \c ANCH_BUILD_XSD , \c ANCH_BUILD_YAML , \c ANCH_BUILD_SQL , \c ANCH_BUILD_OAS ,
+ * \c ANCH_BUILD_REST , \c ANCH_BUILD_MSG , \c ANCH_BUILD_CACHE ) and features (\c ANCH_UUID , \c ANCH_DATE ,
  * \c ANCH_SQL_MYSQL , \c ANCH_SQL_POSTGRESQL , \c ANCH_SQL_SQLITE3 , \c ANCH_REST_CURL , \c ANCH_REST_NGINX ,
  * \c ANCH_LOG_MIN_LEVEL , ...).\n
  * \n
@@ -81,39 +85,40 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  *
  * \section deps_sec Libraries dependencies
  *
- * - anch-utils, anch-cli, anch-cutils, anch-date, anch-ini, anch-uuid: none
- * - anch-events: anch-utils
+ * - anch-utils, anch-cutils, anch-date, anch-uuid: none
+ * - anch-cli, anch-events, anch-ini: anch-utils
  * - anch-network: anch-cutils, anch-crypto
  * - anch-ut: anch-cli
  * - anch-conf: anch-ini, anch-utils ; anch-yaml (YAML files) when it is built
  * - anch-log: anch-conf, anch-date, anch-utils
  * - anch-device: anch-uuid, anch-utils
- * - anch-val: none ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
+ * - anch-val: anch-utils ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-json: anch-events, anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-json-jwt: anch-json, anch-crypto
- * - anch-csv: anch-utils
+ * - anch-csv: anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-xml: anch-events, anch-utils, anch-val ; anch-uuid and anch-date with \c ANCH_UUID and \c ANCH_DATE options
  * - anch-yaml: anch-events, anch-json
  * - anch-crypto: anch-uuid, anch-utils, OpenSSL >= 3.0 ; anch-crypto-experimental: anch-crypto ; anch-device with
  *   \c ANCH_CPU_DETECTION
- * - anch-sql: anch-conf, anch-date, anch-utils
+ * - anch-sql: anch-conf, anch-date, anch-utils ; anch-uuid with \c ANCH_UUID option
  * - anch-xsd: anch-xml ; anch-xsd-gen: anch-xsd, anch-cli
  * - anch-codec: anch-utils ; plugins: anch-codec-json (anch-json), anch-codec-csv (anch-csv), anch-codec-xml
  *   (anch-xml), anch-codec-protobuf (Protobuf), anch-codec-thrift (Thrift, Boost headers)
  * - anch-msg: anch-codec, anch-conf, anch-events, anch-uuid, anch-date, anch-log ; anch-msg-rabbitmq: anch-msg,
  *   anch-network, librabbitmq-c ; anch-msg-stomp: anch-msg, anch-network ; anch-msg-kafka: anch-msg, librdkafka ;
- *   anch-msg-redis: anch-msg, anch-network, hiredis
+ *   anch-msg-redis: anch-msg, anch-network, anch-crypto, hiredis
  * - anch-cache: anch-codec, anch-conf, anch-log ; anch-cache-memcached: anch-cache, anch-network, anch-crypto ;
  *   anch-cache-redis: anch-cache, anch-network, anch-crypto, hiredis
- * - anch-rest: anch-codec-json, anch-uuid (anch-rest-server: anch-crypto ; anch-rest-jwt: anch-json-jwt ;
- *   anch-rest-oauth2: anch-rest-client, anch-crypto ; anch-rest-oidc: anch-rest-jwt, anch-rest-oauth2)
+ * - anch-rest: anch-codec-json, anch-uuid ; anch-rest-server and anch-rest-client: anch-crypto ; anch-rest-jwt:
+ *   anch-rest-server, anch-rest-client, anch-json-jwt ; anch-rest-oauth2: anch-rest-client, anch-crypto ;
+ *   anch-rest-oidc: anch-rest-jwt, anch-rest-oauth2, anch-crypto
  * - anch-oas: anch-json ; anch-yaml (YAML documents) and anch-xsd (XML schemas of the models) when they are built
  *
  * \section version_sec Versions
  *
- * Current version is \b 0.4 . Versions are numbered A.B.C: until 1.0.0, backward compatibility is not ensured
+ * Current version is \b 0.5 . Versions are numbered A.B.C: until 1.0.0, backward compatibility is not ensured
  * and API can change on every B change. From 1.0.0, A changes will break API, B changes will add features and
- * C changes will fix bugs. Shared libraries SONAME holds A and B (\c libanch-conf.so.0.4 ).\n
+ * C changes will fix bugs. Shared libraries SONAME holds A and B (\c libanch-conf.so.0.5 ).\n
  * \n
  * Until 1.0.0, APIs are changed or removed directly, without deprecation: breaking changes are listed in the
  * \ref changelog "changelog". From 1.0.0, B and C versions keep backward compatibility: deprecated APIs are marked
@@ -138,8 +143,14 @@ target_link_libraries(my-app PRIVATE anch::conf anch::log anch::json)
  * anch-xsd (XML schemas generated from the descriptions of objects, native validation, models generator
  * \c anch-xsd-gen ), XML representation and XML schemas of the anch-oas models, text form of value types shared by
  * every format ( \c anch::ScalarMapping ) and field options of formats, native types of the anch-sql drivers
- * (typed values, strict conversions, binary values), and the split of the largest sources by responsibility. Changes
- * and breaking changes of each version are listed in the \ref changelog "changelog".
+ * (typed values, strict conversions, binary values), and the split of the largest sources by responsibility.\n
+ * \n
+ * Version 0.5 brings: endpoints security in anch-rest (Basic, Bearer, API keys, JSON Web Tokens, access rules of the
+ * routes), OAuth 2.0 client and OpenID Connect login, cookies, anch-json-jwt (JSON Web Tokens and JWK sets) on the
+ * asymmetric keys and signatures of anch-crypto, anch-yaml (YAML 1.2 reader, without external library), YAML
+ * configuration files and OpenAPI documents, and performance work measured by micro-benchmarks, from the utilities to
+ * the REST endpoints (JSON, logs, dates, SQL drivers, Thrift). Changes and breaking changes of each version are listed
+ * in the \ref changelog "changelog".
  *
  * \section ai_sec AI assisted development
  *
