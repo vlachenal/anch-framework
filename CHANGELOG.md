@@ -12,6 +12,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Breaking changes
 
 - anch-ini: `#` and `;` start a comment at the beginning of a line or after a space or a tab only: glued to a
@@ -93,8 +95,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (`max-age` of the issuer or default duration), key rotation (unknown `kid` reads the JWK set again, at most once by
   refresh interval), previous keys used while the issuer is unavailable ; anch-rest-jwt: `jwksFetcher`, JWK set read
   over HTTP with the anch-rest client (`Cache-Control` `max-age`).
-- anch-rest-jwt (built with anch-rest-server, anch-rest-client and anch-json-jwt): `JwtAuthenticator`, Bearer authentication with JSON Web Tokens (roles
-  read from a configurable claim: array or space separated string, nested members).
+- anch-rest-jwt (built with anch-rest-server, anch-rest-client and anch-json-jwt): `JwtAuthenticator`, Bearer
+  authentication with JSON Web Tokens (roles read from a configurable claim: array or space separated string, nested
+  members).
 - anch-rest-server: `ApiKeyAuthenticator` (key in a header, a query parameter or a cookie),
   `Authenticator::credentials(request)` (credentials read by each authenticator) ; route rules `.requirements()`
   (every role of one of the requirements: OpenAPI scopes) and `.schemes()` (accepted schemes).
@@ -185,7 +188,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-rest-curl: the body of a response whose `Content-Length` is known is reserved (bounded by
   `TransportConfig::maxResponseSize`) and read without reallocation: JSON list of 87 KB received with 32 % fewer
   cycles and without page fault (the body grew to 128 KiB, a block that glibc maps and unmaps for each response).
-- anch-sql: the PostgreSQL driver reads texts ( `text` , `varchar` , `bpchar` , `name` , `json` ) and UUID as
+- anch-sql: the PostgreSQL driver reads texts (`text`, `varchar`, `bpchar`, `name`, `json`) and UUID as
   `std::string` without intermediate `anch::sql::Value` (UUID are written from their 16 bytes instead of being
   decoded then formatted): 1001 rows of a UUID and two texts are read about 20 % faster.
 - anch-json: serialization writes in a buffer of the writer context instead of a stream buffer call for each token,
@@ -853,7 +856,8 @@ Most fixes are described in the `ANALYSE.md` files of each library. Main ones:
 
 First version, never tagged: libraries written since 2012 (C++11 standard at first), built library by library.
 
-[Unreleased]: https://github.com/vlachenal/anch-framework/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/vlachenal/anch-framework/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/vlachenal/anch-framework/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/vlachenal/anch-framework/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/vlachenal/anch-framework/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vlachenal/anch-framework/releases/tag/v0.2.0
