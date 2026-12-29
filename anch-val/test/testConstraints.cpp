@@ -135,6 +135,17 @@ testStrings() {
 		       "pattern");
   anch::val::Pattern search = anch::val::pattern("b+");
   anch::ut::assertThat(violation(search, std::string("abbc")).empty(), "ECMAScript patterns search the value (JSON Schema)");
+  // Patterns are made of characters, not of bytes, and their time is proportional to the size of the value
+  const anch::val::Pattern character = anch::val::pattern("^[é-ù]$");
+  anch::ut::assertThat(violation(character, std::string("ê")).empty() && !violation(character, std::string("\xC3")).empty(), "UTF-8 pattern");
+  anch::ut::assertThat(!violation(anch::val::pattern("^(a+)+$"), std::string(100'000, 'a') + '!').empty(), "Pattern without backtracking");
+  bool raised = false;
+  try {
+    anch::val::pattern("^(a)\\1$");
+  } catch(const std::invalid_argument&) {
+    raised = true;
+  }
+  anch::ut::assertThat(raised, "Back references are refused by the default compiler");
 }
 
 void

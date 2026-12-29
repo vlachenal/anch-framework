@@ -12,8 +12,9 @@ validation dans anch-utils).
 Indépendant du format :
 - contraintes : Required, MinLength / MaxLength (points de code UTF-8), Minimum / Maximum (exclusifs), MultipleOf,
   MinItems / MaxItems, UniqueItems, MinProperties / MaxProperties, Allowed, Items (contraintes des éléments),
-  Pattern (compilateur remplaçable, std::regex ECMAScript par défaut), Format (validateurs enregistrés : email,
-  uuid, date-time, ipv4, uri, ...), Custom ; chacune a check(valeur, message) ;
+  Pattern (compilateur remplaçable, std::regex ECMAScript par défaut ; anch::val::Regex depuis la 0.6, voir
+  anch-oas/validation.todo), Format (validateurs enregistrés : email, uuid, date-time, ipv4, uri, ...), Custom ;
+  chacune a check(valeur, message) ;
 - fonctions de construction (anch::json::minLength(1), ...), concepts StringLike / MapLike / Collection / Number,
   traits IsNullable / Unwrap, ValueConstraint / FieldConstraint, codePoints, formatValue ;
 - Violation { path, message }, ValidationContext (chemin JSON Pointer, violations).

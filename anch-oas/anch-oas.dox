@@ -146,7 +146,7 @@ Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
  * | \c minItems , \c maxItems , \c uniqueItems (arrays) | \c anch::val::minItems , \c anch::val::maxItems , \c anch::val::uniqueItems |
  * | \c minProperties , \c maxProperties (maps) | \c anch::val::minProperties , \c anch::val::maxProperties |
  * | non string \c enum (numbers, booleans) | <tt>anch::val::allowed<T>({...})</tt> |
- * | \c pattern (strings) | \c anch::val::pattern ( \c std::regex ECMAScript by default, see \c anch::val::setPatternCompiler ) |
+ * | \c pattern (strings) | \c anch::val::pattern ( \ref anch::val::Regex by default, see \c anch::val::setPatternCompiler ) ; the patterns that it refuses are ignored with a warning |
  * | \c format (strings which are not mapped to a C++ type) | \c anch::val::format : registered formats ( \c email , \c hostname , \c ipv4 , \c ipv6 , \c uri , \c byte , ...) are checked, other formats are not |
  * | array \c items and map \c additionalProperties constraints | \c anch::val::items(...) |
  *

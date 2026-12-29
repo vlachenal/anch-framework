@@ -19,9 +19,12 @@
 */
 // anch-val documentation examples (anch-val.dox)
 #include "val/constraints.hpp"
+#include "val/regex.hpp"
 #include "val/validation.hpp"
 
+#include <chrono>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -135,5 +138,24 @@ main() {
   // Value 19.999 has 5 digits, more than totalDigits 4
   // Value 19.999 has 3 fraction digits, more than fractionDigits 2
   //! [xsd]
-  return (validation.violations().size() == 2 && xsd.violations().size() == 2 && anch::val::validate(pets).size() == 2) ? 0 : 1;
+
+  //! [regex]
+  // The pattern is searched: ^ and $ are needed to match the whole text
+  const anch::val::Regex name("^[A-ZÀ-Ý][a-zà-ÿ]+(?:-[A-ZÀ-Ý][a-zà-ÿ]+)?$");
+  std::cout << std::boolalpha << name.search("Zoé") << ' ' << name.search("Jean-Zoé") << ' ' << name.search("zoé") << std::endl;
+  // true true false
+
+  // Untrusted pattern and text: the search is stopped after 100 ms
+  try {
+    const anch::val::Regex pattern("^(a+)+$");
+    const std::string text = std::string(100'000, 'a') + '!';
+    const std::optional<bool> found = pattern.search(text, std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
+    std::cout << (found ? *found ? "found" : "not found" : "stopped") << std::endl; // not found
+    const anch::val::Regex refused("^(a)\\1$");
+  } catch(const std::invalid_argument& error) {
+    std::cout << error.what() << std::endl; // Pattern '^(a)\1$': back references are not supported (character 5)
+  }
+  //! [regex]
+  return (validation.violations().size() == 2 && xsd.violations().size() == 2 && anch::val::validate(pets).size() == 2
+	  && name.search("Zoé") && !name.search("zoé")) ? 0 : 1;
 }

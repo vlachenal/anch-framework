@@ -154,10 +154,10 @@ namespace anch::val {
   };
 
   /*!
-   * Set the pattern compiler used by \ref anch::val::pattern . The default compiler uses \c std::regex
-   * (ECMAScript grammar) and \c std::regex_search . Another engine (RE2, PCRE2, ...) can be used for performance or
-   * for UTF-8 support: \c std::regex works on bytes ( \c . matches one byte, character classes do not contain
-   * multi-bytes characters).\n
+   * Set the pattern compiler used by \ref anch::val::pattern . The default compiler uses \ref anch::val::Regex .
+   * Another engine (ICU, PCRE2, ...) can be used for the patterns that it refuses: Unicode properties
+   * ( <tt>\\p{L}</tt> ), back references. The values are often untrusted: a pattern which can be matched in many ways
+   * ( <tt>^(a+)+$</tt> ) can block a thread with an engine which uses backtracking.\n
    * The compiler is used when patterns are built: it has to be set before mappers registration (mappers are
    * registered on their first use). A pattern is compiled once for every format (each format registers the
    * description of a type): its matcher is shared until the compiler of its syntax is changed.
@@ -300,11 +300,11 @@ namespace anch::val {
   /*!
    * \c pattern constraint
    *
-   * \param source the pattern (ECMA-262 regular expression with the default compiler)
+   * \param source the pattern (ECMA-262 regular expression with the default compiler, see \ref anch::val::Regex )
    *
    * \return the constraint
    *
-   * \throw std::regex_error invalid pattern (default compiler)
+   * \throw std::invalid_argument invalid or refused pattern (default compiler)
    *
    * \since 0.2
    */

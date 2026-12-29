@@ -19,7 +19,9 @@
 */
 #include "generator.hpp"
 
-#include <regex>
+#include <stdexcept>
+
+#include "val/regex.hpp"
 
 using anch::oas::GeneratedModels;
 using anch::oas::GeneratorError;
@@ -93,13 +95,13 @@ Generator::valueConstraints(const Schema* schema, const Type& type, const std::s
   }
   if(schema->pattern.has_value() && string) {
     const std::string& pattern = schema->pattern.value();
-    try { // pattern is checked here: an invalid pattern would raise an error when mapper is registered
-      std::regex check(pattern, std::regex::ECMAScript);
+    try { // pattern is checked here: a refused pattern would raise an error when mapper is registered
+      anch::val::Regex check(pattern);
       res.code.push_back("anch::val::pattern(" + literal(pattern) + ")");
       res.doc.push_back("pattern " + pattern);
       res.checks.push_back(Check{"pattern", pattern, {}});
-    } catch(const std::regex_error& error) {
-      constraintWarning(path, "pattern " + pattern + " is not a valid ECMAScript regular expression (" + error.what() + "): ignored");
+    } catch(const std::invalid_argument& error) {
+      constraintWarning(path, std::string(error.what()) + ": ignored");
     }
   }
   if(schema->format.has_value() && string) { // unknown formats are not checked by anch-json

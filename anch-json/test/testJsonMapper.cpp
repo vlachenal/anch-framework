@@ -25,7 +25,6 @@
 #include <limits>
 #include <array>
 #include <random>
-#include <regex>
 #include <string_view>
 #include <set>
 #include <map>
@@ -1880,7 +1879,7 @@ testDeserPatternInvalid() {
     try {
       [[maybe_unused]] anch::val::Pattern constraint = anch::val::pattern(source);
       anch::ut::fail(std::string("Invalid pattern should be refused: ") + source);
-    } catch(const std::regex_error& e) {
+    } catch(const std::invalid_argument& e) {
       std::cout << source << ": " << e.what() << std::endl;
     }
   }

@@ -12,8 +12,23 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ## [Unreleased]
 
+### Breaking changes
+
+- anch-val: `anch::val::pattern` uses `anch::val::Regex` by default, instead of `std::regex`. As before,
+  `anch::val::setPatternCompiler` plugs another engine.
+  - Patterns and values are made of characters, not of bytes: `^.$` matches `é`, `[à-ý]` is a range of characters, and
+    `\s` contains the Unicode spaces. Patterns written for the bytes of UTF-8 characters (`\xC3[\xA0-\xBF]`) have to be
+    changed.
+  - Back references (`\1`), POSIX classes (`[[:alpha:]]`) and escape sequences of other languages (`\A` and `\z`, which
+    were read as the letters `A` and `z`) are refused when the constraint is created.
+  - A refused pattern raises `std::invalid_argument` instead of `std::regex_error`.
+
 ### Added
 
+- anch-val: `anch::val::Regex` (`val/regex.hpp`) searches ECMAScript regular expressions (the patterns of JSON Schema
+  and OpenAPI) in UTF-8 texts, without backtracking: the time is at most proportional to the size of the text multiplied
+  by the size of the pattern, and a search can be stopped at a deadline. It supports the lookbehind assertions and the
+  named groups, which `std::regex` refuses. Unicode properties (`\p{L}`) and back references are refused.
 - anch-json: `anch::json::Value` (`json/value.hpp`), a JSON value of any type and structure which owns its content:
   `parse` and `serialize`, access by name, index or JSON Pointer (RFC 6901), modification, comparison.
   `anch::json::Number` keeps the digits of the document and compares exact values (`1` and `1.0` are equal, two
@@ -24,8 +39,17 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   refusing the document (default).
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
 
+### Changed
+
+- anch-val: usual patterns are checked 3 to 5 times faster.
+- anch-oas: `anch-oas-gen` checks the patterns with `anch::val::Regex`. Patterns with a lookbehind assertion or a named
+  group are now generated ; the ones that it refuses are still ignored with a warning, which gives the reason.
+
 ### Fixed
 
+- anch-val: the check of `anch::val::pattern` could take an exponential time (`^(a+)+$` on 28 `a` followed by `!` did
+  not end in 20 seconds), and a long value could crash the application by a stack overflow (from 50,000 characters for
+  `^[a-z]*$` with GCC 13). These values are often sent by the clients of a server.
 - anch-json: a `\0` character after the value was taken for the end of the document, and what followed it was ignored.
   It is now refused (`INVALID_FORMAT`), as the XML and YAML readers do. A `std::ispanstream` built directly from a
   string literal contains the `\0` which ends the literal: build it from a `std::string_view`.

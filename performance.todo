@@ -185,7 +185,8 @@ Fait :
   blocs de 8 octets.
 - Écarté : lecture des éléments d'un std::vector en place (emplace_back puis lecture) : 0 % sur la liste,
   -4 à -7 % (bruité) sur la liste complète, pour un try / catch et un cas particulier de std::vector<bool>.
-- Gardés : std::function des champs (lisibilité des descriptions d'objets), std::regex des contraintes pattern.
+- Gardés : std::function des champs (lisibilité des descriptions d'objets), std::regex des contraintes pattern
+  (remplacé depuis, voir la fin du bilan).
 - Mesuré (2 passages alternés de toute la suite, médianes, phase 2 -> phase 3) :
   - json : écriture d'un client 494 -> 397 ns (3 -> 1 allocation ; vers un flux 398 -> 312 ns, 2 -> 0), liste
     de 1001 clients 83,3 -> 65,1 µs (-22 %, plus d'allocation), liste complète 35,8 -> 28,7 µs ; lecture d'un
@@ -483,6 +484,11 @@ phase 4a), résultats des requêtes suivantes lus par un ResultSet PostgreSQL (S
 Limites : le serveur réel attend surtout PostgreSQL (partie B) : ces gains baissent son CPU par appel ; le débit
 dépend des allers-retours (phase 4b : création attendue en 4 allers-retours au lieu de 6, comme Java), à mesurer
 avec la campagne webservices-bench Java vs C++.
+
+Depuis (2026-12-28) : anch::val::Regex remplace std::regex dans les contraintes pattern, pour borner leur temps
+(anch-oas/validation.todo, étape V2). Lecture d'un client 1 052 -> 937 ns (-11 %, 18 -> 12 allocations), liste
+complète 112 -> 100 µs (-10 %, 1 517 -> 917), le reste sans changement : même programme avec les deux bibliothèques
+anch-val, 24 placements aléatoires du code.
 
 Hors de cette PR : P3 (API de lectures enchaînées, conception à valider), P5 (PostgreSQL asynchrone).
 Non mesurés (hors du chemin d'un appel REST + SQL) : anch-xml, anch-csv, anch-msg, anch-cache, anch-crypto,

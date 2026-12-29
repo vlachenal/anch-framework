@@ -329,13 +329,9 @@ testConstraintsWarnings() {
 			     "A.s: multipleOf is ignored for std::string value", "A.d: multipleOf has to be a strictly positive number: ignored",
 			     "A.e: enum value 2.5 is not a int32_t value: enum is not checked",
 			     "A.f: enum value 3000000000 is not a int32_t value: enum is not checked",
-			     "A.b: uniqueItems is not supported for boolean arrays: ignored", "A.x: maximum is not a number: ignored"}) {
+			     "A.b: uniqueItems is not supported for boolean arrays: ignored", "A.x: maximum is not a number: ignored",
+			     "A.p: Pattern '([a-z]': missing ')' (character 7): ignored"}) {
     anch::ut::assertThat(std::find(models.warnings.begin(), models.warnings.end(), warning) != models.warnings.end(), "Warning '{}' not found", warning);
-  }
-  for(const char* warning : {"A.p: pattern ([a-z] is not a valid ECMAScript regular expression ("}) {
-    anch::ut::assertThat(std::find_if(models.warnings.begin(), models.warnings.end(), [&warning](const std::string& found) -> bool {
-	  return found.starts_with(warning);
-	}) != models.warnings.end(), "Warning '{}' not found", warning);
   }
   anch::ut::assertThat(models.warnings.size() == 9, "9 warnings expected ; found {}", models.warnings.size());
   contains(models.header, ".registerField(\"p\", &::model::A::p)\n");

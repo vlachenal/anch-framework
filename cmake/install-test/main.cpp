@@ -26,6 +26,7 @@
 #include "log/loggerFactory.hpp"
 #include "network/tlsSocket.hpp"
 #include "uuid.hpp"
+#include "val/regex.hpp"
 #ifdef ANCH_TEST_CRYPTO
 #include "crypto/digest.hpp"
 #endif
@@ -162,6 +163,9 @@ main() {
   value.object()->set("age", anch::json::Number("3.0"));
   check(value.resolve("/age")->number()->to<int>() == 3 && *value.find("name") == "Rex",
 	"anch-json value: " + anch::json::serialize(value));
+  // anch-val
+  const anch::val::Regex regex("^é(?!b)[a-c]{2}$");
+  check(regex.search("éac") && !regex.search("ébc"), "anch-val regular expressions");
   // anch-date
   anch::date::DateFormatter formatter("%Y-%m-%d");
   std::string date;
