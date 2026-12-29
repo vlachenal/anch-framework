@@ -22,3 +22,11 @@ add_test(NAME anch-val-digits COMMAND anch-val-test -t digits)
 add_test(NAME anch-val-xsd-pattern COMMAND anch-val-test -t xsd-pattern)
 add_test(NAME anch-val-validate COMMAND anch-val-test -t validate)
 add_test(NAME anch-val-scalar-mapping COMMAND anch-val-test -t scalar-mapping)
+
+anch_add_executable(anch-val-regex-test SOURCES testRegex.cpp LIBS anch::val anch::ut)
+foreach(test IN ITEMS characters tolerated groups conditions usual invalid-texts refused limits hostile deadline threads)
+  add_test(NAME anch-val-regex-${test} COMMAND anch-val-regex-test -t ${test})
+endforeach()
+# Patterns whose search takes years with backtracking, or minutes with the sanitizers if the time is not proportional to
+# the size of the text
+set_tests_properties(anch-val-regex-hostile PROPERTIES TIMEOUT 120)

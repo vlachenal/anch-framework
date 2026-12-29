@@ -7,7 +7,8 @@
  * AnCH validation library defines fields constraints independently of formats, and validates described objects
  * ( \c anch::Mapping , anch-utils) without serializing them. anch-json checks the constraints when it reads and writes
  * values ; other formats (CSV, XML) and schema
- * generators (JSON Schema, XSD) use the same constraints (see \c anch-val.todo ).
+ * generators (JSON Schema, XSD) use the same constraints (see \c anch-val.todo ). Its regular expressions
+ * ( \ref anch::val::Regex ) can also be used alone, on untrusted texts.
  *
  * \section val_install_sec Installation
  *
@@ -29,6 +30,7 @@ target_link_libraries(my-app PRIVATE anch::val)
  *   their check by the formats ;
  * - \c val/context.hpp : \c ValidationContext , \c Path , \c Violation , \c CheckContext ;
  * - \c val/scalar.hpp : \c IsScalar , \c Scalar and the concepts of the value types ;
+ * - \c val/regex.hpp : \c Regex (regular expressions of the patterns, not included by \c val/constraints.hpp ) ;
  * - \c val/constraints.hpp : \c allowed , \c custom .
  *
  * \section val_constraints_sec Constraints
@@ -49,11 +51,26 @@ target_link_libraries(my-app PRIVATE anch::val)
  * | \c anch::val::items(constraints...) | collection or map: constraints are checked on every item | \c items , \c additionalProperties |
  * | \c anch::val::custom<T>(predicate, message) | \c T | |
  *
- * Patterns use \c std::regex (ECMAScript grammar, on bytes: no UTF-8 character classes) by default:
+ * Patterns use \ref anch::val::Regex by default (see \ref val_regex_sec "Regular expressions"):
  * \ref anch::val::setPatternCompiler plugs another engine. Formats are checked by validators registered with
  * \ref anch::val::registerFormat ( \c email , \c hostname , \c ipv4 , \c ipv6 , \c uri , \c byte , and \c uuid ,
  * \c date-time , \c date with \c ANCH_UUID / \c ANCH_DATE are built-in) ; unknown formats are not checked.\n
  * Integers bounds are compared without conversion (an \c uint64_t field accepts \c minimum(-1) ).
+ *
+ * \section val_regex_sec Regular expressions
+ *
+ * \ref anch::val::Regex searches the regular expressions of JSON Schema and OpenAPI (ECMAScript with the \c u flag) in
+ * UTF-8 texts:
+ * - patterns and texts are made of characters, not of bytes: <tt>^.$</tt> matches \c é ;
+ * - patterns and texts can be untrusted: there is no backtracking, the time of a search is at most proportional to the
+ *   size of the text multiplied by the size of the pattern, the size of the patterns is limited, and a deadline can be
+ *   given ;
+ * - some patterns are refused with \c std::invalid_argument when they are compiled: Unicode properties
+ *   ( <tt>\\p{L}</tt> ), back references ( \c \\1 ) and flags ( <tt>(?i)</tt> ), which are not supported, and the
+ *   writings of other languages which ECMAScript reads as ordinary characters ( \c \\A , \c \\z ,
+ *   <tt>[[:alpha:]]</tt> ).
+ *
+ * \snippet{trimleft} anch-val/examples/val.cpp regex
  *
  * \section val_xsd_sec XSD facets
  *

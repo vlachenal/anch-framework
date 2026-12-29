@@ -19,7 +19,7 @@ Existant
   ne connaît pas (not, const, prefixItems, type en liste, schéma true ou false, ...). Il ne convient pas pour valider.
 - anch-json n'a pas de valeur générique. Le lecteur SAX donne les nombres en double.
 - anch-val : contraintes, formats enregistrés, chemins (anch::val::Path). Les motifs y sont des std::regex sur des
-  octets, avec retour arrière :
+  octets, avec retour arrière (corrigé par l'étape V2) :
   - « ^.$ » ne trouve pas « é » (documenté) ;
   - le temps peut être exponentiel (non documenté) : « ^(a+)+$ » sur 28 « a » suivis de « ! » n'a pas fini en 20 s. La
     valeur testée vient souvent du client d'un serveur REST.
@@ -49,13 +49,13 @@ Proposition
 
 2. Motifs : anch::val::Regex (anch-val, val/regex.hpp) (Q1)
 - Moteur écrit pour AnCH, sans retour arrière : il suit tous les états possibles en même temps. Le temps est
-  proportionnel à la taille du texte fois celle du motif, sauf avec des assertions, réévaluées à chaque position. La
-  recherche s'arrête à une échéance donnée. Sa mémoire dépend de la taille du motif, pas de celle du texte.
+  proportionnel à la taille du texte fois celle du motif, assertions comprises. La recherche s'arrête à une échéance
+  donnée. Sa mémoire dépend de la taille du motif, plus un bit par octet du texte pour chaque assertion.
 - Syntaxe ECMAScript avec le drapeau u, sur des caractères et non des octets : classes, groupes, quantificateurs, \b,
   \u, assertions avant et arrière. Les échappements inutiles (\_, \@), courants dans les descriptions, sont acceptés.
 - Refusés (std::invalid_argument avec la raison) : \p{..}, références arrière (\1), écritures d'autres langages (\A,
-  \z, \h, {,3}) qu'ECMAScript lirait comme de simples lettres, plus de 65 536 caractères, de 100 groupes imbriqués ou
-  de 50 000 instructions.
+  \z, \h, {,3}, [[:alpha:]]) qu'ECMAScript lirait comme de simples lettres, plus de 65 536 caractères, de 100 groupes
+  imbriqués, de 32 assertions ou de 50 000 instructions.
 - Il devient le moteur par défaut d'anch::val::pattern, ce qui corrige les deux défauts ci-dessus. Rupture : une
   référence arrière est refusée à l'enregistrement. setPatternCompiler permet toujours de brancher un autre moteur.
 - Les motifs XSD gardent std::regex pour l'instant.
@@ -134,7 +134,10 @@ et 23 ms, et les tests sont à adapter.
 Écarts qui resteraient avec un navigateur qui applique les mêmes règles :
 - nombres de plus de 15 chiffres significatifs : JSON.parse peut les arrondir ;
 - motifs trop grands ou trop coûteux : RegExp n'a ni limite de taille ni échéance ;
-- positions au milieu d'une paire UTF-16, que V8 essaie (jamais vu avec un motif réel).
+- positions au milieu d'une paire UTF-16, que V8 essaie (jamais vu avec un motif réel) ;
+- ordre des erreurs : JSON.parse met en premier les champs dont le nom est un entier, anch::json::Value garde l'ordre
+  du document. Au-delà de 20 erreurs, les erreurs données peuvent donc être différentes ;
+- 1e999 : entier exact pour anch::json::Number, Infinity pour JSON.parse, qui n'est pas un entier.
 
 Vérifications faites avec un prototype (hors du dépôt, réponses non comprises)
 ------------------------------------------------------------------------------
@@ -219,7 +222,27 @@ V1. anch-json : anch::json::Value. Faite, précisions de réalisation :
     - lecture comparée à JSON.parse sur 398 534 textes aléatoires : aucune différence ;
     - défaut plus ancien corrigé dans la même étape : tous les lecteurs d'anch-json prenaient un caractère \0 placé
       après la valeur pour la fin des données, et ignoraient la suite. JSON.parse le refuse.
-V2. anch-val : anch::val::Regex, moteur par défaut d'anch::val::pattern (selon Q1).
+V2. anch-val : anch::val::Regex, moteur par défaut d'anch::val::pattern (selon Q1). Faite.
+    Différences avec la conception validée :
+    - chaque assertion avant ou arrière est évaluée une seule fois pour toutes les positions du texte, avant la
+      recherche, au lieu de l'être à nouveau à chaque position. Le temps reste ainsi toujours proportionnel à la taille
+      du texte fois celle du motif ; en échange, un bit de mémoire par octet du texte et par assertion ;
+    - nouvelle limite : 32 assertions par motif (13 au plus dans les 848 motifs réels), soit 64 Mio au plus pour un
+      texte de 16 Mio ;
+    - classes POSIX ([[:alpha:]]) refusées : std::regex les acceptait, ECMAScript y lit de simples caractères. Le
+      validateur du navigateur doit les refuser aussi ;
+    - motif qui n'est pas de l'UTF-8 valide refusé.
+    Précisions :
+    - l'horloge est lue toutes les 16 384 instructions : une recherche plus courte se termine, même après l'échéance ;
+    - 16 octets de mémoire par instruction, dans un tampon de 4 Kio sur la pile pour les motifs courants ; 96 Kio de
+      pile au plus pour compiler 100 groupes imbriqués ;
+    - résultats comparés à ceux de Node : les 848 motifs réels sur 29 196 textes, puis 540 000 motifs aléatoires sur
+      3,5 millions de textes, sans aucune différence. Les tests gardent 159 motifs, vérifiés de la même façon ;
+    - mesures, 22 cas courants comparés à std::regex : 3 à 5 fois plus rapide selon le compilateur, plus rapide dans
+      tous les cas (le moins favorable, un UUID : 1,8 fois) ;
+    - 32 motifs hostiles avec une échéance de 200 ms : arrêt en 200,4 ms au plus. « ^(a+)+$ » sur 1 Mio : 8 ms ;
+    - défaut découvert de l'ancien moteur : avec GCC 13, « ^[a-z]*$ » faisait planter l'application (pile épuisée) à
+      partir de 50 000 caractères ; GCC 16 n'a pas ce défaut.
 V3. anch-oas : validateur, suite officielle.
 V4. anch-oas : comparaison des réponses.
 

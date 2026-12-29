@@ -18,6 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "val/constraints.hpp"
+#include "val/regex.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -48,12 +49,11 @@ using anch::val::PatternMatcher;
 namespace {
 
   // Patterns +
-  /*! Default pattern compiler: std::regex (ECMAScript grammar) */
+  /*! Default pattern compiler */
   PatternMatcher
   compileRegex(std::string_view source) {
-    auto regex = std::make_shared<const std::regex>(source.begin(), source.end(), std::regex::ECMAScript);
-    return [regex](std::string_view value) -> bool {
-      return std::regex_search(value.begin(), value.end(), *regex);
+    return [regex = anch::val::Regex(source)](std::string_view value) -> bool {
+      return regex.search(value);
     };
   }
 

@@ -1,0 +1,2 @@
+^[^@\s]+@[^@\s]+\.[a-z]{2,}$
+john.doe@example.com

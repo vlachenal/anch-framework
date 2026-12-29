@@ -210,8 +210,8 @@ namespace anch::oas {
    *  - \c minLength , \c maxLength , \c minimum , \c maximum (exclusive or not), \c multipleOf , \c minItems ,
    *    \c maxItems , \c uniqueItems , \c minProperties , \c maxProperties and non string \c enum → anch-json value
    *    constraints (array items and map values constraints with \c anch::val::items ) ;
-   *  - \c pattern → \c anch::val::pattern (invalid ECMAScript patterns are ignored with a warning), string
-   *    \c format (which is not mapped to a type) → \c anch::val::format ;
+   *  - \c pattern → \c anch::val::pattern (patterns that \ref anch::val::Regex refuses are ignored with a warning),
+   *    string \c format (which is not mapped to a type) → \c anch::val::format ;
    *  - models have a default \c operator== ;
    *  - recursive references → \c std::shared_ptr ;
    *  - other schemas (primitives, arrays, maps) → aliases ( \c using ) ;
