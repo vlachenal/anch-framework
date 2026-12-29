@@ -121,10 +121,27 @@ namespace anch::json {
      */
     template<anch::val::Number N>
     std::optional<N> to() const;
+
+    /*!
+     * Hash the value: equal numbers have the same hash, whatever the way they are written
+     *
+     * \return the hash
+     */
+    std::size_t hash() const noexcept;
     // Accessors -
 
     // Methods +
   public:
+    /*!
+     * Check if this number is a multiple of another one. The exact values are used: \c 0.3 is a multiple of \c 0.1 .
+     *
+     * \param divisor the other number (the only multiple of \c 0 is \c 0 )
+     *
+     * \return \c true for a multiple ; no value when it is not computed, because the divisor has more than 18 digits
+     *         (without the zeros at its start and at its end)
+     */
+    std::optional<bool> isMultipleOf(const Number& divisor) const noexcept;
+
     /*!
      * Compare the values of two numbers
      *

@@ -1,0 +1,2 @@
+{"required":["a","b"],"minProperties":1,"maxProperties":2,"properties":{"a":{"type":"string"}},"patternProperties":{"^x-":{"minimum":3}},"additionalProperties":{"type":"boolean"},"propertyNames":{"maxLength":3}}
+{"a":1,"x-b":2,"c":true,"long name":0}

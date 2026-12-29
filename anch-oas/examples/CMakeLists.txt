@@ -20,6 +20,8 @@ anch_add_example(oas-models SOURCES models.cpp ${models_dir}/petstore.cpp LIBS a
 add_dependencies(anch-example-oas-models anch-oas-examples-models)
 target_include_directories(anch-example-oas-models PRIVATE ${models_dir})
 
+anch_add_example(oas-validator SOURCES validator.cpp LIBS anch::oas RUN ARGS ${CMAKE_CURRENT_SOURCE_DIR}/petstore.json)
+
 if(TARGET anch::rest-server AND TARGET anch::rest-client AND ANCH_REST_CURL_ENABLED)
   anch_add_example(oas-endpoints SOURCES endpoints.cpp ${models_dir}/petstore.cpp ${models_dir}/petstore-server.cpp
     ${models_dir}/petstore-client.cpp ${models_dir}/petstore-forms.cpp

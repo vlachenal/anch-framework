@@ -1,0 +1,2 @@
+{"minLength":2,"maxLength":3,"pattern":"^[a-zé]+$","format":"email"}
+"été@"

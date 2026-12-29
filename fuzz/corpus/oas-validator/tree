@@ -1,0 +1,2 @@
+{"$ref":"#/Node","Node":{"anyOf":[{"type":"object","additionalProperties":{"$ref":"#/Node"}},{"type":"object","additionalProperties":{"anyOf":[{"$ref":"#/Node"},{"type":"integer"}]}}]}}
+{"a":{"b":{"c":{"d":1}}}}

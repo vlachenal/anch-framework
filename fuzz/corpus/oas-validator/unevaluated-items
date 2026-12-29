@@ -1,0 +1,2 @@
+{"prefixItems":[{}],"contains":{"type":"string"},"$ref":"#/A","unevaluatedItems":{"type":"null"},"A":{"prefixItems":[{},{}]}}
+[1,2,"a",3,null]

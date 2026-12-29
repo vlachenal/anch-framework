@@ -25,11 +25,23 @@
 using anch::val::Regex;
 
 
+// Constructors +
 Regex::Regex(std::string_view pattern):
   _program(std::make_shared<const anch::val::detail::regex::Program>(anch::val::detail::regex::compile(pattern))) {
   // Nothing to do
 }
+// Constructors -
 
+// Accessors +
+std::size_t
+Regex::memory() const noexcept {
+  const auto size = []<typename T>(const std::vector<T>& items) { return items.capacity() * sizeof(T); };
+  return sizeof(*_program) + size(_program->instructions) + size(_program->sets) + size(_program->ranges)
+    + size(_program->lookarounds);
+}
+// Accessors -
+
+// Methods +
 bool
 Regex::search(std::string_view text) const {
   return *anch::val::detail::regex::search(*_program, text, std::chrono::steady_clock::time_point::max());
@@ -39,3 +51,4 @@ std::optional<bool>
 Regex::search(std::string_view text, std::chrono::steady_clock::time_point deadline) const {
   return anch::val::detail::regex::search(*_program, text, deadline);
 }
+// Methods -

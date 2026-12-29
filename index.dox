@@ -41,7 +41,7 @@
  * | \ref page_cache "anch-cache" | Cache API, local cache (segmented LRU, weights, expirations, single load of a key) and distributed caches: memcached, Redis |
  * | \ref page_msg "anch-msg" | Messaging (queues, topics, acknowledgements, listeners) with interchangeable providers: in-process memory provider, RabbitMQ, STOMP (RabbitMQ, ActiveMQ, Artemis), Kafka, Redis streams |
  * | \ref page_rest "anch-rest" | REST API declaration and security (nginx module), HTTP client (libcurl), Protobuf / gRPC / Connect and Thrift RPC |
- * | \ref page_oas "anch-oas" | OpenAPI 3.0 models generator (\c anch-oas-gen ), from JSON and YAML documents |
+ * | \ref page_oas "anch-oas" | OpenAPI 3.0 models generator (\c anch-oas-gen ), from JSON and YAML documents ; validation of JSON values by the schemas of OpenAPI 3.0, 3.1 and Swagger 2.0 documents |
  *
  * \c anch-app (application bootstrap) is a work in progress and is not documented yet.
  *

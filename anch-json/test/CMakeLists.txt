@@ -18,8 +18,8 @@ add_test(NAME json-field-options COMMAND anch-json-scalar-test -t field-options)
 foreach(test IN ITEMS print-all numbers numbers-out-of-range invalid-numbers array-separators)
   add_test(NAME json-reader-${test} COMMAND anch-json-reader -t reader-${test})
 endforeach()
-foreach(test IN ITEMS types invalid options number-text number-comparison number-conversion object-fields equality
-	modification pointer write mapping lone-surrogates)
+foreach(test IN ITEMS types invalid options number-text number-comparison number-multiples number-conversion
+	object-fields equality modification pointer write mapping lone-surrogates)
   add_test(NAME json-value-${test} COMMAND anch-json-value-test -t value-${test})
 endforeach()
 anch_add_executable(anch-json-bench SOURCES benchJson.cpp LIBS anch::json anch::cli)

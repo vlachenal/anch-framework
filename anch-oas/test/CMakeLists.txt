@@ -4,9 +4,25 @@ set_property(DIRECTORY PROPERTY LABELS oas)
 anch_add_executable(anch-oas-generator-test SOURCES testGenerator.cpp LIBS anch::oas anch::ut)
 # Generator tests -
 
+# Validation of JSON values +
+# JSON Schema Test Suite (MIT license, see json-schema-test-suite.txt)
+anch_copy_test_files(petstore.json validator-cases.json json-schema-test-suite.json)
+anch_add_executable(anch-oas-validator-test SOURCES testValidator.cpp LIBS anch::oas anch::ut)
+foreach(test IN ITEMS cases messages order document formats threads)
+  add_test(NAME oas-validator-${test} COMMAND anch-oas-validator-test -t ${test})
+endforeach()
+anch_add_executable(anch-oas-validator-limits-test SOURCES testValidatorLimits.cpp LIBS anch::oas anch::ut)
+foreach(test IN ITEMS violations depth schemas duration patterns hostile)
+  add_test(NAME oas-validator-limits-${test} COMMAND anch-oas-validator-limits-test -t ${test})
+endforeach()
+set_tests_properties(oas-validator-limits-hostile PROPERTIES TIMEOUT 120)
+anch_add_executable(anch-oas-validator-suite-test SOURCES testValidatorSuite.cpp LIBS anch::oas anch::ut)
+add_test(NAME oas-validator-suite COMMAND anch-oas-validator-suite-test -t suite)
+# Validation of JSON values -
+
 # YAML documents (anch-yaml) +
 if(TARGET anch::yaml)
-  anch_copy_test_files(petstore.json forms.json secured.json library.json invalid.yaml)
+  anch_copy_test_files(forms.json secured.json library.json invalid.yaml)
   anch_add_executable(anch-oas-yaml-test SOURCES testYaml.cpp LIBS anch::oas anch::yaml anch::ut)
   foreach(test IN ITEMS yaml-document yaml-json-documents yaml-errors yaml-format)
     add_test(NAME oas-${test} COMMAND anch-oas-yaml-test -t ${test})

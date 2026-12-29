@@ -200,6 +200,7 @@ testLimits() {
   anch::ut::assertThat(error(repeat("(", 101) + 'a' + repeat(")", 101)).ends_with("more than 100 nested groups (character 102)"), "Nested groups");
   anch::ut::assertThat(Regex(repeat("(?=a)", 32)).search("a"), "32 assertions");
   anch::ut::assertThat(error(repeat("(?=a)", 33)).ends_with("more than 32 lookahead and lookbehind assertions"), "Assertions");
+  anch::ut::assertThat(Regex("a").memory() < 200 && Regex("a{1000}").memory() > 10'000 && Regex("a{49000}").memory() < 1'000'000, "Memory");
   // A repeated assertion counts once, and an empty group is not repeated
   anch::ut::assertThat(Regex("^(?:(?!b)[a-z]){1000}$").search(repeat("a", 1000)), "Repeated assertion");
   anch::ut::assertThat(Regex("^((){1000000000}){1000000000}(){0,1000000000}$").search(""), "Repeated empty group");
@@ -214,6 +215,15 @@ testHostile() {
     const Regex regex(pattern);
     anch::ut::assertThat(!regex.search(text + '!'), "'{}' must not be found", pattern);
   }
+  // Elements without effect which are repeated: the time needed to compile them was not limited
+  for(const std::string& element : {repeat("()", 32'000), repeat("a{0}", 16'000), repeat("(?:(){9}b{0})", 5'000)}) {
+    for(const std::string_view start : {"(?:a", "(?<=(?:a", "(?:(?=a)"}) {
+      const std::string pattern = std::string(start) + element + "){1000000}" + ((start.size() > 6 && start[2] == '<') ? ")" : "");
+      anch::ut::assertThat(error(pattern).ends_with("more than 50000 instructions"), "Compilation of {}...", start);
+    }
+  }
+  anch::ut::assertThat(Regex('^' + repeat("(?:", 97) + "(a)" + repeat("){1}", 96) + "){49000}$").search(repeat("a", 49'000)), "Repeated groups");
+  anch::ut::assertThat(error(repeat("(?<=", 99) + repeat("(a)", 21'600) + repeat(")", 99)).ends_with("lookbehind assertions"), "Nested assertions");
   anch::ut::assertThat(!Regex("(a?){500}b").search(repeat("a", 5'000)), "Optional characters");
   anch::ut::assertThat(!Regex(repeat("a|", 10'000) + 'b').search(repeat("c", 200)), "Choices");
 }

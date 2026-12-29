@@ -1,0 +1,2 @@
+{"dependentRequired":{"a":["b","c"]},"dependentSchemas":{"a":{"properties":{"b":{"type":"string"}}},"z":false}}
+{"a":1,"b":2}

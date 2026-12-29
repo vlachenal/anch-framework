@@ -243,7 +243,45 @@ V2. anch-val : anch::val::Regex, moteur par défaut d'anch::val::pattern (selon 
     - 32 motifs hostiles avec une échéance de 200 ms : arrêt en 200,4 ms au plus. « ^(a+)+$ » sur 1 Mio : 8 ms ;
     - défaut découvert de l'ancien moteur : avec GCC 13, « ^[a-z]*$ » faisait planter l'application (pile épuisée) à
       partir de 50 000 caractères ; GCC 16 n'a pas ce défaut.
-V3. anch-oas : validateur, suite officielle.
+V3. anch-oas : anch::oas::Validator, suite officielle. Faite.
+    Différences avec la conception validée :
+    - un quatrième résultat, « ignoré », pour ce que la conception demande d'ignorer (référence externe ou introuvable,
+      type ou format inconnu, mot-clé mal formé) : la valeur est acceptée et complete reste true, mais not, oneOf et if
+      n'en déduisent aucune erreur. Il vaut aussi pour les mots-clés qui ont le bon type et une valeur sans effet
+      possible (anyOf ou type vide, taille négative ou non entière, multipleOf nul) ;
+    - unevaluatedProperties et unevaluatedItems ne signalent pas un champ décrit par un schéma refusé qui s'applique
+      toujours (allOf, référence, then, else), ni un champ quand un choix refuse la valeur : ces erreurs en plus
+      étaient trompeuses. Une référence externe ou introuvable est censée décrire tous les champs ;
+    - la limite de 1 Mio des chemins ne change pas complete, comme le nombre maximal d'erreurs ;
+    - une référence qui revient au même schéma, pour la même valeur et sans choix entre les deux, est valide : elle
+      n'ajoute rien. À travers un choix, le résultat est inconnu.
+    Le validateur du navigateur doit suivre les deux premiers points pour donner les mêmes verdicts.
+    Précisions :
+    - format ne concerne que les textes, comme dans les règles actuelles : int32 et double ne sont pas vérifiés ;
+    - le message d'un anyOf ou d'un oneOf refusé explique le schéma le plus proche, celui qui a le moins d'erreurs. Les
+      schémas d'un autre type passent en dernier ;
+    - tout travail qui dépend du document ou de la valeur est compté (champs, listes, textes, motifs compilés,
+      chemins copiés), et l'horloge est lue toutes les 4 096 unités ;
+    - chaque validation garde ses 16 derniers motifs en plus des 16 Mio partagés : sans cela, 8 threads passaient leur
+      temps à attendre le même verrou ;
+    - ajoutés pour le validateur : Number::isMultipleOf et Number::hash (anch-json), Regex::memory et checkFormat
+      (anch-val) ;
+    - défaut de l'étape V2 corrigé dans la même étape : la compilation d'un motif comme « (?:a()()...){49999} » prenait
+      jusqu'à 13 s, sans échéance. Les éléments sans effet ne sont plus gardés : 4 ms au plus.
+    Vérifications :
+    - 89 et 98 cas de la conception : mêmes erreurs et même complete. Les tests gardent 297 cas ;
+    - 2 076 445 valeurs validées par les schémas des 513 descriptions publiques : aucune différence avec le prototype.
+      29 millions de valeurs et de schémas aléatoires : aucune non plus, avec les différences ci-dessus dans le
+      prototype ;
+    - suite officielle : 1 209 tests obligatoires de 2020-12 dans un fichier. 34 groupes ont besoin de $id et acceptent
+      des valeurs à tort, 2 ne sont pas complets (\p{..}) ; aucune valeur valide n'est refusée ;
+    - tests de mutation : 240 défauts introduits, tous trouvés sauf ceux qui ne changent pas le résultat (durée,
+      mémoire) ;
+    - cible de fuzzing fuzzOasValidator : un schéma placé dans un autre (allOf, not, items, ...) donne le même
+      résultat ;
+    - 29 cas hostiles avec une limite de 200 ms : arrêt en 208 ms et 59 Mio de plus au maximum ;
+    - réponse de 4,6 Mio (20 000 objets) : 40 ms, contre 92 ms pour le prototype et 137 ms aujourd'hui ; 100 000
+      textes vérifiés par un motif d'UUID : 22 ms contre 66 ms. Pile : 0,9 Kio par schéma imbriqué.
 V4. anch-oas : comparaison des réponses.
 
 Décisions (2026-12-28)

@@ -1,0 +1,2 @@
+{"anyOf":[{"type":"string"},{"required":["a"],"properties":{"a":{"type":"integer"}}},{"minProperties":3}]}
+{"a":"x"}

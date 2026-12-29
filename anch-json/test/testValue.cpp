@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -295,6 +296,7 @@ testNumberComparison() {
 	for(const char* right : groups[j]) {
 	  anch::ut::assertThat((Number(left) <=> Number(right)) == (i <=> j), "Unexpected order of {} and {}", left, right);
 	  anch::ut::assertThat((Number(left) == Number(right)) == (i == j), "Unexpected equality of {} and {}", left, right);
+	  anch::ut::assertThat((Number(left).hash() == Number(right).hash()) == (i == j), "Unexpected hashes of {} and {}", left, right);
 	}
       }
     }
@@ -307,6 +309,35 @@ testNumberComparison() {
       {"0.1", false}, {"1e-1", false},
       {"1.05e1", false}, {"123.0000000000000000000000000000001", false}, {"1e-999999999999999999999", false}}) {
     anch::ut::assertThat(Number(text).isInteger() == integer, "Unexpected type of {}", text);
+  }
+}
+
+void
+testNumberMultiples() {
+  for(const auto& [number, divisor, multiple] : std::initializer_list<std::tuple<const char*, const char*, bool>>{
+      {"0.3", "0.1", true}, {"295124.47", "0.01", true}, {"295124.475", "0.01", false}, {"0.3", "0.07", false},
+      {"-7.5", "2.5", true}, {"7.5", "-2.5", true}, {"1", "3", false}, {"1.0", "1e0", true}, {"1200", "1.2e3", true},
+      {"0", "7", true}, {"-0.00", "0.1", true}, {"0", "0", true}, {"1", "0.0", false}, {"3e21", "3", true},
+      {"1e21", "3", false}, {"1e999999", "65536", true}, {"1e15", "65536", false}, {"1e16", "65536", true},
+      {"1e-999999", "1e-1000000", true}, {"1e-1000000", "1e-999999", false}, {"5e-324", "1e-324", true},
+      {"999999999999999999", "999999999999999999", true}, {"1999999999999999998", "999999999999999999", true},
+      {"1999999999999999999", "999999999999999999", false}, {"1000000000000000000", "576460752303423488", false},
+      {"1e60", "576460752303423488", true}, {"12345678901234567800", "123456789012345678", true},
+      {"0.5", "1234567890123456789012", false}}) {
+    anch::ut::assertThat(Number(number).isMultipleOf(Number(divisor)) == std::optional(multiple), "{} / {}: expected {}", number, divisor, multiple);
+  }
+  anch::ut::assertTrue(!Number("24691357802469135780").isMultipleOf(Number("1234567890123456789")).has_value(), "Divisor of 19 digits");
+  // Same results as the integers, with other writings
+  for(int number = -60 ; number <= 60 ; ++number) {
+    for(int divisor = 1 ; divisor <= 25 ; ++divisor) {
+      const bool multiple = number % divisor == 0;
+      const bool ten = number * 10 % divisor == 0;
+      const std::string digits = std::to_string(number);
+      anch::ut::assertThat(Number(digits + "e-3").isMultipleOf(Number(std::to_string(divisor) + "0e-4")) == std::optional(multiple)
+			   && Number(digits + ".00").isMultipleOf(Number(divisor)) == std::optional(multiple)
+			   && Number(digits + 'e' + "1").isMultipleOf(Number(divisor)) == std::optional(ten),
+			   "Unexpected result for {} and {}", number, divisor);
+    }
   }
 }
 
@@ -591,6 +622,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("value-options", testOptions)
     .add("value-number-text", testNumberText)
     .add("value-number-comparison", testNumberComparison)
+    .add("value-number-multiples", testNumberMultiples)
     .add("value-number-conversion", testNumberConversion)
     .add("value-object-fields", testObjectFields)
     .add("value-equality", testEquality)

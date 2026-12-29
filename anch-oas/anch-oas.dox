@@ -4,7 +4,12 @@
  *
  * \section oas_intro_seq Introduction
  *
- * AnCH OAS library parses OpenAPI 3.0 documents and generates C++ code from them: \c anch-oas-gen generates C++
+ * AnCH OAS library has two parts:
+ * - a generator of C++ code from OpenAPI 3.0 documents, \c anch-oas-gen , described below ;
+ * - a validator of JSON values, which applies the schemas of OpenAPI 3.0, OpenAPI 3.1 and Swagger 2.0 documents at run
+ *   time, without code generation: see \ref oas_validation_sec "Validation of JSON values".
+ *
+ * \c anch-oas-gen generates C++
  * structures and enumerations from the document schemas ( \c components.schemas ) with their
  * \ref page_json "anch-json" mappers, so that API payloads can be deserialized (and serialized) with
  * \c anch::json::deserialize and \c anch::json::serialize . With \c --server and \c --client options, it also
@@ -17,8 +22,8 @@
  * arguments) and, when it is built, \ref page_yaml "anch-yaml" (YAML documents). Generated code depends on anch-json, on
  * anch-uuid when \c uuid format is used, and on \ref page_date "anch-date" when \c date-time , \c date or \c time
  * formats are used (linked by anch-json when \c ANCH_DATE is \c ON ).\n
- * Documents are in JSON or YAML format (see \ref oas_yaml_sec "YAML documents"). Swagger 2.0 and OpenAPI 3.1 documents
- * are refused.
+ * Documents are in JSON or YAML format (see \ref oas_yaml_sec "YAML documents"). \c anch-oas-gen refuses Swagger 2.0 and
+ * OpenAPI 3.1 documents.
  *
  * \section oas_install_sec Installation
  *
@@ -287,4 +292,71 @@ Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
  * Not generated (warning, or error with \c --strict ): enumerations and dates fields, objects of
  * \c application/x-www-form-urlencoded models, recursive models, form bodies which are not objects. Encoding
  * objects ( \c encoding ) are not read.
+ *
+ * \section oas_validation_sec Validation of JSON values
+ *
+ * \ref anch::oas::Validator (header \c oas/validator.hpp , CMake target \c anch::oas ) checks JSON values with the schemas
+ * of a document which is read at run time. The document and the values are \ref json_value_sec "anch::json::Value" (a YAML
+ * document is converted by \c anch::yaml::toJson ):
+ *
+ * \snippet{trimleft} anch-oas/examples/validator.cpp validate
+ *
+ * With the pet store document used by the tests ( \c anch-oas/examples/petstore.json ), <tt>{"id":1.5,"status":"lost"}</tt>
+ * gives:
+ * \code{.txt}
+'' required: Missing required field 'name'
+'/id' type: Type number is not integer
+'/status' enum: Value "lost" is not allowed (enum: "available", "pending", "sold")
+\endcode
+ *
+ * The version of the document is not read: the keywords of OpenAPI 3.0, of OpenAPI 3.1 (JSON Schema 2020-12) and of
+ * Swagger 2.0 are all applied, even beside \c $ref .
+ *
+ * | Values | Keywords |
+ * |--------|----------|
+ * | all | \c type (one or several names), \c nullable , \c x-nullable , \c enum , \c const , \c $ref , \c $dynamicRef , \c allOf , \c anyOf , \c oneOf , \c discriminator , \c not , \c if , \c then , \c else |
+ * | strings | \c minLength , \c maxLength (Unicode characters), \c pattern , \c format |
+ * | numbers | \c minimum , \c maximum , \c exclusiveMinimum , \c exclusiveMaximum (booleans or numbers), \c multipleOf |
+ * | arrays | \c items , \c prefixItems , \c minItems , \c maxItems , \c uniqueItems , \c contains , \c minContains , \c maxContains , \c unevaluatedItems |
+ * | objects | \c properties , \c patternProperties , \c additionalProperties , \c propertyNames , \c required , \c minProperties , \c maxProperties , \c dependentRequired , \c dependentSchemas , \c unevaluatedProperties |
+ *
+ * - Numbers are compared by their exact decimal value: \c 0.3 is a multiple of \c 0.1 , and the integers greater than 2^53
+ *   are not rounded.
+ * - \c null is accepted by a schema which has <tt>nullable: true</tt> (or \c x-nullable ), whatever its other keywords are.
+ * - When \c type refuses a value, the other keywords of the schema are not checked.
+ * - \c format only concerns strings: \c int32 or \c double are not checked.
+ * - A \c required field can be absent when it is \c readOnly in a request, or \c writeOnly in a response, if the
+ *   \ref anch::oas::Direction "direction" is given.
+ * - \c oneOf with a \c discriminator accepts a value which matches several schemas: the field chooses the right one (its
+ *   \c mapping is not read).
+ * - The message of \c anyOf and \c oneOf gives the first violation of the closest schema.
+ * - A reference is a JSON Pointer in the document ( <tt>#/components/schemas/Pet</tt> ), or the name of a schema which has an
+ *   \c $anchor or a \c $dynamicAnchor ( <tt>\#pet</tt> ). \c $id is ignored, and \c $dynamicRef is the same as \c $ref .
+ *
+ * \subsection oas_validation_ignored_sec What is not checked
+ *
+ * Documents written by hand are often imperfect. What follows is ignored, and never refuses a value (even inside \c not or
+ * \c oneOf ):
+ * - references to other documents, or to schemas which do not exist ;
+ * - keywords whose value is malformed ( <tt>minLength: "3"</tt> ), schemas which are neither an object nor a boolean ;
+ * - unknown types ( \c file in Swagger 2.0) and unknown formats.
+ *
+ * \ref anch::oas::Validation::complete is \c false when a part of the value has not been checked for another reason. The
+ * violations which are given remain certain:
+ * - \c pattern which is refused by \ref anch::val::Regex ( \c \\p{L} , back references, ...) ;
+ * - \c multipleOf with more than 18 significant digits ;
+ * - schema which refers to itself for the same value, through a choice ( \c anyOf , \c oneOf , \c not , \c if ) or beside
+ *   \c unevaluatedProperties or \c unevaluatedItems ;
+ * - limit reached.
+ *
+ * \subsection oas_validation_options_sec Limits and formats
+ *
+ * \ref anch::oas::ValidatorOptions limits the validation of documents and values which are not trusted: number of violations
+ * (20 by default), of schemas inside one another (512, which need about 500 KB of stack) and of schemas applied, duration
+ * (5 seconds), memory of the compiled patterns. The size of the documents is limited when they are read
+ * ( \c anch::json::MappingOptions ).
+ *
+ * \snippet{trimleft} anch-oas/examples/validator.cpp options
+ *
+ * By default, the formats are the ones of anch-val ( \c anch::val::registerFormat ).
  */

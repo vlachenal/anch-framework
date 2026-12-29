@@ -22,6 +22,7 @@
 #include "anch-val-export.hpp"
 
 #include <chrono>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -92,6 +93,16 @@ namespace anch::val {
      */
     explicit Regex(std::string_view pattern);
     // Constructors -
+
+    // Accessors +
+  public:
+    /*!
+     * Memory used by the compiled pattern, which can be much larger than its text: 12 KB for \c a{1000}
+     *
+     * \return the approximate size in bytes
+     */
+    std::size_t memory() const noexcept;
+    // Accessors -
 
     // Methods +
   public:

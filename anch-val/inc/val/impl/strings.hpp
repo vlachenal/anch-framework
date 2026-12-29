@@ -85,7 +85,7 @@ namespace anch::val {
   template<anch::val::StringLike V>
   bool
   Format::check(const V& str, std::string& message) const {
-    if(anch::val::detail::matchesFormat(name, std::string_view(str))) {
+    if(anch::val::checkFormat(name, std::string_view(str)).value_or(true)) {
       return true;
     }
     message = "Value is not a valid " + name + " (format)";

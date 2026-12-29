@@ -1,0 +1,2 @@
+{"properties":{"a":{"format":"date-time"},"b":{"format":"uuid"},"c":{"format":"ipv4"},"d":{"format":"unknown"}}}
+{"a":"2026-12-28T10:00:00Z","b":"x","c":"1.2.3.4","d":""}

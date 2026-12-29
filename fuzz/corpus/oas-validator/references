@@ -1,0 +1,2 @@
+{"properties":{"a":{"$ref":"#/a%20b/%7Bid%7D"},"b":{"$ref":"#name"},"c":{"$dynamicRef":"#node"},"d":{"$ref":"other.json#/A"},"e":{"$ref":"#/a~1b/0"}},"a b":{"{id}":{"$anchor":"name","type":"string"}},"a/b":[{"$dynamicAnchor":"node","type":"null"}]}
+{"a":1,"b":2,"c":3,"d":4,"e":5}

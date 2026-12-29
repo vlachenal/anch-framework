@@ -182,9 +182,11 @@ namespace {
       do {
 	Node sequence{.type = Node::Type::SEQUENCE};
 	while(!atEnd() && peek() != '|' && peek() != ')') {
-	  sequence.children.push_back(term());
+	  if(Node node = term() ; !isEmpty(node)) {
+	    sequence.children.push_back(std::move(node));
+	  }
 	}
-	choices.push_back(std::move(sequence));
+	choices.push_back((sequence.children.size() == 1) ? std::move(sequence.children.front()) : std::move(sequence));
       } while(consume('|'));
       if(choices.size() == 1) {
 	return std::move(choices.front());
@@ -202,10 +204,8 @@ namespace {
 	return {.type = Node::Type::TEXT_START};
       case '$':
 	return {.type = Node::Type::TEXT_END};
-      case '(': {
-	Node node = group();
-	return node.behind ? node : repeat(std::move(node));
-      }
+      case '(':
+	return group();
       case '[':
 	return repeat(toNode(characterClass()));
       case '.':
@@ -233,18 +233,19 @@ namespace {
       }
     }
 
-    /*! Read a group, after its \c ( */
+    /*! Read a group, after its \c ( , and its quantifier */
     Node
     group() {
-      Node res{.type = Node::Type::SEQUENCE};
+      Node lookaround{.type = Node::Type::LOOKAROUND};
+      bool condition = false;
       if(consume('?')) {
 	const bool named = consume('<');
-	res.behind = named && (peek() == '=' || peek() == '!');
-	if(named && !res.behind) {
+	lookaround.behind = named && (peek() == '=' || peek() == '!');
+	if(named && !lookaround.behind) {
 	  groupName();
 	} else if(consume('=') || consume('!')) {
-	  res.type = Node::Type::LOOKAROUND;
-	  res.negative = _characters[_position - 1] == '!';
+	  condition = true;
+	  lookaround.negative = _characters[_position - 1] == '!';
 	} else if(!consume(':')) {
 	  fail("this type of group is not supported", 2);
 	}
@@ -252,12 +253,19 @@ namespace {
       if(++_depth > anch::val::detail::regex::MAX_NESTED_GROUPS) {
 	fail("more than " + std::to_string(anch::val::detail::regex::MAX_NESTED_GROUPS) + " nested groups");
       }
-      res.children.push_back(choice());
+      Node content = choice();
       if(!consume(')')) {
 	fail("missing ')'");
       }
       --_depth;
-      return res;
+      if(!condition) {
+	return repeat(std::move(content));
+      }
+      lookaround.children.push_back(std::move(content));
+      if(lookaround.behind) { // it cannot be repeated
+	return lookaround;
+      }
+      return repeat(std::move(lookaround));
     }
 
     /*! Read the name of a group, after its \c < : the captured text is not used */
@@ -277,12 +285,21 @@ namespace {
     // Groups -
 
     // Quantifiers +
+    /*! Check if a node has no effect: \c () */
+    static bool
+    isEmpty(const Node& node) noexcept {
+      return node.type == Node::Type::SEQUENCE && node.children.empty();
+    }
+
     /*! Read the quantifier of a node, if there is one */
     Node
     repeat(Node node) {
       const std::optional<Quantifier> found = quantifier();
-      if(!found) {
+      if(!found || isEmpty(node) || (found->min == 1 && found->max == 1)) {
 	return node;
+      }
+      if(found->max == 0) {
+	return {.type = Node::Type::SEQUENCE};
       }
       Node res{.type = Node::Type::REPEAT, .min = found->min, .max = found->max};
       res.children.push_back(std::move(node));

@@ -151,16 +151,6 @@ namespace anch::val::detail {
   struct IsValueConstraint<anch::val::Items<C...>, V>: std::bool_constant<itemsApplicable<V, C...>()> {};
 
   /*!
-   * Check value format with the registered validator
-   *
-   * \param name the format name
-   * \param value the value
-   *
-   * \return \c false when the format is known and the value is invalid, \c true otherwise
-   */
-  ANCH_VAL_EXPORT bool matchesFormat(const std::string& name, std::string_view value);
-
-  /*!
    * Number of Unicode code points in UTF-8 string (JSON Schema string length)
    *
    * \param str the string
