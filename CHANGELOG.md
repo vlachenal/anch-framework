@@ -76,6 +76,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (anch-log) and `std::ostream_iterator<anch::UUID>` did not compile. They are now in the namespaces of their classes.
 - anch-ini, anch-cli: two internal functions were in the global namespace (`toNumber`, `setNum`). With the static
   libraries, a function of the application with the same name and parameters could replace them, and values were wrong.
+- anch-msg-rabbitmq: the build failed with the versions of librabbitmq-c before 0.14, as the one of Ubuntu 24.04 (0.11).
+  The driver is now skipped with a status message, as it is when the library is not found.
 - anch-json: the messages of `MappingError` could contain bytes which are not UTF-8 (character of the input cut in the
   middle, or invalid input), so they could not be written in a JSON response or stored in a database. They now quote
   whole characters, and U+FFFD in place of the invalid bytes.

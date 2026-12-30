@@ -31,7 +31,7 @@ endif()
 # anch-msg-rabbitmq links librabbitmq-c (needed by static libraries)
 if(@ANCH_BUILD_MSG@ AND @ANCH_MSG_RABBITMQ_ENABLED@)
   find_dependency(PkgConfig)
-  pkg_search_module(RabbitMQ REQUIRED IMPORTED_TARGET librabbitmq)
+  pkg_search_module(RabbitMQ REQUIRED IMPORTED_TARGET librabbitmq>=0.14)
 endif()
 
 # anch-msg-kafka links librdkafka (needed by static libraries)
