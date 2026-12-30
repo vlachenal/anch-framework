@@ -19,12 +19,12 @@
 */
 #ifdef ANCH_SQL_POSTGRESQL
 
-#include "sql/postgresqlPreparedStatement.hpp"
-#include "sql/postgresqlResultSet.hpp"
+#include "sql/detail/postgresqlPreparedStatement.hpp"
+#include "sql/detail/postgresqlResultSet.hpp"
 #include "sql/postgresqlConnection.hpp"
 #include "sql/placeholders.hpp"
-#include "postgresqlTypes.hpp"
-#include "postgresqlPipeline.hpp"
+#include "sql/detail/postgresqlTypes.hpp"
+#include "sql/detail/postgresqlPipeline.hpp"
 
 #include <sstream>
 #include <string_view>

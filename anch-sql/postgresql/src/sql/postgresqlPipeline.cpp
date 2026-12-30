@@ -19,7 +19,7 @@
 */
 #ifdef ANCH_SQL_POSTGRESQL
 
-#include "postgresqlPipeline.hpp"
+#include "sql/detail/postgresqlPipeline.hpp"
 #include "sql/postgresqlConnection.hpp"
 #include "sql/sqlException.hpp"
 

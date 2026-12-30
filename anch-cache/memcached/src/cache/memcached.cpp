@@ -20,7 +20,7 @@
 #include "cache/memcached.hpp"
 
 #include "cache/cacheException.hpp"
-#include "cache/memcachedProtocol.hpp"
+#include "cache/detail/memcachedProtocol.hpp"
 #include "cache/storeFactory.hpp"
 
 #include "crypto/tls.hpp"

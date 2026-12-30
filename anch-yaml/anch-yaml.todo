@@ -85,8 +85,8 @@ Proposition
 - Ancres : événements enregistrés une fois, seulement pendant une collection ancrée ; les alias imbriqués restent des
   références, rejouées à la lecture.
 - Validation UTF-8 par blocs, recherche par mots de 8 octets ; ligne et colonne calculées à la demande.
-- Fichiers internes par responsabilité dans src/yaml/detail/ : caractères, séparations et directives, scalaires, core
-  schema, noms des champs, ancres, blocs, flow.
+- Fichiers internes par responsabilité dans src/yaml/detail/ et internal-inc/yaml/detail/ : caractères, séparations et
+  directives, scalaires, core schema, noms des champs, ancres, blocs, flow.
 
 6. Tests
 - Suite officielle yaml-test-suite (402 cas, licence MIT) : un seul fichier JSON dans anch-yaml/test, avec sa notice

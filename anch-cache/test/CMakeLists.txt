@@ -20,6 +20,7 @@ endforeach()
 if(ANCH_CACHE_MEMCACHED)
   anch_add_executable(anch-cache-memcached-protocol-test SOURCES testMemcachedProtocol.cpp
     LIBS anch::cache-memcached anch::ut)
+  target_include_directories(anch-cache-memcached-protocol-test PRIVATE ../memcached/internal-inc)
   foreach(test IN ITEMS replies fragmented invalid ring keys commands)
     add_test(NAME anch-cache-memcached-${test} COMMAND anch-cache-memcached-protocol-test -t memcached-${test})
   endforeach()

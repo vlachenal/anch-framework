@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "detail/yaml.hpp"
+#include "conf/detail/yaml.hpp"
 
 #ifdef ANCH_CONF_YAML
 

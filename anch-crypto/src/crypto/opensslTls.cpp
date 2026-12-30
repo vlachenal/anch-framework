@@ -18,9 +18,9 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-#include "opensslTls.hpp"
+#include "crypto/detail/opensslTls.hpp"
 
-#include "openssl/detail.hpp"
+#include "crypto/openssl/detail/bio.hpp"
 
 namespace anch::crypto::openssl::detail {
 

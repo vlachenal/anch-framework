@@ -19,7 +19,7 @@
 */
 #include "xml/dom.hpp"
 
-#include "chars.hpp"
+#include "xml/detail/chars.hpp"
 #include "xml/readerContext.hpp"
 #include "xml/writerContext.hpp"
 

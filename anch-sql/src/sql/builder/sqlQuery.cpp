@@ -24,7 +24,7 @@
 
 #include "sql/placeholders.hpp"
 
-#include "parametersMerge.hpp"
+#include "sql/detail/parametersMerge.hpp"
 
 using anch::sql::Parameter;
 using anch::sql::Parameters;

@@ -18,7 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-#include "rabbitmq/detail.hpp"
+#include "msg/rabbitmq/detail.hpp"
 
 namespace anch::msg::rabbitmq::detail {
 

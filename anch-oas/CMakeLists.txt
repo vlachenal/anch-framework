@@ -4,7 +4,7 @@ anch_add_library(anch-oas
   PUBLIC_DEPS anch::json)
 # C++ names, literals and comments of the generated code (internal anch-codegen) +
 target_sources(anch-oas PRIVATE $<TARGET_OBJECTS:anch-codegen>)
-target_include_directories(anch-oas PRIVATE ${PROJECT_SOURCE_DIR}/anch-codegen/inc)
+target_include_directories(anch-oas PRIVATE ${PROJECT_SOURCE_DIR}/anch-codegen/internal-inc)
 # C++ names, literals and comments of the generated code (internal anch-codegen) -
 # XML schemas of the models (--xsd) with anch-xsd +
 if(TARGET anch::xsd)

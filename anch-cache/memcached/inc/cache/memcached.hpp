@@ -43,8 +43,9 @@ namespace anch::cache::memcached {
    * - \c ttl : default time to live in milliseconds (rounded up to the second), none by default ;
    * - \c failures : \c miss (default: memcached is a volatile cache) or \c throw .
    *
-   * Keys longer than 250 bytes or with spaces or control characters are replaced by their SHA-256
-   * (\ref keyOf ). Values of an unavailable server are missing values (\c failures=miss ).
+   * Keys longer than 250 bytes or with spaces or control characters are replaced by \c \<prefix\>#\<base64 of their
+   * SHA-256\> , where the prefix is the key up to its first \c : . Values of an unavailable server are missing values
+   * (\c failures=miss ).
    *
    * \param configuration the store configuration
    *

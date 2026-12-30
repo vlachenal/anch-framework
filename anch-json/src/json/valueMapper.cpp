@@ -32,7 +32,7 @@
 #include "json/numberScanner.hpp"
 #include "json/primitiveMapper.hpp"
 
-#include "detail/pointer.hpp"
+#include "json/detail/pointer.hpp"
 
 using anch::json::Array;
 using anch::json::ErrorCode;

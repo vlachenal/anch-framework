@@ -22,8 +22,8 @@
 #include "errmsg.h"
 
 #include "sql/mysqlConnection.hpp"
-#include "sql/mysqlResultSet.hpp"
-#include "sql/mysqlPreparedStatement.hpp"
+#include "sql/detail/mysqlResultSet.hpp"
+#include "sql/detail/mysqlPreparedStatement.hpp"
 #include "singleton.hpp"
 
 #include <sstream>

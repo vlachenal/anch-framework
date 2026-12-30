@@ -19,7 +19,7 @@
 */
 #include "conf/parsers.hpp"
 
-#include "detail/yaml.hpp"
+#include "conf/detail/yaml.hpp"
 #include "ini/parser.hpp"
 
 using anch::conf::Parsers;

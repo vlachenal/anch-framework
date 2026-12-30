@@ -22,7 +22,7 @@
 #include <algorithm>
 #include <limits>
 
-#include "detail/parser.hpp"
+#include "yaml/detail/parser.hpp"
 
 using anch::yaml::ErrorCode;
 using anch::yaml::EventType;

@@ -17,13 +17,13 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "detail/yaml.hpp"
+#include "oas/detail/yaml.hpp"
 
 #ifdef ANCH_OAS_YAML
 #include <algorithm>
 #include <format>
 
-#include "detail/helpers.hpp"
+#include "oas/detail/helpers.hpp"
 #include "yaml/json.hpp"
 #include "yaml/readerContext.hpp"
 

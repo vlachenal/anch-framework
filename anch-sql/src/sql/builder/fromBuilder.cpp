@@ -19,7 +19,7 @@
 */
 #include "sql/builder/fromBuilder.hpp"
 
-#include "parametersMerge.hpp"
+#include "sql/detail/parametersMerge.hpp"
 
 #include "sql/builder/selectBuilder.hpp"
 #include "sql/builder/clausesBuilder.hpp"

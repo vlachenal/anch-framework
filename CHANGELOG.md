@@ -14,6 +14,14 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-msg-stomp, anch-cache-memcached: `msg/stompFrame.hpp` (`anch::msg::stomp::Frame` and `FrameParser`) and
+  `cache/memcachedProtocol.hpp` (`anch::cache::memcached::Response`, ...) are not installed any more: only the drivers
+  need them.
+- anch-sql: the headers of the statements and of the results of the drivers (`sql/mysqlPreparedStatement.hpp`,
+  `sql/mysqlPreparedStatementResultSet.hpp`, `sql/mysqlResultSet.hpp`, `sql/postgresqlPreparedStatement.hpp`,
+  `sql/postgresqlResultSet.hpp`, `sql/sqlite3PreparedStatement.hpp`, `sql/sqlite3ResultSet.hpp`) are not installed any
+  more, and their classes are not exported: use `sql/preparedStatement.hpp` and `sql/resultSet.hpp`. The headers of the
+  connections do not change.
 - anch-val: `anch::val::pattern` uses `anch::val::Regex` by default, instead of `std::regex`. As before,
   `anch::val::setPatternCompiler` plugs another engine.
   - Patterns and values are made of characters, not of bytes: `^.$` matches `é`, `[à-ý]` is a range of characters, and

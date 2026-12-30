@@ -19,7 +19,7 @@
 */
 #include "xml/writerContext.hpp"
 
-#include "chars.hpp"
+#include "xml/detail/chars.hpp"
 
 #include <format>
 #include <stdexcept>

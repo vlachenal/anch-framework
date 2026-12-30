@@ -18,7 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "cache/cacheException.hpp"
-#include "cache/memcachedProtocol.hpp"
+#include "cache/detail/memcachedProtocol.hpp"
 
 #include "ut/assert.hpp"
 #include "ut/unit.hpp"

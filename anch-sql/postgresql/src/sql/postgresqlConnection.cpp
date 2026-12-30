@@ -20,9 +20,9 @@
 #ifdef ANCH_SQL_POSTGRESQL
 
 #include "sql/postgresqlConnection.hpp"
-#include "sql/postgresqlResultSet.hpp"
-#include "sql/postgresqlPreparedStatement.hpp"
-#include "postgresqlPipeline.hpp"
+#include "sql/detail/postgresqlResultSet.hpp"
+#include "sql/detail/postgresqlPreparedStatement.hpp"
+#include "sql/detail/postgresqlPipeline.hpp"
 
 #include <charconv>
 #include <cstring>

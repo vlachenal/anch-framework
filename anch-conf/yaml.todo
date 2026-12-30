@@ -61,7 +61,7 @@ Proposition
   quand la cible anch::yaml existe. Avec -DANCH_BUILD_YAML=OFF, anch-conf reste comme aujourd'hui.
 - anch-conf et anch-log sont ajoutés après anch-yaml dans le CMakeLists.txt racine. Aucun module placé entre les deux
   ne dépend d'eux.
-- Code : src/conf/yaml.cpp et src/conf/detail/yaml.hpp (200 lignes), enregistrement dans parsers.cpp.
+- Code : src/conf/yaml.cpp et internal-inc/conf/detail/yaml.hpp (200 lignes), enregistrement dans parsers.cpp.
 
 5. Option d'anch-yaml (Q3)
 - MappingOptions::raw_scalars, false par défaut : les nombres, les booléens, null et les noms des champs gardent le

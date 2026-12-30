@@ -18,7 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-#include "detail.hpp"
+#include "rest/multipart/detail.hpp"
 
 namespace anch::rest::detail::multipart {
 

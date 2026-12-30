@@ -21,10 +21,10 @@
 
 #include <utility>
 
-#include "validation/document.hpp"
-#include "validation/evaluation.hpp"
-#include "validation/response.hpp"
-#include "validation/work.hpp"
+#include "oas/detail/validation/document.hpp"
+#include "oas/detail/validation/evaluation.hpp"
+#include "oas/detail/validation/response.hpp"
+#include "oas/detail/validation/work.hpp"
 
 using anch::json::Value;
 using anch::oas::Direction;

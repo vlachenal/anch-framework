@@ -58,8 +58,8 @@ Proposition
 - anch-yaml devient une dépendance facultative et privée : définition ANCH_OAS_YAML quand la cible anch::yaml existe.
 - Sans anch-yaml, un document YAML est refusé (std::invalid_argument) : « YAML documents need anch-oas built with
   anch-yaml (ANCH_BUILD_YAML) ».
-- Code : src/oas/yaml.cpp et src/oas/detail/yaml.hpp (clés de fusion, conversion, position des erreurs), choix du
-  format dans parse (spec.cpp). Moins de 200 lignes dans le prototype, documentation comprise.
+- Code : src/oas/yaml.cpp et internal-inc/oas/detail/yaml.hpp (clés de fusion, conversion, position des erreurs), choix
+  du format dans parse (spec.cpp). Moins de 200 lignes dans le prototype, documentation comprise.
 
 5. Tests
 - Un document écrit en YAML courant (commentaires, textes sur plusieurs lignes, codes sans guillemets, alias) et son

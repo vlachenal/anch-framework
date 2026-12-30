@@ -23,7 +23,7 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "detail/yaml.hpp"
+#include "oas/detail/yaml.hpp"
 #include "json/json.hpp"
 #include "json/lexer.hpp"
 #include "json/numberScanner.hpp"

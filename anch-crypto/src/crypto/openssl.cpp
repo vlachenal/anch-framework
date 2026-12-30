@@ -19,7 +19,7 @@
 */
 #include "crypto/openssl.hpp"
 #include "crypto/error.hpp"
-#include "openssl/evp.hpp"
+#include "crypto/openssl/detail/evp.hpp"
 
 #include <algorithm>
 #include <format>

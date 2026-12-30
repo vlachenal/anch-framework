@@ -1072,6 +1072,7 @@ EXCLUDE_PATTERNS       = */test/* \
                          */examples/* \
                          */build/* \
                          */src/* \
+                         */internal-inc/* \
                          */impl/* \
                          */docs/* \
                          */.github/* \

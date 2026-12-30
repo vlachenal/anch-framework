@@ -19,7 +19,7 @@
 */
 #ifdef ANCH_SQL_MYSQL
 
-#include "sql/mysqlResultSet.hpp"
+#include "sql/detail/mysqlResultSet.hpp"
 #include "sql/mysqlConnection.hpp"
 
 #include <stdexcept>

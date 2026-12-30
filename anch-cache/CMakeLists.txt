@@ -26,7 +26,7 @@ if(ANCH_CACHE_REDIS AND ANCH_REDIS_CLIENT_ENABLED)
     SOURCES redis/src/cache/redis.cpp $<TARGET_OBJECTS:anch-redis-client>
     PUBLIC_DEPS anch::cache
     PRIVATE_DEPS anch::network anch::crypto anch::log PkgConfig::Hiredis)
-  target_include_directories(anch-cache-redis PRIVATE ${PROJECT_SOURCE_DIR}/anch-redis/inc)
+  target_include_directories(anch-cache-redis PRIVATE ${PROJECT_SOURCE_DIR}/anch-redis/internal-inc)
 endif()
 set(ANCH_CACHE_REDIS_ENABLED ${ANCH_CACHE_REDIS_ENABLED} PARENT_SCOPE)
 # Redis driver -

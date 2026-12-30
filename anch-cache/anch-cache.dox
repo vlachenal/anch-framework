@@ -88,8 +88,11 @@ driver=memcached
 servers=cache1:11211,cache2:11211
 ttl=1800000
 \endcode
- * - keys are spread on servers by consistent hashing (\ref anch::cache::memcached::Ring "Ring": ketama of
- *   libmemcached with equal weights), keys which are not valid memcached keys are replaced by their SHA-256 ;
+ * - keys are spread on servers by consistent hashing, as the ketama distribution of libmemcached with equal weights:
+ *   160 points by server, MD5 of \c \<host\>-\<i\> ( \c \<host\>:\<port\>-\<i\> when the port is not 11211). Clients of
+ *   other languages find the same server for a key ;
+ * - keys which are not valid memcached keys are replaced by \c \<prefix\>#\<base64 of their SHA-256\> , where the prefix
+ *   is the key up to its first \c : (name of the cache) ;
  * - each server has a pool of connections (\c pool ) ; a server which fails is not used during \c retry-delay : its
  *   values are missing values (\c failures=miss by default: memcached is a volatile cache) ;
  * - times to live are rounded up to the second ;

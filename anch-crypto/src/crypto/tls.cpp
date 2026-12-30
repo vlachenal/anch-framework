@@ -19,7 +19,7 @@
 */
 #include "crypto/tls.hpp"
 
-#include "opensslTls.hpp"
+#include "crypto/detail/opensslTls.hpp"
 
 #include <mutex>
 

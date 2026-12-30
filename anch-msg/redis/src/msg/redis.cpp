@@ -18,7 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-#include "redis/detail.hpp"
+#include "msg/redis/detail.hpp"
 
 namespace anch::msg::redis::detail {
 

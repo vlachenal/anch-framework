@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "schema.hpp"
+#include "yaml/detail/schema.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -25,7 +25,7 @@
 #include <cstdint>
 #include <limits>
 
-#include "chars.hpp"
+#include "yaml/detail/chars.hpp"
 
 using anch::yaml::EventType;
 using anch::yaml::detail::Value;
