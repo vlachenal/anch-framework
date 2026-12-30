@@ -21,7 +21,7 @@
 
 #include "errmsg.h"
 
-#include "sql/mysqlPreparedStatementResultSet.hpp"
+#include "sql/detail/mysqlPreparedStatementResultSet.hpp"
 #include "sql/mysqlConnection.hpp"
 
 #include <algorithm>

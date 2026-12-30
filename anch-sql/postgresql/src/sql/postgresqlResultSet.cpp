@@ -19,7 +19,7 @@
 */
 #ifdef ANCH_SQL_POSTGRESQL
 
-#include "sql/postgresqlResultSet.hpp"
+#include "sql/detail/postgresqlResultSet.hpp"
 #include "sql/postgresqlConnection.hpp"
 #include "sql/detail/postgresqlTypes.hpp"
 #include "sql/detail/postgresqlPipeline.hpp"

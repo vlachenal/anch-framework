@@ -19,8 +19,8 @@
 */
 #ifdef ANCH_SQL_SQLITE3
 
-#include "sql/sqlite3PreparedStatement.hpp"
-#include "sql/sqlite3ResultSet.hpp"
+#include "sql/detail/sqlite3PreparedStatement.hpp"
+#include "sql/detail/sqlite3ResultSet.hpp"
 #include "sql/sqlite3Connection.hpp"
 
 #include <limits>

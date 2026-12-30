@@ -17,26 +17,27 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#ifdef ANCH_SQL_SQLITE3
+#ifdef ANCH_SQL_MYSQL
 #pragma once
 
-#include "anch-sqlite-export.hpp"
-
 #include "sql/preparedStatement.hpp"
-#include "sql/sqlite3Connection.hpp"
+#include "sql/mysqlConnection.hpp"
 
 #include <atomic>
+#include <string>
+#include <vector>
 
-struct sqlite3;
-struct sqlite3_stmt;
+#include "mysql.h"
 
+//typedef struct st_mysql_stmt MYSQL_STMT;
+//struct MYSQL_STMT;
 
 namespace anch::sql {
 
-  class SQLite3Connection;
+  class MySQLConnection;
 
   /*!
-   * \brief SQLite3 prepared statement implementation
+   * \brief MySQL prepared statement implementation
    *
    * Compile prepared statement in constructor, manage bind and statement execution.
    *
@@ -44,39 +45,59 @@ namespace anch::sql {
    *
    * \since 0.1
    */
-  class ANCH_SQLITE_EXPORT SQLite3PreparedStatement: public PreparedStatement {
+  class MySQLPreparedStatement: public PreparedStatement {
 
     // Attributes +
   private:
     /*! Statement counter */
     static std::atomic<std::uint64_t> _counter;
 
-    /*! SQLite3 database connection */
-    sqlite3* _conn;
+    /*! MySQL statement */
+    MYSQL_STMT* _stmt;
 
-    /** SQLite3 statement */
-    sqlite3_stmt* _stmt;
+    /*! MySQL statement identifier */
+    std::string _stmtId;
+
+    /*!
+     * \brief Storage of a parameter value which is not given by the statement
+     */
+    struct ParamBuffer {
+      /*! Booleans ( \c MYSQL_TYPE_TINY ) */
+      signed char flag = 0;
+
+      /*! Dates, times and points in time */
+      MYSQL_TIME time{};
+
+      /*! Texts of other values ( \c anch::date::OffsetTime , \c anch::UUID , ...) */
+      std::string text;
+    };
+
+    /*! Parameters bindings (kept between executions, as their buffers) */
+    std::vector<MYSQL_BIND> _binds;
+
+    /*! Buffers of the parameters (bindings point to them) */
+    std::vector<ParamBuffer> _buffers;
     // Attributes -
 
     // Constructors +
   public:
     /*!
-     * \ref SQLite3PreparedStatement constructor
+     * \ref MySQLPreparedStatement constructor
      *
      * \param dbCon the database connection
      * \param query the SQL query
      *
      * \throw SqlException any error
      */
-    SQLite3PreparedStatement(sqlite3* dbCon, const std::string& query);
+    MySQLPreparedStatement(MYSQL* dbCon, const std::string& query);
     // Constructors -
 
     // Destructor +
   public:
     /*!
-     * \ref SQLite3PreparedStatement destructor
+     * \ref MySQLPreparedStatement destructor
      */
-    virtual ~SQLite3PreparedStatement() noexcept;
+    virtual ~MySQLPreparedStatement() noexcept;
     // Destructor -
 
     // Methods +
@@ -107,10 +128,27 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     virtual uint64_t doExecuteUpdate() override;
+
+  private:
+    /*!
+     * Bind parameters and execute statement
+     *
+     * \throw SqlException any error
+     */
+    void bindParamsAndSend();
+
+    /*!
+     * Bind a parameter
+     *
+     * \param bind the MySQL binding
+     * \param buffer the storage of the value when it is not given by the statement
+     * \param value the value
+     */
+    static void bindValue(MYSQL_BIND& bind, ParamBuffer& buffer, const anch::sql::Value& value);
     // Methods -
 
   };
 
 }  // anch::sql
 
-#endif // ANCH_SQL_SQLITE3
+#endif // ANCH_SQL_MYSQL

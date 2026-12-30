@@ -19,7 +19,7 @@
 */
 #ifdef ANCH_SQL_SQLITE3
 
-#include "sql/sqlite3ResultSet.hpp"
+#include "sql/detail/sqlite3ResultSet.hpp"
 #include "sql/sqlite3Connection.hpp"
 
 #include "sqlite3.h"

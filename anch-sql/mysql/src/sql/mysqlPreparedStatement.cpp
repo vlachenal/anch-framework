@@ -22,13 +22,13 @@
 //#include "mysql.h"
 #include "errmsg.h"
 
-#include "sql/mysqlPreparedStatement.hpp"
+#include "sql/detail/mysqlPreparedStatement.hpp"
 
 #include <sstream>
 #include <cstring>
 #include <variant>
 
-#include "sql/mysqlPreparedStatementResultSet.hpp"
+#include "sql/detail/mysqlPreparedStatementResultSet.hpp"
 #include "sql/mysqlConnection.hpp"
 
 using anch::sql::PreparedStatement;
