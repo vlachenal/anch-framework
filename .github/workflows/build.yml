@@ -73,6 +73,9 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      - name: Check global names
+        run: sh cmake/check-global-names.sh
+
       - name: Set up ccache
         run: |
           echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"

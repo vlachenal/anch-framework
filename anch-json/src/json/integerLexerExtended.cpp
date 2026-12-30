@@ -22,7 +22,7 @@
 
 #include <charconv>
 
-void
+static void
 parseHexadecimal(anch::json::Context& context) {
   char current = context.next();
   do {
@@ -59,7 +59,7 @@ parseHexadecimal(anch::json::Context& context) {
   } while(true);
 }
 
-void
+static void
 parseOctal(anch::json::Context& context) {
   char current = context.next();
   do {
@@ -82,7 +82,7 @@ parseOctal(anch::json::Context& context) {
   } while(true);
 }
 
-int
+static int
 parseInt(anch::json::Context& context) {
   char current = context.pbuf[0];
   if(current == '-') {

@@ -215,7 +215,7 @@ MySQLConnection::makePrepared(const std::string& query) {
 #endif
 extern "C" ANCH_MYSQL_EXPORT
 std::shared_ptr<Connection>
-create_shared_connection(const SqlConnectionConfiguration& config) {
+anch_sql_create_shared_connection(const SqlConnectionConfiguration& config) {
   return std::make_shared<MySQLConnection>(config);
 }
 #if defined(__clang__)
@@ -229,7 +229,7 @@ create_shared_connection(const SqlConnectionConfiguration& config) {
  */
 extern "C" ANCH_MYSQL_EXPORT
 Connection*
-create_connection(const SqlConnectionConfiguration& config) {
+anch_sql_create_connection(const SqlConnectionConfiguration& config) {
   return new MySQLConnection(config);
 }
 
@@ -240,7 +240,7 @@ create_connection(const SqlConnectionConfiguration& config) {
  */
 extern "C" ANCH_MYSQL_EXPORT
 void
-delete_connection(MySQLConnection* conn) {
+anch_sql_delete_connection(MySQLConnection* conn) {
   delete conn;
 }
 // C shared library definition -

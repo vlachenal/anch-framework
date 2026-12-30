@@ -77,6 +77,12 @@ namespace anch::sql {
 
     /*! Buffers of the parameters (bindings point to them) */
     std::vector<ParamBuffer> _buffers;
+
+    /*!
+     * Columns length of the results. They are not in the result sets: the library of MySQL keeps their addresses, and
+     * writes them as soon as the statement is executed again, before the next result set is bound.
+     */
+    std::vector<unsigned long> _lengths;
     // Attributes -
 
     // Constructors +

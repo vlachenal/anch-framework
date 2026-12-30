@@ -62,11 +62,11 @@ SQLSharedLibraries::registerSQLLibrary(const std::string& db, const std::string&
   SQLSharedLibrary lib;
   lib.layer = library;
   lib._layer = layerLib;
-  lib.make_shared_connection = reinterpret_cast<std::shared_ptr<Connection> (*)(const SqlConnectionConfiguration&)>(dlsym(layerLib, "create_shared_connection"));
-  lib.create = reinterpret_cast<Connection* (*)(const SqlConnectionConfiguration&)>(dlsym(layerLib, "create_connection"));
+  lib.make_shared_connection = reinterpret_cast<std::shared_ptr<Connection> (*)(const SqlConnectionConfiguration&)>(dlsym(layerLib, "anch_sql_create_shared_connection"));
+  lib.create = reinterpret_cast<Connection* (*)(const SqlConnectionConfiguration&)>(dlsym(layerLib, "anch_sql_create_connection"));
   if(lib.make_shared_connection == NULL || lib.create == NULL) {
     dlclose(layerLib);
-    throw SqlException(library + " is not an AnCH SQL driver (create_shared_connection or create_connection not found)");
+    throw SqlException(library + " is not an AnCH SQL driver (anch_sql_create_shared_connection or anch_sql_create_connection not found)");
   }
   try {
     _libraries[db] = lib;
