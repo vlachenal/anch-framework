@@ -194,6 +194,8 @@ main() {
     const anch::oas::Validation result = validator.validate(*validator.document().find("Pet"), anch::json::parse(json));
     check(result.complete && result.violations.size() == 1 && result.violations[0].path.pointer() == "/name"
 	  && result.violations[0].keyword == "maxLength", "anch-oas validator");
+    const anch::oas::ResponseValidation response = validator.validateResponse("GET", "/pets", {.status = 200});
+    check(response.differences.size() == 1 && response.differences[0].kind == anch::oas::Difference::Kind::ENDPOINT, "anch-oas response");
   }
 #endif
 #ifdef ANCH_TEST_YAML

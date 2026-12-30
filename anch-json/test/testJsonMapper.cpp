@@ -33,6 +33,7 @@
 #include <utility>
 
 #include "json/json.hpp"
+#include "json/value.hpp"
 #include "val/validation.hpp"
 #include "mapping.hpp"
 
@@ -2205,8 +2206,8 @@ testErrorPath() {
 
 // Error message +
 void
-checkErrorMessage(const std::string& json, const std::string& expected) {
-  anch::json::JSONMapper mapper(anch::json::DEFAULT_MAPPING_OPTIONS);
+checkErrorMessage(const std::string& json, const std::string& expected, std::size_t bufferSize = 1024) {
+  anch::json::JSONMapper mapper({.buffer_size = bufferSize});
   try {
     auto iss = std::istringstream(json);
     [[maybe_unused]] TestStr res = mapper.deserialize<TestStr>(iss);
@@ -2228,6 +2229,45 @@ testErrorMessage() {
 void
 testErrorMessageEnd() {
   checkErrorMessage("{\"s\":\"abc\"", "Unexpected end of data near '\"s\":\"abc\"'");
+}
+
+void
+testErrorMessageUtf8() {
+  // Characters are whole: the one in error, the first one and the last one
+  checkErrorMessage(R"({"s":"aé"é"0123456é9"})", R"(Unexpected character 'é' found at 8 near '"s":"aé"é"0123456é')");
+  checkErrorMessage(R"({"s":"é123456"x})", R"(Unexpected character 'x' found at 8 near 'é123456"x}')");
+  checkErrorMessage(R"({"s":"é1234567"x})", R"(Unexpected character 'x' found at 8 near '1234567"x}')");
+  // Characters which are cut by the reader buffer are not quoted
+  checkErrorMessage(R"({"s":"a"x"é"})", R"(Unexpected character 'x' found at 8 near '{"s":"a"x"')", 11);
+  checkErrorMessage(R"({"s":"aé"x})", R"(Unexpected character 'x' found at 1 near '"x}')", 8);
+  // Invalid UTF-8
+  checkErrorMessage("{\"s\":\xFF}", "/s: Unexpected character '\uFFFD' found at 5 near '{\"s\":\uFFFD}'");
+  checkErrorMessage("\xA9", "Unexpected character '\uFFFD' found at 0 near '\uFFFD'");
+  checkErrorMessage("{\"s\":\xA9}", "/s: Unexpected character '\uFFFD' found at 5 near '{\"s\":\uFFFD}'");
+  checkErrorMessage("{\"s\":\"a\xE2\x82\"}", "/s: Invalid UTF-8 sequence in string near '{\"s\":\"a\uFFFD\uFFFD\"}'");
+  checkErrorMessage("{\"s\":\"a\xE2\x82", "/s: Invalid UTF-8 sequence in string near '{\"s\":\"a\uFFFD\uFFFD'");
+  // The input is quoted until a '\0' character
+  checkErrorMessage(std::string("{\"s\":\"a\"x\0y}", 12), "Unexpected character 'x' found at 8 near '{\"s\":\"a\"x'");
+  // The message is valid UTF-8 (it can be read from a JSON string), whatever the input is
+  const std::string document = R"({"é":["€", "aé", 12, {"😀":"é😀€"}], "€uro":true, "z":["😀😀😀"]})";
+  std::size_t errors = 0;
+  for(const std::size_t bufferSize : std::initializer_list<std::size_t>{1, 2, 3, 5, 8, 13, 1024}) {
+    const anch::json::MappingOptions options = {.deserialize_max_discard_char = -1, .buffer_size = bufferSize};
+    for(std::size_t i = 0 ; i < document.size() ; ++i) {
+      for(const char byte : {'x', '"', ',', '-', '\0', '\x80', '\xA9', '\xC3', '\xE2', '\xF0', '\xFF'}) {
+	std::string json = document;
+	json[i] = byte;
+	try {
+	  static_cast<void>(anch::json::parse(json, options));
+	} catch(const MappingError& e) {
+	  ++errors;
+	  const anch::json::Value message(e.what());
+	  anch::ut::assertThat(anch::json::parse(anch::json::serialize(message)) == message, "Message of {}: {}", json, e.what());
+	}
+      }
+    }
+  }
+  anch::ut::assertThat(errors > 3000, "{} errors", errors);
 }
 // Error message -
 
@@ -2568,6 +2608,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("json-error-path", testErrorPath)
     .add("json-error-message", testErrorMessage)
     .add("json-error-message-end", testErrorMessageEnd)
+    .add("json-error-message-utf8", testErrorMessageUtf8)
 #ifdef ANCH_UUID
     .add("json-deser-uuid", testDeserUuid)
     .add("json-deser-uuid-ko", testDeserUuidKO)

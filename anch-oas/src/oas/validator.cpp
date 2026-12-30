@@ -23,14 +23,20 @@
 
 #include "validation/document.hpp"
 #include "validation/evaluation.hpp"
+#include "validation/response.hpp"
+#include "validation/work.hpp"
 
 using anch::json::Value;
 using anch::oas::Direction;
+using anch::oas::HttpResponse;
+using anch::oas::ResponseValidation;
 using anch::oas::Validation;
 using anch::oas::Validator;
 using anch::oas::ValidatorOptions;
 using anch::oas::detail::validation::Document;
 using anch::oas::detail::validation::Evaluation;
+using anch::oas::detail::validation::ResponseCheck;
+using anch::oas::detail::validation::Work;
 
 
 Validator::Validator(Value document, ValidatorOptions options):
@@ -45,5 +51,10 @@ Validator::document() const noexcept {
 
 Validation
 Validator::validate(const Value& schema, const Value& value, Direction direction) const {
-  return Evaluation(*_document, direction).validate(schema, value);
+  return Evaluation(*_document, direction, Work(_document->options().max_duration)).validate(schema, value);
+}
+
+ResponseValidation
+Validator::validateResponse(std::string_view method, std::string_view path, const HttpResponse& response) const {
+  return ResponseCheck(*_document, response).check(method, path);
 }

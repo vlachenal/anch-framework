@@ -1,0 +1,6 @@
+{"paths":{"/a":{"get":{"responses":{"200":{"schema":{"type":"array"}}}}}},"swagger":"2.0","produces":["application/json","text/plain"]}
+GET /a
+200
+Content-Type: application/json
+
+{}

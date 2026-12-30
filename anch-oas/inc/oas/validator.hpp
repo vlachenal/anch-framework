@@ -30,6 +30,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "json/value.hpp"
@@ -77,10 +78,12 @@ namespace anch::oas {
      * ( \c std::nullopt ): the formats of anch-val ( \c anch::val::registerFormat ). */
     std::optional<std::map<std::string, anch::val::FormatValidator, std::less<>>> formats = {};
 
-    /*! Maximum number of violations (at least \c 1 ): the validation ends when it is reached, the result is complete */
+    /*! Maximum number of violations (at least \c 1 ): the validation ends when it is reached, the result is complete. It is
+     * also the maximum number of missing headers of a response. */
     std::size_t max_violations = 20;
 
-    /*! Maximum number of schemas inside one another: a schema can refer to itself. Each one needs about 1 KB of stack. */
+    /*! Maximum number of schemas inside one another: a schema can refer to itself. Each one needs up to 1.5 KB of stack. It
+     * is also the maximum number of arrays and objects inside one another in the body of a response. */
     std::size_t max_depth = 512;
 
     /*! Maximum number of schemas applied: choices ( \c anyOf , ...) which refer to themselves multiply them */
@@ -92,6 +95,10 @@ namespace anch::oas {
     /*! Maximum memory used by the compiled patterns, in bytes: the least recently used ones are compiled again when they
      * are needed (each validation also keeps its 16 last ones) */
     std::size_t max_patterns_memory = 16 * 1024 * 1024;
+
+    /*! Maximum size of the JSON body of a response, in bytes. A larger one is not read, and the result is not complete: a
+     * hostile body needs up to 40 times its size in memory, and \ref max_duration does not stop its reading. */
+    std::size_t max_body_size = 16 * 1024 * 1024;
   };
 
   /*!
@@ -129,7 +136,103 @@ namespace anch::oas {
   };
 
   /*!
-   * \brief Validator of JSON values against the schemas of an API description: OpenAPI 3.0 and 3.1, Swagger 2.0
+   * \brief HTTP response to compare with its description
+   *
+   * Its texts are not copied: they have to exist until the end of the comparison.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct ANCH_OAS_EXPORT HttpResponse {
+    /*! Status ; \c 0 when nothing has been received (connection refused, ...): only the endpoint is searched */
+    int status = 0;
+
+    /*! Names (whatever their case is) and values of the headers */
+    std::vector<std::pair<std::string_view, std::string_view>> headers = {};
+
+    /*! Body, once decompressed ( \c Content-Encoding ) ; empty when there is none */
+    std::string_view body = {};
+  };
+
+  /*!
+   * \brief Difference between a response and its description
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct ANCH_OAS_EXPORT Difference {
+
+    /*!
+     * Kinds of differences
+     */
+    enum class Kind : uint8_t {
+      /*! The endpoint is not described */
+      ENDPOINT,
+
+      /*! The status is not described */
+      STATUS,
+
+      /*! A required header is missing */
+      HEADER,
+
+      /*! The media type is not described, or it is missing */
+      MEDIA_TYPE,
+
+      /*! The response has a body, and the description has none */
+      BODY,
+
+      /*! The body is not a JSON document */
+      JSON,
+
+      /*! A part of the body is refused by its schema */
+      SCHEMA
+    };
+
+    /*! Kind */
+    Kind kind;
+
+    /*! Explanation (1,000 characters at most) */
+    std::string message;
+
+    /*! \c HEADER : name of the header. \c MEDIA_TYPE : media type of the response without its parameters, empty when it has
+     * none ; U+FFFD replaces the bytes which are not ASCII. They are cut after 200 characters. */
+    std::string name = {};
+
+    /*! \c STATUS : statuses of the description ( \c 200 , \c 2XX , \c default ). \c MEDIA_TYPE : its media types. They are in
+     * the order of the document, 100 at most ; the ones of more than 200 characters are cut. */
+    std::vector<std::string> described = {};
+
+    /*! \c SCHEMA : path of the refused value ( \ref anch::oas::Violation::path ) */
+    anch::val::Path path = {};
+
+    /*! \c SCHEMA : keyword of the schema which refuses it ( \ref anch::oas::Violation::keyword ) */
+    std::string keyword = {};
+  };
+
+  /*!
+   * \brief Result of the comparison of a response with its description
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct ANCH_OAS_EXPORT ResponseValidation {
+    /*! Status of the description which has been used, as it is written: the one of the response ( \c 200 ), its range
+     * ( \c 2XX ) or \c default ; no value when there is none */
+    std::optional<std::string> status = {};
+
+    /*! Differences: the headers, then the body ; empty when the response is the described one. All of them are certain, even
+     * if the result is not complete. */
+    std::vector<anch::oas::Difference> differences = {};
+
+    /*! \c false when a part of the response has not been checked: see \ref anch::oas::Validation::complete */
+    bool complete = true;
+  };
+
+  /*!
+   * \brief Validator of JSON values and of HTTP responses against an API description: OpenAPI 3.0 and 3.1, Swagger 2.0
    *
    * The description is read at run time and no code is generated. The schemas are read directly in the document, whose
    * version is not used: the keywords of all the versions are applied, even beside \c $ref (see
@@ -194,6 +297,21 @@ namespace anch::oas {
      */
     anch::oas::Validation validate(std::string_view schema, const anch::json::Value& value,
 				   anch::oas::Direction direction = anch::oas::Direction::UNKNOWN) const = delete;
+
+    /*!
+     * Compare a response with the description of its endpoint: status, required headers, media type, and schema of a JSON
+     * body (see \ref oas_validation_response_sec "the rules")
+     *
+     * \snippet{trimleft} anch-oas/examples/validator.cpp response
+     *
+     * \param method the method of the request ( \c GET )
+     * \param path the path of the endpoint, as it is written in the document ( \c /pets/{id} )
+     * \param response the response
+     *
+     * \return the differences
+     */
+    anch::oas::ResponseValidation validateResponse(std::string_view method, std::string_view path,
+						   const anch::oas::HttpResponse& response) const;
     // Methods -
 
   };

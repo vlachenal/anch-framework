@@ -161,6 +161,7 @@ add_test(NAME json-validate-nested COMMAND anch-json-mapper-test -t json-validat
 add_test(NAME json-error-path COMMAND anch-json-mapper-test -t json-error-path)
 add_test(NAME json-error-message COMMAND anch-json-mapper-test -t json-error-message)
 add_test(NAME json-error-message-end COMMAND anch-json-mapper-test -t json-error-message-end)
+add_test(NAME json-error-message-utf8 COMMAND anch-json-mapper-test -t json-error-message-utf8)
 if(ANCH_UUID)
   add_test(NAME json-deser-uuid COMMAND anch-json-mapper-test -t json-deser-uuid)
   add_test(NAME json-deser-uuid-ko COMMAND anch-json-mapper-test -t json-deser-uuid-ko)

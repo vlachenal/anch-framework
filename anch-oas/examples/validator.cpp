@@ -17,7 +17,8 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-// Example of anch-oas documentation (page_oas): validation of JSON values by the schemas of a description read at run time
+// Example of anch-oas documentation (page_oas): validation of JSON values and of HTTP responses by a description read at
+// run time
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -29,6 +30,24 @@
 #include "oas/validator.hpp"
 
 namespace {
+
+  void
+  compare(const anch::oas::Validator& validator) {
+    //! [response]
+    const anch::oas::HttpResponse response = {
+      .status = 200,
+      .headers = {{"Content-Type", "application/json; charset=utf-8"}},
+      .body = R"({"id":7,"name":"Rex","status":"lost"})"
+    };
+    const anch::oas::ResponseValidation result = validator.validateResponse("GET", "/pets/{id}", response);
+    for(const anch::oas::Difference& difference : result.differences) {
+      if(difference.kind == anch::oas::Difference::Kind::SCHEMA) {
+	std::cout << "Body, '" << difference.path.pointer() << "': ";
+      }
+      std::cout << difference.message << std::endl;
+    }
+    //! [response]
+  }
 
   void
   validate(std::istream& description, std::string_view body) {
@@ -49,6 +68,7 @@ namespace {
       std::cout << "Some parts of the value have not been checked" << std::endl;
     }
     //! [validate]
+    compare(validator);
   }
 
   void

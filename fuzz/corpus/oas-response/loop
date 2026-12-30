@@ -1,0 +1,6 @@
+{"paths":{"/a":{"get":{"responses":{"default":{"$ref":"#/paths/~1a/get/responses/default"}}}}}}
+GET /a
+200
+Content-Type: application/json
+
+1

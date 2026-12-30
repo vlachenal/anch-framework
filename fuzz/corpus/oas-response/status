@@ -1,0 +1,3 @@
+{"paths":{"/a":{"get":{"responses":{"201":{},"2XX":{},"4xx":{},"default":{},"x-a":{}}}}}}
+GET /a
+200

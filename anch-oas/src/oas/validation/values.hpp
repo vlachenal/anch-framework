@@ -23,6 +23,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 
@@ -101,6 +102,7 @@ namespace anch::oas::detail::validation {
   /*!
    * Write values in a message
    *
+   * \tparam R the type of the list of values
    * \tparam W the type of the function which writes a value
    *
    * \param values the values: only the first ones are written
@@ -109,9 +111,9 @@ namespace anch::oas::detail::validation {
    *
    * \return the texts of the values
    */
-  template<typename W>
+  template<std::ranges::random_access_range R, typename W>
   std::string
-  join(const anch::json::Array& values, std::string_view separator, W&& write) {
+  join(const R& values, std::string_view separator, W&& write) {
     constexpr std::size_t MAX_VALUES = 8;
     std::string res;
     for(std::size_t i = 0 ; i < values.size() && i < MAX_VALUES ; ++i) {
