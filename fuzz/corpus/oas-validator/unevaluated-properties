@@ -1,0 +1,2 @@
+{"allOf":[{"properties":{"a":{}}}],"anyOf":[{"properties":{"b":{"const":1}}},{"patternProperties":{"\\p{L}":{}}}],"if":{"required":["c"],"properties":{"c":{}}},"unevaluatedProperties":false}
+{"a":1,"b":2,"c":3,"d":4}

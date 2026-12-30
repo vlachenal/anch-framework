@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -244,6 +245,18 @@ namespace anch::val {
    * \since 0.2
    */
   ANCH_VAL_EXPORT void registerFormat(const std::string& name, anch::val::FormatValidator validator);
+
+  /*!
+   * Check a value with the validator of a format ( \ref anch::val::registerFormat , thread safe)
+   *
+   * \param name the format name
+   * \param value the value
+   *
+   * \return \c true when the value is valid ; no value when the format is unknown
+   *
+   * \since 0.6
+   */
+  ANCH_VAL_EXPORT std::optional<bool> checkFormat(const std::string& name, std::string_view value);
 
   /*!
    * \brief String format constraint ( \c format )

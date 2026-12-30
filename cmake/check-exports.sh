@@ -36,9 +36,9 @@ for lib in "${libdir}"/*.so; do
       # Type information of builtin, pointer and function types (typeinfo for void (*)(), ...)
       if(sym ~ /^_ZT[IS][PKRFA]*[a-zF]/) next
       # Special names (typeinfo, vtable, guard variable, thunks, ...) and nested names prefixes (H: explicit object
-      # parameter, K, V: const and volatile, R, O: reference qualifiers)
+      # parameter, K, V: const and volatile, R, O: reference qualifiers). Z: local entity, lambdas can be inside one another
       rest = sym
-      sub(/^_Z(T[a-zA-Z]|G[VR]|Th[n]?[0-9]+_|Tv[n]?[0-9]+_n?[0-9]+_)?Z?N?[HKVRO]*/, "", rest)
+      sub(/^_Z(T[a-zA-Z]|G[VR]|Th[n]?[0-9]+_|Tv[n]?[0-9]+_n?[0-9]+_)?Z*N?[HKVRO]*/, "", rest)
       # anch namespace
       if(rest ~ /^4anch/) { anch = 1; next }
       # Standard library (St and its substitutions) and third party namespaces

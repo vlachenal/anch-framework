@@ -1,0 +1,2 @@
+{"type":"object","properties":{"value":{"type":"string"},"next":{"$ref":"#"}},"additionalProperties":false}
+{"value":"a","next":{"value":1,"next":{"other":0}}}

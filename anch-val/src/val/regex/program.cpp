@@ -209,7 +209,7 @@ namespace {
       }
     }
 
-    /*! Add a child as many times as needed, only once when it has no instruction */
+    /*! Add a child as many times as needed */
     void
     addRepeat(const Node& node, bool forward) {
       const Node& child = node.children.front();
@@ -217,21 +217,16 @@ namespace {
       const auto addChild = [this, &child, &start, forward]() {
 	start = next();
 	add(child, forward);
-	return next() != start;
       };
       for(uint32_t i = 0 ; i < node.min ; ++i) {
-	if(!addChild()) {
-	  return;
-	}
+	addChild();
       }
       std::vector<uint32_t> forks; // instructions which leave the repetition
       const bool unbounded = node.max == anch::val::detail::regex::UNBOUNDED;
       const uint32_t max = unbounded ? std::max(node.min, 1U) : node.max;
       for(uint32_t i = node.min ; i < max ; ++i) {
 	forks.push_back(add(Operation::FORK, next() + 1));
-	if(!addChild()) {
-	  break;
-	}
+	addChild();
       }
       if(unbounded) {
 	forks.push_back(add(Operation::FORK, start)); // the last child again

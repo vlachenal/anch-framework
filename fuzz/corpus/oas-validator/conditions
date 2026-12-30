@@ -1,0 +1,2 @@
+{"if":{"properties":{"a":{"const":1}},"required":["a"]},"then":{"required":["b"]},"else":{"maxProperties":0}}
+{"a":1}

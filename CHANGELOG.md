@@ -25,15 +25,21 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Added
 
+- anch-oas: `anch::oas::Validator` (`oas/validator.hpp`) validates JSON values against the schemas of an OpenAPI 3.0,
+  OpenAPI 3.1 or Swagger 2.0 document read at run time, without code generation. Each violation gives the path of the
+  value, the keyword of the schema and a message ; the result also tells if a part of the value has not been checked.
+  Documents and values can come from anywhere: depth, number of schemas, duration and memory of the patterns are
+  limited (`ValidatorOptions`). `anch-oas-gen` still needs an OpenAPI 3.0 document.
 - anch-val: `anch::val::Regex` (`val/regex.hpp`) searches ECMAScript regular expressions (the patterns of JSON Schema
   and OpenAPI) in UTF-8 texts, without backtracking: the time is at most proportional to the size of the text multiplied
   by the size of the pattern, and a search can be stopped at a deadline. It supports the lookbehind assertions and the
   named groups, which `std::regex` refuses. Unicode properties (`\p{L}`) and back references are refused.
+- anch-val: `anch::val::checkFormat` checks a text with the validator of a format, and tells if the format is unknown.
 - anch-json: `anch::json::Value` (`json/value.hpp`), a JSON value of any type and structure which owns its content:
   `parse` and `serialize`, access by name, index or JSON Pointer (RFC 6901), modification, comparison.
   `anch::json::Number` keeps the digits of the document and compares exact values (`1` and `1.0` are equal, two
-  integers of 20 digits are not rounded), `anch::json::Object` keeps the order of its fields. They can be fields of
-  objects described by `anch::Mapping`, for the parts which have no description.
+  integers of 20 digits are not rounded, `0.3` is a multiple of `0.1`), `anch::json::Object` keeps the order of its
+  fields. They can be fields of objects described by `anch::Mapping`, for the parts which have no description.
 - anch-json: `MappingOptions::deserialize_replace_lone_surrogates` replaces the lone UTF-16 surrogates of the escape
   sequences (`\ud83d` without the other half of its pair), which JavaScript applications can send, by U+FFFD instead of
   refusing the document (default).

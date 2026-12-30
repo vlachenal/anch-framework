@@ -236,6 +236,8 @@ Value::resolve(std::string_view pointer) const {
     if(value->array() != nullptr) {
       const std::optional<std::size_t> index = anch::json::detail::readIndex(token);
       value = index ? value->find(*index) : nullptr;
+    } else if(!token.contains('~')) { // most of the names: nothing to decode
+      value = value->find(token);
     } else {
       const std::optional<std::string> name = anch::json::detail::readField(token);
       value = name ? value->find(*name) : nullptr;

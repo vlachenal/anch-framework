@@ -54,7 +54,8 @@ target_link_libraries(my-app PRIVATE anch::val)
  * Patterns use \ref anch::val::Regex by default (see \ref val_regex_sec "Regular expressions"):
  * \ref anch::val::setPatternCompiler plugs another engine. Formats are checked by validators registered with
  * \ref anch::val::registerFormat ( \c email , \c hostname , \c ipv4 , \c ipv6 , \c uri , \c byte , and \c uuid ,
- * \c date-time , \c date with \c ANCH_UUID / \c ANCH_DATE are built-in) ; unknown formats are not checked.\n
+ * \c date-time , \c date with \c ANCH_UUID / \c ANCH_DATE are built-in) ; unknown formats are not checked
+ * ( \ref anch::val::checkFormat tells if a format is known).\n
  * Integers bounds are compared without conversion (an \c uint64_t field accepts \c minimum(-1) ).
  *
  * \section val_regex_sec Regular expressions

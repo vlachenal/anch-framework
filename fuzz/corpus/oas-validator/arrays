@@ -1,0 +1,2 @@
+{"prefixItems":[{"type":"string"},true],"items":{"type":"integer"},"minItems":1,"maxItems":4,"uniqueItems":true,"contains":{"const":2},"minContains":1,"maxContains":1}
+["a",null,2,2,"b"]

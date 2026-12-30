@@ -1,0 +1,2 @@
+{"$ref":"#/A","A":{"allOf":[{"$ref":"#/B"}],"minimum":5},"B":{"anyOf":[{"$ref":"#/A"},{"type":"string"}],"maximum":2}}
+3

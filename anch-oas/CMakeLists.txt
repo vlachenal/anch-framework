@@ -1,4 +1,4 @@
-# AnCH OAS: OpenAPI 3.0 document parsing and code generation (models for now)
+# AnCH OAS: code generation from OpenAPI 3.0 documents, validation of JSON values by OpenAPI and Swagger schemas
 anch_add_library(anch-oas
   PUBLIC_DEPS anch::json)
 # C++ names, literals and comments of the generated code (internal anch-codegen) +

@@ -394,15 +394,15 @@ anch::val::registerFormat(const std::string& name, FormatValidator validator) {
   }
 }
 
-bool
-anch::val::detail::matchesFormat(const std::string& name, std::string_view value) {
+std::optional<bool>
+anch::val::checkFormat(const std::string& name, std::string_view value) {
   std::shared_ptr<const FormatValidator> validator;
   {
     Formats& registry = formats();
     std::shared_lock<std::shared_mutex> lock(registry.mutex);
     auto iter = registry.validators.find(name);
-    if(iter == registry.validators.end()) { // unknown format: annotation only
-      return true;
+    if(iter == registry.validators.end()) {
+      return std::nullopt;
     }
     validator = iter->second;
   }

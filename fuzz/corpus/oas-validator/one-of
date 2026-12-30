@@ -1,0 +1,2 @@
+{"oneOf":[{"required":["a"]},{"required":["b"]},{"pattern":"\\p{L}"}]}
+{"a":1,"b":2}

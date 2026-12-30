@@ -208,6 +208,10 @@ testFormats() {
   anch::ut::assertThat(violation(anch::val::format("email"), std::string("x")) == "Value is not a valid email (format)", "Format message");
   anch::val::registerFormat("even-length", [](std::string_view value) { return value.size() % 2 == 0; });
   anch::ut::assertThat(check("even-length", "ab") && !check("even-length", "abc"), "Registered format");
+  anch::ut::assertThat(anch::val::checkFormat("even-length", "ab") == true && anch::val::checkFormat("even-length", "abc") == false,
+		       "Value of a format");
+  anch::val::registerFormat("even-length", nullptr);
+  anch::ut::assertThat(!anch::val::checkFormat("even-length", "ab") && check("even-length", "abc"), "Removed format");
 }
 
 void

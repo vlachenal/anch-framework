@@ -42,7 +42,7 @@ option(ANCH_BUILD_REST "Build anch-rest" ON)
 option(ANCH_BUILD_MSG "Build anch-msg (messaging API, memory provider)" ON)
 option(ANCH_BUILD_CACHE "Build anch-cache (cache API, local cache, distributed caches)" ON)
 option(ANCH_BUILD_APP "Build anch-app" OFF)
-option(ANCH_BUILD_OAS "Build anch-oas (OpenAPI models generator)" ON)
+option(ANCH_BUILD_OAS "Build anch-oas (OpenAPI models generator and JSON values validator)" ON)
 
 # Features
 option(ANCH_UUID "AnCH UUID support in formats (anch-json, anch-csv, anch-sql)" ON)

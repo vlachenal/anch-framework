@@ -101,6 +101,54 @@ namespace {
       return _negative ? 0 <=> order : order;
     }
 
+    /*! Check if this value is a multiple of another one, when the other one has less than 19 significant digits */
+    std::optional<bool>
+    isMultipleOf(const Decimal& divisor) const noexcept {
+      constexpr std::size_t MAX_DIGITS = 18; // ten times the rest of a division is an uint64_t
+      const std::size_t count = significant();
+      const std::size_t divisorCount = divisor.significant();
+      if(count == 0 || divisorCount == 0) {
+	return count == 0;
+      }
+      // Both values are integers whose last digit is not 0, multiplied by a power of 10
+      const int64_t power = (_exponent - static_cast<int64_t>(count)) - (divisor._exponent - static_cast<int64_t>(divisorCount));
+      if(power < 0) {
+	return false;
+      }
+      if(divisorCount > MAX_DIGITS) {
+	return std::nullopt;
+      }
+      uint64_t step = 0;
+      for(std::size_t i = 0 ; i < divisorCount ; ++i) {
+	step = step * 10 + number(divisor.digit(i));
+      }
+      uint64_t rest = 0;
+      for(std::size_t i = 0 ; i < count ; ++i) {
+	rest = (rest * 10 + number(digit(i))) % step;
+      }
+      // The divisor is lower than 2^60: 60 powers of 10 have all its factors 2 and 5, the next ones change nothing
+      for(int64_t i = std::min<int64_t>(power, 60) ; i > 0 && rest != 0 ; --i) {
+	rest = rest * 10 % step;
+      }
+      return rest == 0;
+    }
+
+    /*! Hash the value (FNV-1a) */
+    std::size_t
+    hash() const noexcept {
+      constexpr uint64_t PRIME = 1099511628211ULL;
+      uint64_t hash = 14695981039346656037ULL;
+      const std::size_t count = significant();
+      if(count > 0) {
+	hash = (hash ^ static_cast<uint64_t>(_exponent)) * PRIME;
+	hash = (hash ^ (_negative ? 1U : 0U)) * PRIME;
+      }
+      for(std::size_t i = 0 ; i < count ; ++i) {
+	hash = (hash ^ number(digit(i))) * PRIME;
+      }
+      return static_cast<std::size_t>(hash);
+    }
+
     /*! Check if every digit after the decimal point is 0 */
     bool
     isInteger() const noexcept {
@@ -166,6 +214,22 @@ namespace {
       return (i < _fraction.size()) ? _fraction[i] : '0';
     }
 
+    /*! Number of digits without the zeros at the end: 0 for the value 0 */
+    std::size_t
+    significant() const noexcept {
+      std::size_t count = size();
+      while(count > 0 && digit(count - 1) == '0') {
+	--count;
+      }
+      return count;
+    }
+
+    /*! Value of a digit */
+    static uint64_t
+    number(char digit) noexcept {
+      return static_cast<uint64_t>(digit - '0');
+    }
+
     /*! Sign: -1, 0 or 1 */
     int
     sign() const noexcept {
@@ -197,9 +261,19 @@ bool
 Number::isInteger() const noexcept {
   return Decimal(_text).isInteger();
 }
+
+std::size_t
+Number::hash() const noexcept {
+  return Decimal(_text).hash();
+}
 // Accessors -
 
 // Methods +
+std::optional<bool>
+Number::isMultipleOf(const Number& divisor) const noexcept {
+  return Decimal(_text).isMultipleOf(Decimal(divisor._text));
+}
+
 std::weak_ordering
 Number::operator<=>(const Number& other) const noexcept {
   return Decimal(_text) <=> Decimal(other._text);

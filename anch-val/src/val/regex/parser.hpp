@@ -42,6 +42,10 @@ namespace anch::val::detail::regex {
 
   /*!
    * \brief Node of the syntax tree of a pattern
+   *
+   * The tree has neither element without effect ( \c () , \c a{0} , except as the content of a choice or of a lookaround)
+   * nor sequence or repetition of a single element ( \c (?:a){1} ): the elements which are repeated are compiled as many
+   * times, and the time needed to compile a pattern depends only on its number of instructions, which is limited.
    */
   struct Node {
     /*! Type of a node */

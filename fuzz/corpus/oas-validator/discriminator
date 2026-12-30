@@ -1,0 +1,2 @@
+{"oneOf":[{"$ref":"#/A"},{"$ref":"#/B"}],"discriminator":{"propertyName":"kind"},"A":{"type":"object"},"B":{"required":["kind"]}}
+{"kind":"A"}

@@ -1,0 +1,2 @@
+{"properties":{"a":{"pattern":"^\\p{L}+$"},"b":{"not":{"pattern":"^(?i)x$"}}},"patternProperties":{"^\\p{L}$":{"type":"integer"}},"additionalProperties":false}
+{"a":"é","b":"x","c":1}

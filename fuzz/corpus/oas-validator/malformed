@@ -1,0 +1,2 @@
+{"type":1,"enum":"a","required":"a","minimum":"4","minLength":-1,"maxItems":0.5,"multipleOf":0,"items":[{}],"allOf":{},"anyOf":[],"not":[],"$ref":{},"if":1,"properties":{"a":"string","b":null},"dependentRequired":{"a":"b"}}
+{"a":1,"b":2}

@@ -52,6 +52,9 @@
 #include "yaml/json.hpp"
 #include "yaml/reader.hpp"
 #endif
+#ifdef ANCH_TEST_OAS
+#include "oas/validator.hpp"
+#endif
 #ifdef ANCH_TEST_JWT
 #include "jwt/signer.hpp"
 #include "jwt/verifier.hpp"
@@ -183,6 +186,15 @@ main() {
   // anch-crypto API (OpenSSL backend)
   const auto opensslDigest = anch::crypto::Digest<anch::crypto::Sha256>::of("abc");
   check(opensslDigest[0] == std::byte{0xba} && opensslDigest[31] == std::byte{0xad}, "anch-crypto OpenSSL SHA-256");
+#endif
+#ifdef ANCH_TEST_OAS
+  // anch-oas
+  {
+    const anch::oas::Validator validator(anch::json::parse(R"({"Pet":{"properties":{"name":{"pattern":"^[A-Z]","maxLength":2}}}})"));
+    const anch::oas::Validation result = validator.validate(*validator.document().find("Pet"), anch::json::parse(json));
+    check(result.complete && result.violations.size() == 1 && result.violations[0].path.pointer() == "/name"
+	  && result.violations[0].keyword == "maxLength", "anch-oas validator");
+  }
 #endif
 #ifdef ANCH_TEST_YAML
   // anch-yaml

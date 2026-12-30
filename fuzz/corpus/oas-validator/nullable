@@ -1,0 +1,2 @@
+{"properties":{"a":{"type":"string","nullable":true},"b":{"x-nullable":true,"type":"file"},"c":{"nullable":false,"const":null}}}
+{"a":null,"b":null,"c":null}

@@ -1,0 +1,2 @@
+{"required":["id","secret"],"properties":{"id":{"readOnly":true,"type":"integer"},"secret":{"$ref":"#/Secret"}},"Secret":{"allOf":[{"writeOnly":true},{"type":"string"}]}}
+{}
