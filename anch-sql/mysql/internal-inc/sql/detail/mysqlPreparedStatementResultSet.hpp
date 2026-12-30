@@ -26,11 +26,8 @@
 #include <list>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
-
-#ifndef LIBMARIADB
-typedef bool my_bool;
-#endif
 
 namespace anch::sql {
 
@@ -92,6 +89,9 @@ namespace anch::sql {
 
       /*! Texts and binary values buffer (bounded size: truncated values are read again with their real size) */
       std::vector<char> buffer;
+
+      /*! Null value ( \c bool with the library of MySQL, \c char with the one of MariaDB) */
+      std::remove_pointer_t<decltype(MYSQL_BIND::is_null)> null{};
     };
 
   private:
@@ -101,14 +101,8 @@ namespace anch::sql {
     /*! Columns values of current row */
     std::vector<anch::sql::Value> _values;
 
-    /*! Columns length */
-    std::vector<unsigned long> _lengths;
-
-    /*! Columns null flags */
-    std::vector<my_bool> _nulls;
-
-    /*! Columns truncation flags */
-    std::vector<my_bool> _errors;
+    /*! Columns length (they belong to the prepared statement) */
+    std::vector<unsigned long>& _lengths;
 
     /*! MySQL result binding */
     std::vector<MYSQL_BIND> _binds;
@@ -120,10 +114,11 @@ namespace anch::sql {
      * \ref MySQLPreparedStatementResultSet constructor
      *
      * \param stmt the MySQL statement
+     * \param lengths the columns length, which have to live as long as the MySQL statement
      *
      * \throw SqlException any error
      */
-    MySQLPreparedStatementResultSet(MYSQL_STMT* stmt);
+    MySQLPreparedStatementResultSet(MYSQL_STMT* stmt, std::vector<unsigned long>& lengths);
     // Constructors -
 
     // Destructor +

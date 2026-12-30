@@ -180,7 +180,7 @@ MySQLPreparedStatement::bindParamsAndSend() {
 ResultSet*
 MySQLPreparedStatement::doExecuteQuery() {
   bindParamsAndSend();
-  return new MySQLPreparedStatementResultSet(_stmt);
+  return new MySQLPreparedStatementResultSet(_stmt, _lengths);
 }
 
 uint64_t

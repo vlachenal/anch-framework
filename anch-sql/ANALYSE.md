@@ -129,6 +129,12 @@ Correction : `_columnNames` (`std::vector<std::string>`, dans l'ordre des colonn
 Le destructeur de `PostgreSQLResultSet` lisait et jetait tous les résultats en attente sur la connexion (`PQgetResult` jusqu'à `NULL`), même quand les siens avaient tous été lus : un résultat lu jusqu'au bout et gardé pendant l'exécution d'une autre requête lisait, à sa destruction, les lignes de cette requête, dont le résultat devenait vide, sans erreur. Vu en ajoutant le pipeline libpq (phase 4b de `performance.todo`).
 Correction : `_ended` (tous les résultats de la requête lus : le résultat ne lit plus la connexion, son pipeline est terminé) ; test `testPipeline` (PostgreSQL).
 
+### S21. Pilote MySQL avec la bibliothèque cliente de MySQL : ne compilait pas, puis écrivait dans la mémoire libérée — vérifié (2026-12-30) — **corrigé le 2026-12-30**
+`my_bool` est `bool` dans libmysqlclient (`char` dans libmariadb) : l'adresse d'un élément de `std::vector<bool>` (`_nulls`, `_errors`) n'est pas un `bool*`. Vu en sortant `my_bool` du namespace global : la CI et Arch Linux n'ont que libmariadb.
+Une fois compilé, `MySQL-stmt-batches` et `MySQL-stmt-rows` s'arrêtaient (« malloc(): unaligned tcache chunk detected ») : quand une requête préparée est exécutée à nouveau, libmysqlclient réécrit les longueurs des colonnes liées à l'exécution précédente (`update_stmt_fields`), qui étaient dans le `ResultSet` déjà détruit. ASan ne le voit pas (bibliothèque non instrumentée), Valgrind oui ; rien de tel avec libmariadb.
+Correction : l'indicateur `NULL` est dans `Column`, avec le type de `MYSQL_BIND::is_null` ; les longueurs appartiennent à la requête préparée. Garder tous les tampons dans la requête coûtait 4,7 Kio par requête en cache, sans gain de temps.
+Vérifié dans un conteneur Ubuntu 24.04 (libmysqlclient 8.0.46, serveur MariaDB) : 75 tests `sql`, aucune erreur de Valgrind. Reste : la CI ne compile ce pilote qu'avec libmariadb.
+
 ## À approfondir
 - [x] Gestion des erreurs fatales et pool (S10, S11) ; reste : messages et codes d'erreur structurés (`SqlException` n'a qu'un message et un booléen).
 - [ ] Validation à l'emprunt : une connexion restée longtemps dans le pool peut avoir été fermée par le serveur (`wait_timeout` MySQL) ; elle n'est invalidée qu'à sa première utilisation, qui échoue.

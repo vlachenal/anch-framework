@@ -163,14 +163,12 @@ namespace {
 
 }
 
-MySQLPreparedStatementResultSet::MySQLPreparedStatementResultSet(MYSQL_STMT* stmt):
+MySQLPreparedStatementResultSet::MySQLPreparedStatementResultSet(MYSQL_STMT* stmt, std::vector<unsigned long>& lengths):
   ResultSet(),
   _stmt(stmt),
   _columns(),
   _values(),
-  _lengths(),
-  _nulls(),
-  _errors(),
+  _lengths(lengths),
   _binds() {
   MYSQL_RES* result = mysql_stmt_result_metadata(_stmt);
   if(result == NULL) {
@@ -183,8 +181,6 @@ MySQLPreparedStatementResultSet::MySQLPreparedStatementResultSet(MYSQL_STMT* stm
   _columns.resize(nbFields);
   _values.resize(nbFields);
   _lengths.assign(nbFields, 0);
-  _nulls.assign(nbFields, 0);
-  _errors.assign(nbFields, 0);
   _binds.resize(nbFields);
   _columnNames.reserve(nbFields);
   if(!_binds.empty()) { // memset of a null pointer (no column) is undefined
@@ -219,9 +215,8 @@ MySQLPreparedStatementResultSet::MySQLPreparedStatementResultSet(MYSQL_STMT* stm
       bind.buffer = column.buffer.data();
       bind.buffer_length = column.buffer.size();
     }
-    bind.is_null = &_nulls[i];
+    bind.is_null = &column.null;
     bind.length = &_lengths[i];
-    bind.error = &_errors[i];
     bind.is_unsigned = column.isUnsigned ? 1 : 0;
   }
   mysql_free_result(result);
@@ -251,7 +246,7 @@ MySQLPreparedStatementResultSet::fetchNext() {
   }
   for(std::size_t i = 0 ; i < _binds.size() ; ++i) {
     const Column& column = _columns[i];
-    if(_nulls[i] != 0) {
+    if(column.null) {
       _values[i] = anch::sql::Value();
       continue;
     }

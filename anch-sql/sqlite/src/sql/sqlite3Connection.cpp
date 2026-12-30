@@ -184,7 +184,7 @@ SQLite3Connection::makePrepared(const std::string& query) {
 #endif
 extern "C" ANCH_SQLITE_EXPORT
 std::shared_ptr<Connection>
-create_shared_connection(const SqlConnectionConfiguration& config) {
+anch_sql_create_shared_connection(const SqlConnectionConfiguration& config) {
   return std::make_shared<SQLite3Connection>(config);
 }
 #if defined(__clang__)
@@ -198,7 +198,7 @@ create_shared_connection(const SqlConnectionConfiguration& config) {
  */
 extern "C" ANCH_SQLITE_EXPORT
 Connection*
-create_connection(const SqlConnectionConfiguration& config) {
+anch_sql_create_connection(const SqlConnectionConfiguration& config) {
   return new SQLite3Connection(config);
 }
 
@@ -209,7 +209,7 @@ create_connection(const SqlConnectionConfiguration& config) {
  */
 extern "C" ANCH_SQLITE_EXPORT
 void
-delete_connection(SQLite3Connection* conn) {
+anch_sql_delete_connection(SQLite3Connection* conn) {
   delete conn;
 }
 // C shared library definition -

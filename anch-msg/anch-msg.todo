@@ -346,7 +346,7 @@ fournisseur est choisi par configuration à l'exécution.
 -------------------------------------------------
 - ConnectionFactory est un objet (pas un singleton) : fromConfiguration() lit anch::msg ; pilotes enregistrés par
   registerDriver (liés à l'application, bibliothèques statiques), sinon dlopen("libanch-msg-<pilote>.so") et
-  anch_msg_create_connection (nom distinct du create_connection des pilotes SQL) ; pilote memory : un MemoryBroker
+  anch_msg_create_connection (préfixe anch_, comme tous les points d'entrée C) ; pilote memory : un MemoryBroker
   par paramètre broker.
 - RabbitMQ : une connexion AMQP et un canal par session (librabbitmq-c n'est pas thread-safe) ; les receveurs d'une
   session partagent le canal (messages des autres consommateurs mis en tampon) ; la connexion vérifie l'accès au

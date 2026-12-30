@@ -284,7 +284,7 @@ anch::sql::postgresql::invalidatesStatement(const PGresult* res) noexcept {
 #endif
 extern "C" ANCH_POSTGRESQL_EXPORT
 std::shared_ptr<Connection>
-create_shared_connection(const SqlConnectionConfiguration& config) {
+anch_sql_create_shared_connection(const SqlConnectionConfiguration& config) {
   return std::make_shared<PostgreSQLConnection>(config);
 }
 #if defined(__clang__)
@@ -298,7 +298,7 @@ create_shared_connection(const SqlConnectionConfiguration& config) {
  */
 extern "C" ANCH_POSTGRESQL_EXPORT
 Connection*
-create_connection(const SqlConnectionConfiguration& config) {
+anch_sql_create_connection(const SqlConnectionConfiguration& config) {
   return new PostgreSQLConnection(config);
 }
 
@@ -309,7 +309,7 @@ create_connection(const SqlConnectionConfiguration& config) {
  */
 extern "C" ANCH_POSTGRESQL_EXPORT
 void
-delete_connection(PostgreSQLConnection* conn) {
+anch_sql_delete_connection(PostgreSQLConnection* conn) {
   delete conn;
 }
 // C shared library definition -
