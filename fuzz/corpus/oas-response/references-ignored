@@ -1,0 +1,6 @@
+{"paths":{"/a":{"get":{"responses":{"200":{"headers":{"A":{"$ref":"#/a"},"B":{"$ref":"b.yaml"}},"content":{"application/json":{"$ref":"#/c"}}},"default":{"$ref":"#/paths/~1a/get/responses/default"}}}}},"a":{"$ref":"#/a"}}
+GET /a
+200
+Content-Type: application/json
+
+1

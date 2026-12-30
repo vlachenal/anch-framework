@@ -6,8 +6,8 @@
  *
  * AnCH OAS library has two parts:
  * - a generator of C++ code from OpenAPI 3.0 documents, \c anch-oas-gen , described below ;
- * - a validator of JSON values, which applies the schemas of OpenAPI 3.0, OpenAPI 3.1 and Swagger 2.0 documents at run
- *   time, without code generation: see \ref oas_validation_sec "Validation of JSON values".
+ * - a validator of JSON values and of HTTP responses, which applies OpenAPI 3.0, OpenAPI 3.1 and Swagger 2.0 documents at
+ *   run time, without code generation: see \ref oas_validation_sec "Validation of JSON values and of HTTP responses".
  *
  * \c anch-oas-gen generates C++
  * structures and enumerations from the document schemas ( \c components.schemas ) with their
@@ -293,7 +293,7 @@ Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
  * \c application/x-www-form-urlencoded models, recursive models, form bodies which are not objects. Encoding
  * objects ( \c encoding ) are not read.
  *
- * \section oas_validation_sec Validation of JSON values
+ * \section oas_validation_sec Validation of JSON values and of HTTP responses
  *
  * \ref anch::oas::Validator (header \c oas/validator.hpp , CMake target \c anch::oas ) checks JSON values with the schemas
  * of a document which is read at run time. The document and the values are \ref json_value_sec "anch::json::Value" (a YAML
@@ -333,13 +333,49 @@ Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
  * - A reference is a JSON Pointer in the document ( <tt>#/components/schemas/Pet</tt> ), or the name of a schema which has an
  *   \c $anchor or a \c $dynamicAnchor ( <tt>\#pet</tt> ). \c $id is ignored, and \c $dynamicRef is the same as \c $ref .
  *
+ * \subsection oas_validation_response_sec Comparison of a response with its description
+ *
+ * \ref anch::oas::Validator::validateResponse compares an HTTP response, received by a client or sent by a server under
+ * test, with the description of its endpoint:
+ *
+ * \snippet{trimleft} anch-oas/examples/validator.cpp response
+ *
+ * gives:
+ * \code{.txt}
+Body, '/status': Value "lost" is not allowed (enum: "available", "pending", "sold")
+\endcode
+ *
+ * | \ref anch::oas::Difference::Kind "Kind" | Difference |
+ * |------|------------|
+ * | \c ENDPOINT | The method and the path are not described: nothing else is compared |
+ * | \c STATUS | Neither the status, nor its range ( \c 2XX ), nor \c default is described: nothing else is compared |
+ * | \c HEADER | A header whose description has <tt>required: true</tt> is missing |
+ * | \c MEDIA_TYPE | The media type of the body is not described, or it is missing |
+ * | \c BODY | The response has a body, and its description has no \c content |
+ * | \c JSON | The body is not a JSON document |
+ * | \c SCHEMA | A part of the body is refused by its schema: the \c path and the \c keyword of the violation are given |
+ *
+ * - The path is written as in the document ( <tt>/pets/{id}</tt> ): the endpoint of a request is not searched.
+ * - Media types and names of headers are compared whatever their case is, and without the parameters ( \c charset ). When
+ *   several media types of the description match, the most precise one is used: the type itself, then the range of its
+ *   suffix ( <tt>application/\*+json</tt> ), the range of its type ( <tt>application/\*</tt> ), and the range of all types.
+ * - The body is given once decompressed. It is validated by its schema when its type ends with \c /json or \c +json : the
+ *   other ones (XML, text, ...) are not read. Its \c writeOnly fields can be absent.
+ * - In Swagger 2.0, the media types are the ones of \c produces (operation, or document): without it, all of them are
+ *   accepted. A response without \c schema can have any body, or none.
+ * - A response without body has no difference about it. The values of the headers are not checked, and \c Content-Type is
+ *   ignored in the described headers, as the specification says.
+ * - The status \c 0 means that no response has been received: only the endpoint is searched.
+ *
  * \subsection oas_validation_ignored_sec What is not checked
  *
  * Documents written by hand are often imperfect. What follows is ignored, and never refuses a value (even inside \c not or
- * \c oneOf ):
- * - references to other documents, or to schemas which do not exist ;
+ * \c oneOf ) or a response:
+ * - references to other documents, or to parts which do not exist (schema, response, header, ...) ;
  * - keywords whose value is malformed ( <tt>minLength: "3"</tt> ), schemas which are neither an object nor a boolean ;
- * - unknown types ( \c file in Swagger 2.0) and unknown formats.
+ * - unknown types ( \c file in Swagger 2.0) and unknown formats ;
+ * - other malformed parts: paths, responses or headers which are not objects, media types ( \c JSON , or several ones in the
+ *   same name).
  *
  * \ref anch::oas::Validation::complete is \c false when a part of the value has not been checked for another reason. The
  * violations which are given remain certain:
@@ -352,9 +388,9 @@ Invalid OpenAPI document: line 4, column 12: /info/version: unexpected number
  * \subsection oas_validation_options_sec Limits and formats
  *
  * \ref anch::oas::ValidatorOptions limits the validation of documents and values which are not trusted: number of violations
- * (20 by default), of schemas inside one another (512, which need about 500 KB of stack) and of schemas applied, duration
- * (5 seconds), memory of the compiled patterns. The size of the documents is limited when they are read
- * ( \c anch::json::MappingOptions ).
+ * (20 by default), of schemas inside one another (512, which need up to 750 KB of stack) and of schemas applied, duration
+ * (5 seconds), memory of the compiled patterns, size of the body of the responses (16 MB). The size of the documents is
+ * limited when they are read ( \c anch::json::MappingOptions ).
  *
  * \snippet{trimleft} anch-oas/examples/validator.cpp options
  *

@@ -29,8 +29,10 @@
 
 namespace {
 
-  /*! Schemas of the users: patterns, references, choices */
-  constexpr std::string_view SCHEMAS = R"({"components":{"schemas":{)"
+  /*! Endpoint of the users and their schemas: patterns, references, choices */
+  constexpr std::string_view DOCUMENT = R"({"paths":{"/users":{"get":{"responses":{"200":{"headers":{"X-Total":{"required":true}},)"
+    R"("content":{"application/json":{"schema":{"$ref":"#/components/schemas/Users"}}}},"default":{"description":"Error"}}}}},)"
+    R"("components":{"schemas":{)"
     R"("Users":{"type":"array","items":{"$ref":"#/components/schemas/User"}},)"
     R"("User":{"type":"object","required":["id","name","email","roles"],"additionalProperties":false,"properties":{)"
     R"("id":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},)"
@@ -67,7 +69,7 @@ namespace {
 int
 main(int argc, char** argv) {
   anch::bench::Runner runner("anch-oas", argc, argv);
-  const anch::oas::Validator validator(anch::json::parse(SCHEMAS));
+  const anch::oas::Validator validator(anch::json::parse(DOCUMENT));
   const anch::json::Value& schema = *validator.document().resolve("/components/schemas/Users");
   const std::string text = users(1000);
   const anch::json::Value large = anch::json::parse(text);
@@ -85,6 +87,15 @@ main(int argc, char** argv) {
     const anch::oas::Validation result = validator.validate(schema, anch::json::parse(text));
     anch::bench::keep(result);
   });
+  const std::string one = users(1);
+  for(const auto& [name, body] : {std::pair("no-body", std::string_view()), std::pair("users-1", std::string_view(one)),
+				  std::pair("users-1000", std::string_view(text))}) {
+    const anch::oas::HttpResponse response = {.status = 200, .headers = {{"X-Total", "1"}, {"Content-Type", "application/json"}}, .body = body};
+    runner.run(std::format("validate-response/{}", name), [&validator, &response]() {
+      const anch::oas::ResponseValidation result = validator.validateResponse("GET", "/users", response);
+      anch::bench::keep(result);
+    });
+  }
   runner.note(std::format("users-1000: {} bytes", text.size()));
   return runner.finish();
 }

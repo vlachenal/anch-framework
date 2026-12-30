@@ -1,0 +1,6 @@
+{"paths":{"/a%/~b":{"$ref":"#/x/item"}},"x":{"item":{"get":{"$ref":"#/x/get"}},"get":{"responses":{"$ref":"#/x/responses"}},"responses":{"200":{"$ref":"#/x/response"}},"response":{"headers":{"A":{"$ref":"#/x/header"}},"content":{"application/json":{"$ref":"#/x/media"}}},"header":{"required":true},"media":{"schema":{"$ref":"#/x/schema"}},"schema":{"type":"string"}}}
+GET /a%/~b
+200
+Content-Type: application/json
+
+1

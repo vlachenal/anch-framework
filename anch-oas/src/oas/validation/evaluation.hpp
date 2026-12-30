@@ -286,8 +286,9 @@ namespace anch::oas::detail::validation {
      *
      * \param document the document
      * \param direction the direction in which the value is sent
+     * \param work the work already done
      */
-    Evaluation(Document& document, anch::oas::Direction direction);
+    Evaluation(Document& document, anch::oas::Direction direction, const Work& work);
 
     Evaluation(const Evaluation& other) = delete;
     Evaluation(Evaluation&& other) = delete;

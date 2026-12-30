@@ -29,9 +29,9 @@ using anch::oas::detail::validation::Verdict;
 
 
 // Constructors +
-Evaluation::Evaluation(Document& document, Direction direction):
-  _document(document), _unsent(), _work(document.options().max_duration), _scope(nullptr), _depth(0), _options(0), _schemas(0),
-  _marks(0), _patterns(), _oldestPattern(0) {
+Evaluation::Evaluation(Document& document, Direction direction, const Work& work):
+  _document(document), _unsent(), _work(work), _scope(nullptr), _depth(0), _options(0), _schemas(0), _marks(0), _patterns(),
+  _oldestPattern(0) {
   switch(direction) {
   case Direction::REQUEST:
     _unsent = "readOnly";

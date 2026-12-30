@@ -21,34 +21,111 @@
 
 #include <sstream>
 #include <algorithm>
+#include <cstddef>
 #include <string>
 
 #include "detail/pointer.hpp"
+#include "detail/utf8.hpp"
 
 using anch::json::MappingError;
 using anch::json::ErrorCode;
 
 
+namespace {
+
+  /*! Number of bytes of the input which are quoted before and after an error */
+  constexpr std::size_t QUOTED = 10;
+
+  /*!
+   * Append a character of the input to a message.\n
+   * The input can be anything, but the message is always valid UTF-8: a byte which is not part of a character is
+   * replaced by U+FFFD.
+   *
+   * \param message the message
+   * \param character the character, in the reader buffer
+   *
+   * \return its number of bytes in the input
+   */
+  std::size_t
+  appendCharacter(std::string& message, const char* character) {
+    const std::size_t length = (static_cast<unsigned char>(*character) < 0x80) ? 1 : anch::json::detail::utf8InBuffer(character);
+    if(length == 0) {
+      message += "\xEF\xBF\xBD";
+      return 1;
+    }
+    message.append(character, length);
+    return length;
+  }
+
+  /*!
+   * Check if the end of a character is not in the reader buffer, which has been filled up to the middle of it
+   *
+   * \param context the reader context
+   * \param index the index of the character in the buffer
+   *
+   * \return \c true when the character is cut
+   */
+  bool
+  isCut(const anch::json::ReaderContext& context, std::size_t index) {
+    const auto lead = static_cast<unsigned char>(context.buffer[index]);
+    unsigned char min;
+    unsigned char max;
+    return lead >= 0x80
+      && index + anch::json::detail::utf8Sequence(lead, min, max) >= std::max<std::size_t>(context.buffered, context.offset);
+  }
+
+  /*!
+   * Quote the input around an error: 10 bytes before it (character in error included) and 10 after it. Characters
+   * are not cut.
+   *
+   * \param context the reader context
+   * \param position the number of quoted characters before the one in error
+   *
+   * \return the characters
+   */
+  std::string
+  quoteInput(const anch::json::ReaderContext& context, std::size_t& position) {
+    std::string res;
+    position = 0;
+    const std::size_t end = std::min(context.offset + QUOTED, context.bufferSize);
+    std::size_t index = (context.offset > QUOTED) ? context.offset - QUOTED : 0;
+    while(index + 1 < context.offset && (static_cast<unsigned char>(context.buffer[index]) & 0xC0) == 0x80) {
+      ++index; // end of a character which begins before the quoted bytes
+    }
+    while(index < end && !isCut(context, index)) {
+      if(context.buffer[index] == '\0') { // end of data
+	if(index >= context.offset) {
+	  break;
+	}
+	++index;
+	continue;
+      }
+      if(index + 1 < context.offset) {
+	++position;
+      }
+      index += appendCharacter(res, context.buffer + index);
+    }
+    return res;
+  }
+
+}
+
 static std::string
 computeErrorMessage(const ErrorCode& code, const anch::json::ReaderContext& context, std::string_view message) {
-  int64_t offset = static_cast<int64_t>(context.offset);
-  int64_t begin = offset - 10;
-  if(begin < 0) {
-    begin = 0;
-  }
+  std::size_t position;
+  const std::string input = quoteInput(context, position);
   std::ostringstream oss;
   if(!message.empty()) {
     oss << message;
   } else {
     switch(code) {
     case ErrorCode::INVALID_FORMAT:
-      {
-	char current = (offset > 0) ? context.buffer[offset - 1] : '\0';
-	if(current == '\0') {
-	  oss << "Unexpected end of data";
-	} else {
-	  oss << "Unexpected character '" << current << "' found at " << (offset - begin - 1);
-	}
+      if(context.offset == 0 || context.buffer[context.offset - 1] == '\0') {
+	oss << "Unexpected end of data";
+      } else {
+	std::string character;
+	appendCharacter(character, context.buffer + context.offset - 1);
+	oss << "Unexpected character '" << character << "' found at " << position;
       }
       break;
     case ErrorCode::UNEXPECTED_FIELD:
@@ -70,24 +147,7 @@ computeErrorMessage(const ErrorCode& code, const anch::json::ReaderContext& cont
       oss << "Unexpected error found at " << context.offset;
     }
   }
-  // Try to get 20 characters around current error (10 before, 10 after) +
-  oss << " near '";
-  for(int64_t i = begin ; i < offset ; ++i) {
-    char c = context.buffer[i];
-    if(c != '\0') { // ignore end of data marker
-      oss << c;
-    }
-  }
-  int64_t end = std::min(offset + 10, static_cast<int64_t>(context.bufferSize));
-  for(int64_t i = offset ; i < end ; ++i) {
-    char c = context.buffer[i];
-    if(c == '\0') { // end of data
-      break;
-    }
-    oss << c;
-  }
-  // Try to get 20 characters around current error -
-  oss << '\'';
+  oss << " near '" << input << '\'';
   return oss.str();
 }
 

@@ -1,0 +1,4 @@
+{"paths":{"/a":{"get":{"responses":{"200":{"headers":{"X-A":{"required":true},"x-b":{"required":true},"X-C":{},"Content-Type":{"required":true}}}}}}}}
+GET /a
+200
+x-a: 1

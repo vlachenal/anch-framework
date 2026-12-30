@@ -1,0 +1,6 @@
+{"swagger":"2.0","produces":["text/plain"],"paths":{"/a":{"post":{"produces":["application/json"],"responses":{"200":{"schema":{"type":"file"}}}}}}}
+POST /a
+200
+Content-Type: text/plain
+
+a

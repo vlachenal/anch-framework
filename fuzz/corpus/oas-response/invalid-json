@@ -1,0 +1,6 @@
+{"paths":{"/a":{"get":{"responses":{"200":{"content":{"application/json":{"schema":{}}}}}}}}}
+GET /a
+200
+Content-Type: application/json
+
+{"é":[1,

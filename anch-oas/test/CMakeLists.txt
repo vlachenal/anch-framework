@@ -6,7 +6,7 @@ anch_add_executable(anch-oas-generator-test SOURCES testGenerator.cpp LIBS anch:
 
 # Validation of JSON values +
 # JSON Schema Test Suite (MIT license, see json-schema-test-suite.txt)
-anch_copy_test_files(petstore.json validator-cases.json json-schema-test-suite.json)
+anch_copy_test_files(petstore.json validator-cases.json response-cases.json json-schema-test-suite.json)
 anch_add_executable(anch-oas-validator-test SOURCES testValidator.cpp LIBS anch::oas anch::ut)
 foreach(test IN ITEMS cases messages order document formats threads)
   add_test(NAME oas-validator-${test} COMMAND anch-oas-validator-test -t ${test})
@@ -16,6 +16,11 @@ foreach(test IN ITEMS violations depth schemas duration patterns hostile)
   add_test(NAME oas-validator-limits-${test} COMMAND anch-oas-validator-limits-test -t ${test})
 endforeach()
 set_tests_properties(oas-validator-limits-hostile PROPERTIES TIMEOUT 120)
+anch_add_executable(anch-oas-validator-responses-test SOURCES testValidatorResponses.cpp LIBS anch::oas anch::ut)
+foreach(test IN ITEMS cases messages names limits hostile)
+  add_test(NAME oas-validator-responses-${test} COMMAND anch-oas-validator-responses-test -t ${test})
+endforeach()
+set_tests_properties(oas-validator-responses-hostile PROPERTIES TIMEOUT 120)
 anch_add_executable(anch-oas-validator-suite-test SOURCES testValidatorSuite.cpp LIBS anch::oas anch::ut)
 add_test(NAME oas-validator-suite COMMAND anch-oas-validator-suite-test -t suite)
 # Validation of JSON values -

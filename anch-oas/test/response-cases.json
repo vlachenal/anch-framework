@@ -1,0 +1,360 @@
+{
+  "documents": {
+    "pets": {
+      "openapi": "3.0.3",
+      "paths": {"/pets": {"$ref": "#/components/x/pets"}},
+      "components": {
+        "x": {
+          "pets": {
+            "get": {
+              "responses": {
+                "default": {"description": "Error"},
+                "200": {
+                  "headers": {"X-Total": {"required": true}, "X-Page": {}},
+                  "content": {
+                    "application/json": {
+                      "schema": {"type": "array", "items": {"type": "object", "required": ["name"]}}
+                    },
+                    "text/*": {}
+                  }
+                },
+                "204": {"description": "None"},
+                "3xx": {"content": {}}
+              }
+            },
+            "post": {"responses": {"201": {"$ref": "#/components/responses/Made"}}}
+          }
+        },
+        "responses": {
+          "Made": {"content": {"application/*+json": {}, "application/vnd.a+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "users": {
+      "swagger": "2.0",
+      "produces": ["application/json"],
+      "paths": {
+        "/u": {
+          "get": {"responses": {"200": {"schema": {"type": "object"}}, "204": {}}},
+          "put": {"produces": ["text/plain"], "responses": {"200": {"schema": {"type": "string"}}}}
+        }
+      }
+    },
+    "references": {
+      "openapi": "3.1.0",
+      "paths": {
+        "/external": {"$ref": "paths.yaml#/external"},
+        "/beside": {"$ref": "paths.yaml#/beside", "get": {"responses": {"200": {"description": "OK"}}}},
+        "/unknown": {"$ref": "#/components/pathItems/unknown"},
+        "/loop": {"$ref": "#/components/pathItems/loop"},
+        "/local": {"$ref": "#/components/pathItems/local", "summary": "Fields beside the reference"},
+        "/null": {"get": null},
+        "/responses": {"get": {"responses": {"$ref": "#/components/x-responses"}}},
+        "/parts": {
+          "get": {
+            "responses": {
+              "200": {"$ref": "#/components/responses/Second"},
+              "201": {"$ref": "responses.yaml#/Made"},
+              "202": {"$ref": "#/components/responses/Unknown"},
+              "203": null,
+              "204": {"$ref": "#/components/responses/Loop"},
+              "205": {
+                "headers": {
+                  "X-External": {"$ref": "headers.yaml#/X"},
+                  "X-Local": {"$ref": "#/components/headers/Local"}
+                }
+              },
+              "206": {"content": {"application/json": {"schema": {"$ref": "schemas.yaml#/Pet"}}}},
+              "207": {"content": {"application/json": {"$ref": "#/components/mediaTypes/Local"}}}
+            }
+          }
+        }
+      },
+      "components": {
+        "pathItems": {
+          "loop": {"$ref": "#/components/pathItems/loop"},
+          "local": {"post": {"$ref": "#/components/x-operation"}}
+        },
+        "x-operation": {"responses": {"200": {"description": "OK"}}},
+        "x-responses": {"4XX": {"description": "Error"}},
+        "responses": {
+          "First": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Name"}}}},
+          "Second": {"$ref": "#/components/responses/First", "description": "Reference to a reference"},
+          "Loop": {"$ref": "#/components/responses/Loop"}
+        },
+        "headers": {"Local": {"required": true}},
+        "mediaTypes": {"Local": {"schema": {"$ref": "#/components/schemas/Name"}}},
+        "schemas": {"Name": {"type": "string"}}
+      }
+    },
+    "statuses": {
+      "openapi": "3.0.3",
+      "paths": {
+        "/all": {"get": {"responses": {"default": {}, "4XX": {}, "404": {}, "5xx": {}}}},
+        "/some": {"get": {"responses": {"x-note": {}, "404": {}, "2XX": {}, "200": {}, "xyz": {}}}},
+        "/empty": {"get": {"responses": {}}},
+        "/absent": {"get": {"description": "The responses are optional in OpenAPI 3.1"}},
+        "/list": {"get": {"responses": [{"200": {}}]}}
+      }
+    },
+    "headers": {
+      "openapi": "3.0.3",
+      "paths": {
+        "/": {
+          "get": {
+            "responses": {
+              "200": {
+                "headers": {
+                  "X-B": {"required": true},
+                  "X-None": {"required": false},
+                  "Content-Type": {"required": true},
+                  "X-A": {"required": true, "schema": {"type": "integer"}},
+                  "X-Text": {"required": "true"},
+                  "X-Null": null
+                }
+              },
+              "201": {"headers": ["X-B"]}
+            }
+          }
+        }
+      }
+    },
+    "types": {
+      "openapi": "3.0.3",
+      "paths": {
+        "/precise": {
+          "get": {
+            "responses": {
+              "200": {
+                "content": {
+                  "*/*": {"schema": {"type": "string"}},
+                  "application/*": {"schema": {"type": "number"}},
+                  "application/*+json": {"schema": {"type": "array"}},
+                  "application/problem+json": {"schema": {"type": "object"}},
+                  "Application/JSON; charset=utf-8": {"schema": {"type": "boolean"}},
+                  "application/json": {"schema": {"type": "null"}},
+                  "text/plain": {}
+                }
+              }
+            }
+          }
+        },
+        "/range": {
+          "get": {
+            "responses": {"200": {"content": {"application/*": {"schema": {"type": "number"}}, "text/*": null}}}
+          }
+        },
+        "/suffix": {
+          "get": {
+            "responses": {
+              "200": {
+                "content": {
+                  "*/*+json": {"schema": {"type": "number"}},
+                  "application/*+json": {"schema": {"type": "string"}}
+                }
+              }
+            }
+          }
+        },
+        "/any": {"get": {"responses": {"200": {"content": {"*/*": {"schema": {"type": "number"}}}}}}},
+        "/malformed": {
+          "get": {
+            "responses": {
+              "200": {"content": {"JSON": {"schema": {"type": "number"}}, "text/plain": {}}},
+              "201": {"content": {"*": {"schema": {"type": "number"}}}},
+              "202": {
+                "content": {"application/json, text/xml": {}, "application/json": {"schema": {"type": "number"}}}
+              }
+            }
+          }
+        },
+        "/content": {
+          "get": {
+            "responses": {
+              "200": {"content": null},
+              "201": {"content": ["application/json"]},
+              "202": {"content": {"application/json": null}},
+              "203": {"content": {"application/json": {}}},
+              "204": {"content": {"application/json": {"schema": {"type": "string", "pattern": "^\\p{L}+$"}}}},
+              "205": {"content": {"application/json": {"schema": false}}}
+            }
+          }
+        },
+        "/user": {
+          "get": {
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": ["name", "password", "id"],
+                      "properties": {
+                        "name": {"type": "string"},
+                        "password": {"type": "string", "writeOnly": true},
+                        "id": {"type": "integer", "readOnly": true},
+                        "tags": {"type": "array", "items": {"type": "string"}}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/names": {
+          "get": {
+            "responses": {
+              "200": {"content": {"image/jp2": {}, "application/ZIP": {}}},
+              "201": {"content": {"text/html,xml": {}}},
+              "202": {"content": {"text/html xml": {}}},
+              "203": {"content": {"/json": {}}},
+              "204": {"content": {"application/*json": {}}},
+              "205": {
+                "content": {"*/json": {"schema": {"type": "string"}}, "application/*": {"schema": {"type": "number"}}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "swagger": {
+      "swagger": 2.0,
+      "paths": {
+        "/none": {
+          "get": {"responses": {"200": {"schema": {"type": "object"}}, "404": {"$ref": "#/responses/NotFound"}}}
+        },
+        "/file": {
+          "get": {
+            "produces": ["application/pdf", "application/json"],
+            "responses": {"200": {"schema": {"type": "file"}}}
+          }
+        },
+        "/any": {
+          "get": {
+            "produces": ["*/*"],
+            "responses": {"200": {"schema": {"type": "object"}}, "201": {"content": {"text/plain": {}}}}
+          }
+        }
+      },
+      "responses": {"NotFound": {"schema": {"type": "string"}}}
+    },
+    "produces": {
+      "swagger": "2.0",
+      "produces": ["application/xml", 1, "application/json"],
+      "paths": {
+        "/cleared": {"get": {"produces": [], "responses": {"200": {"schema": {"type": "object"}}}}},
+        "/text": {"get": {"produces": "text/plain", "responses": {"200": {"schema": {"type": "object"}}}}}
+      }
+    },
+    "nothing": {"openapi": "3.1.0"},
+    "split": {"openapi": "3.0.3", "paths": {"$ref": "paths.yaml"}}
+  },
+  "cases": [
+    {"name": "conforms", "document": "pets", "method": "GET", "path": "/pets", "status": 200, "headers": {"content-type": "Application/JSON; charset=utf-8", "x-total": "1"}, "body": "[{\"name\":\"Rex\"}]", "response": "200", "differences": []},
+    {"name": "body errors", "document": "pets", "method": "GET", "path": "/pets", "status": 200, "headers": {"content-type": "Application/JSON; charset=utf-8", "x-total": "1"}, "body": "[{},1]", "response": "200", "differences": [["SCHEMA", "/0", "required"], ["SCHEMA", "/1", "type"]]},
+    {"name": "missing header, invalid JSON", "document": "pets", "method": "GET", "path": "/pets", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "[1,]", "response": "200", "differences": [["HEADER", "X-Total"], ["JSON"]]},
+    {"name": "media type range", "document": "pets", "method": "GET", "path": "/pets", "status": 200, "headers": {"Content-Type": "text/csv", "X-Total": "1"}, "body": "a;b", "response": "200", "differences": []},
+    {"name": "other media type", "document": "pets", "method": "GET", "path": "/pets", "status": 200, "headers": {"Content-Type": "image/png", "X-Total": "1"}, "body": "AA==", "response": "200", "differences": [["MEDIA_TYPE", "image/png", "application/json", "text/*"]]},
+    {"name": "no media type", "document": "pets", "method": "GET", "path": "/pets", "status": 200, "headers": {"X-Total": "1"}, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "", "application/json", "text/*"]]},
+    {"name": "default response, body not described", "document": "pets", "method": "GET", "path": "/pets", "status": 500, "body": "boom", "response": "default", "differences": [["BODY"]]},
+    {"name": "no body", "document": "pets", "method": "GET", "path": "/pets", "status": 204, "response": "204", "differences": []},
+    {"name": "range of status, empty content", "document": "pets", "method": "GET", "path": "/pets", "status": 302, "body": "x", "response": "3xx", "differences": []},
+    {"name": "status not described", "document": "pets", "method": "POST", "path": "/pets", "status": 200, "differences": [["STATUS", "201"]]},
+    {"name": "referenced response, exact media type first", "document": "pets", "method": "POST", "path": "/pets", "status": 201, "headers": {"Content-Type": "application/vnd.a+json"}, "body": "1", "response": "201", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "removed endpoint", "document": "pets", "method": "GET", "path": "/cats", "status": 200, "differences": [["ENDPOINT"]]},
+    {"name": "transport error", "document": "pets", "method": "GET", "path": "/pets", "status": 0, "differences": []},
+    {"name": "Swagger", "document": "users", "method": "GET", "path": "/u", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "[]", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "Swagger: body without schema", "document": "users", "method": "GET", "path": "/u", "status": 204, "body": "x", "response": "204", "differences": []},
+    {"name": "Swagger: types of the operation", "document": "users", "method": "PUT", "path": "/u", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "\"\"", "response": "200", "differences": [["MEDIA_TYPE", "application/json", "text/plain"]]},
+    {"name": "endpoint: other method", "document": "pets", "method": "DELETE", "path": "/pets", "status": 200, "differences": [["ENDPOINT"]]},
+    {"name": "endpoint: method in lower case", "document": "pets", "method": "get", "path": "/pets", "status": 204, "response": "204", "differences": []},
+    {"name": "endpoint: other method, nothing received", "document": "pets", "method": "DELETE", "path": "/pets", "status": 0, "differences": [["ENDPOINT"]]},
+    {"name": "endpoint: no path in the document", "document": "nothing", "method": "GET", "path": "/pets", "status": 200, "differences": [["ENDPOINT"]]},
+    {"name": "endpoint: paths in another document", "document": "split", "method": "GET", "path": "/pets", "status": 200, "body": "a", "differences": []},
+    {"name": "endpoint: path in another document", "document": "references", "method": "GET", "path": "/external", "status": 200, "body": "a", "differences": []},
+    {"name": "endpoint: method beside a reference to another document", "document": "references", "method": "GET", "path": "/beside", "status": 200, "body": "a", "response": "200", "differences": [["BODY"]]},
+    {"name": "endpoint: other method, maybe in another document", "document": "references", "method": "PUT", "path": "/beside", "status": 200, "body": "a", "differences": []},
+    {"name": "endpoint: path with an unknown reference", "document": "references", "method": "GET", "path": "/unknown", "status": 200, "body": "a", "differences": []},
+    {"name": "endpoint: references in a loop", "document": "references", "method": "GET", "path": "/loop", "status": 200, "body": "a", "differences": []},
+    {"name": "endpoint: reference to an operation", "document": "references", "method": "POST", "path": "/local", "status": 200, "body": "a", "response": "200", "differences": [["BODY"]]},
+    {"name": "endpoint: other method behind a reference", "document": "references", "method": "GET", "path": "/local", "status": 200, "differences": [["ENDPOINT"]]},
+    {"name": "endpoint: operation without content", "document": "references", "method": "GET", "path": "/null", "status": 200, "body": "a", "differences": []},
+    {"name": "status: itself", "document": "statuses", "method": "GET", "path": "/all", "status": 404, "response": "404", "differences": []},
+    {"name": "status: range", "document": "statuses", "method": "GET", "path": "/all", "status": 400, "response": "4XX", "differences": []},
+    {"name": "status: range in lower case", "document": "statuses", "method": "GET", "path": "/all", "status": 599, "response": "5xx", "differences": []},
+    {"name": "status: default", "document": "statuses", "method": "GET", "path": "/all", "status": 200, "response": "default", "differences": []},
+    {"name": "status: itself before its range", "document": "statuses", "method": "GET", "path": "/some", "status": 200, "response": "200", "differences": []},
+    {"name": "status: not described, without the extensions", "document": "statuses", "method": "GET", "path": "/some", "status": 500, "differences": [["STATUS", "404", "2XX", "200", "xyz"]]},
+    {"name": "status: no response", "document": "statuses", "method": "GET", "path": "/empty", "status": 200, "body": "a", "differences": [["STATUS"]]},
+    {"name": "status: responses not described", "document": "statuses", "method": "GET", "path": "/absent", "status": 200, "differences": [["STATUS"]]},
+    {"name": "status: malformed responses", "document": "statuses", "method": "GET", "path": "/list", "status": 200, "body": "a", "differences": []},
+    {"name": "status: responses behind a reference", "document": "references", "method": "GET", "path": "/responses", "status": 200, "differences": [["STATUS", "4XX"]]},
+    {"name": "response: reference to a reference", "document": "references", "method": "GET", "path": "/parts", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "response: in another document", "document": "references", "method": "GET", "path": "/parts", "status": 201, "body": "a", "response": "201", "differences": []},
+    {"name": "response: unknown reference", "document": "references", "method": "GET", "path": "/parts", "status": 202, "body": "a", "response": "202", "differences": []},
+    {"name": "response: null", "document": "references", "method": "GET", "path": "/parts", "status": 203, "body": "a", "response": "203", "differences": []},
+    {"name": "response: references in a loop", "document": "references", "method": "GET", "path": "/parts", "status": 204, "body": "a", "response": "204", "differences": []},
+    {"name": "headers: missing ones, in the order of the document", "document": "headers", "method": "GET", "path": "/", "status": 200, "response": "200", "differences": [["HEADER", "X-B"], ["HEADER", "X-A"]]},
+    {"name": "headers: one missing, the other one without value", "document": "headers", "method": "GET", "path": "/", "status": 200, "headers": {"X-Other": "1", "x-b": ""}, "response": "200", "differences": [["HEADER", "X-A"]]},
+    {"name": "headers: malformed", "document": "headers", "method": "GET", "path": "/", "status": 201, "response": "201", "differences": []},
+    {"name": "headers: references", "document": "references", "method": "GET", "path": "/parts", "status": 205, "response": "205", "differences": [["HEADER", "X-Local"]]},
+    {"name": "media type: the first one of the most precise ones", "document": "types", "method": "GET", "path": "/precise", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "true", "response": "200", "differences": []},
+    {"name": "media type: spaces and parameters of the response", "document": "types", "method": "GET", "path": "/precise", "status": 200, "headers": {"Content-Type": " APPLICATION/json\t;charset=\"utf-8\""}, "body": "\"a\"", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "media type: itself before the ranges", "document": "types", "method": "GET", "path": "/precise", "status": 200, "headers": {"Content-Type": "application/problem+json"}, "body": "{}", "response": "200", "differences": []},
+    {"name": "media type: range of a suffix before the range of a type", "document": "types", "method": "GET", "path": "/precise", "status": 200, "headers": {"Content-Type": "application/hal+JSON"}, "body": "[]", "response": "200", "differences": []},
+    {"name": "media type: any one after the others", "document": "types", "method": "GET", "path": "/precise", "status": 200, "headers": {"Content-Type": "text/json"}, "body": "\"a\"", "response": "200", "differences": []},
+    {"name": "media type: without schema", "document": "types", "method": "GET", "path": "/precise", "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "200", "differences": []},
+    {"name": "media type: range of a type", "document": "types", "method": "GET", "path": "/range", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "\"a\"", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "media type: range without content", "document": "types", "method": "GET", "path": "/range", "status": 200, "headers": {"Content-Type": "text/json"}, "body": "a", "response": "200", "differences": []},
+    {"name": "media type: out of the ranges", "document": "types", "method": "GET", "path": "/range", "status": 200, "headers": {"Content-Type": "image/png; a=b"}, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "image/png", "application/*", "text/*"]]},
+    {"name": "media type: range of a type and of a suffix", "document": "types", "method": "GET", "path": "/suffix", "status": 200, "headers": {"Content-Type": "application/hal+json"}, "body": "\"a\"", "response": "200", "differences": []},
+    {"name": "media type: range of a suffix", "document": "types", "method": "GET", "path": "/suffix", "status": 200, "headers": {"Content-Type": "model/gltf+json"}, "body": "1", "response": "200", "differences": []},
+    {"name": "media type: nothing before the suffix", "document": "types", "method": "GET", "path": "/suffix", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "200", "differences": [["MEDIA_TYPE", "application/json", "*/*+json", "application/*+json"]]},
+    {"name": "media type: only the suffix", "document": "types", "method": "GET", "path": "/suffix", "status": 200, "headers": {"Content-Type": "application/+json"}, "body": "1", "response": "200", "differences": [["MEDIA_TYPE", "application/+json", "*/*+json", "application/*+json"]]},
+    {"name": "media type: any one", "document": "types", "method": "GET", "path": "/any", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "\"a\"", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "media type: any one, malformed in the response", "document": "types", "method": "GET", "path": "/any", "status": 200, "headers": {"Content-Type": "json"}, "body": "a", "response": "200", "differences": []},
+    {"name": "media type: malformed in the response", "document": "types", "method": "GET", "path": "/range", "status": 200, "headers": {"Content-Type": "json"}, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "json", "application/*", "text/*"]]},
+    {"name": "media type: subtype only in the response", "document": "types", "method": "GET", "path": "/any", "status": 200, "headers": {"Content-Type": "/json"}, "body": "\"a\"", "response": "200", "differences": []},
+    {"name": "media type: missing", "document": "types", "method": "GET", "path": "/any", "status": 200, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "", "*/*"]]},
+    {"name": "media type: only parameters", "document": "types", "method": "GET", "path": "/any", "status": 200, "headers": {"Content-Type": "; charset=utf-8"}, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "", "*/*"]]},
+    {"name": "media type: malformed in the document", "document": "types", "method": "GET", "path": "/malformed", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "\"a\"", "response": "200", "differences": []},
+    {"name": "media type: beside a malformed one", "document": "types", "method": "GET", "path": "/malformed", "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "200", "differences": []},
+    {"name": "media type: only *", "document": "types", "method": "GET", "path": "/malformed", "status": 201, "headers": {"Content-Type": "application/json"}, "body": "\"a\"", "response": "201", "differences": []},
+    {"name": "media type: names of the document", "document": "types", "method": "GET", "path": "/names", "status": 200, "headers": {"Content-Type": "text/html"}, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "text/html", "image/jp2", "application/ZIP"]]},
+    {"name": "media type: upper case in the document", "document": "types", "method": "GET", "path": "/names", "status": 200, "headers": {"Content-Type": "application/zip"}, "body": "a", "response": "200", "differences": []},
+    {"name": "media type: comma in the document", "document": "types", "method": "GET", "path": "/names", "status": 201, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "201", "differences": []},
+    {"name": "media type: space in the document", "document": "types", "method": "GET", "path": "/names", "status": 202, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "202", "differences": []},
+    {"name": "media type: subtype only in the document", "document": "types", "method": "GET", "path": "/names", "status": 203, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "203", "differences": []},
+    {"name": "media type: * is only a range before a suffix", "document": "types", "method": "GET", "path": "/names", "status": 204, "headers": {"Content-Type": "application/ajson"}, "body": "1", "response": "204", "differences": [["MEDIA_TYPE", "application/ajson", "application/*json"]]},
+    {"name": "media type: range of a type before the one of a subtype", "document": "types", "method": "GET", "path": "/names", "status": 205, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "205", "differences": []},
+    {"name": "media type: several ones in a name", "document": "types", "method": "GET", "path": "/malformed", "status": 202, "headers": {"Content-Type": "text/xml"}, "body": "<a/>", "response": "202", "differences": []},
+    {"name": "media type: beside several ones in a name", "document": "types", "method": "GET", "path": "/malformed", "status": 202, "headers": {"Content-Type": "application/json"}, "body": "\"a\"", "response": "202", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "content: null", "document": "types", "method": "GET", "path": "/content", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "a", "response": "200", "differences": []},
+    {"name": "content: malformed", "document": "types", "method": "GET", "path": "/content", "status": 201, "headers": {"Content-Type": "application/json"}, "body": "a", "response": "201", "differences": []},
+    {"name": "content: media type without content", "document": "types", "method": "GET", "path": "/content", "status": 202, "headers": {"Content-Type": "application/json"}, "body": "a", "response": "202", "differences": []},
+    {"name": "content: invalid JSON without schema", "document": "types", "method": "GET", "path": "/content", "status": 203, "headers": {"Content-Type": "application/json"}, "body": "a", "response": "203", "differences": []},
+    {"name": "content: pattern which is not supported", "document": "types", "method": "GET", "path": "/content", "status": 204, "headers": {"Content-Type": "application/json"}, "body": "\"a\"", "response": "204", "differences": [], "complete": false},
+    {"name": "content: schema false", "document": "types", "method": "GET", "path": "/content", "status": 205, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "205", "differences": [["SCHEMA", "", "false"]]},
+    {"name": "content: schema false, no body", "document": "types", "method": "GET", "path": "/content", "status": 205, "headers": {"Content-Type": "application/json"}, "response": "205", "differences": []},
+    {"name": "content: schema of another document", "document": "references", "method": "GET", "path": "/parts", "status": 206, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "206", "differences": []},
+    {"name": "content: schema of another document, invalid JSON", "document": "references", "method": "GET", "path": "/parts", "status": 206, "headers": {"Content-Type": "application/json"}, "body": "{\"a\"}", "response": "206", "differences": [["JSON"]]},
+    {"name": "content: reference to a media type", "document": "references", "method": "GET", "path": "/parts", "status": 207, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "207", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "body: writeOnly field absent", "document": "types", "method": "GET", "path": "/user", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "\n{\n  \"name\": \"Rex\",\n  \"id\": 1\n}\n", "response": "200", "differences": []},
+    {"name": "body: readOnly field absent, other violations", "document": "types", "method": "GET", "path": "/user", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "{\"name\":1,\"tags\":[\"a\",2]}", "response": "200", "differences": [["SCHEMA", "", "required"], ["SCHEMA", "/name", "type"], ["SCHEMA", "/tags/1", "type"]]},
+    {"name": "body: half of a UTF-16 pair", "document": "types", "method": "GET", "path": "/user", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "{\"name\":\"\\ud83d\",\"id\":1}", "response": "200", "differences": []},
+    {"name": "body: only spaces", "document": "types", "method": "GET", "path": "/user", "status": 200, "headers": {"Content-Type": "application/json"}, "body": " \n", "response": "200", "differences": [["JSON"]]},
+    {"name": "body: two values", "document": "types", "method": "GET", "path": "/user", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "{\"name\":\"a\",\"id\":1}{}", "response": "200", "differences": [["JSON"]]},
+    {"name": "body: byte order mark", "document": "types", "method": "GET", "path": "/user", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "﻿{\"name\":\"a\",\"id\":1}", "response": "200", "differences": [["JSON"]]},
+    {"name": "Swagger: no produces", "document": "swagger", "method": "GET", "path": "/none", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "[]", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "Swagger: no produces, other media type", "document": "swagger", "method": "GET", "path": "/none", "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "200", "differences": []},
+    {"name": "Swagger: no produces, media type missing", "document": "swagger", "method": "GET", "path": "/none", "status": 200, "body": "[]", "response": "200", "differences": []},
+    {"name": "Swagger: reference to a response", "document": "swagger", "method": "GET", "path": "/none", "status": 404, "headers": {"Content-Type": "application/json"}, "body": "1", "response": "404", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "Swagger: file", "document": "swagger", "method": "GET", "path": "/file", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "{\"a\":1}", "response": "200", "differences": []},
+    {"name": "Swagger: any media type", "document": "swagger", "method": "GET", "path": "/any", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "[]", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "Swagger: any media type, missing", "document": "swagger", "method": "GET", "path": "/any", "status": 200, "body": "[]", "response": "200", "differences": [["MEDIA_TYPE", "", "*/*"]]},
+    {"name": "Swagger: content of OpenAPI 3.x", "document": "swagger", "method": "GET", "path": "/any", "status": 201, "headers": {"Content-Type": "application/json"}, "body": "[]", "response": "201", "differences": []},
+    {"name": "Swagger: produces of the document removed by the operation", "document": "produces", "method": "GET", "path": "/cleared", "status": 200, "headers": {"Content-Type": "application/json"}, "body": "[]", "response": "200", "differences": [["SCHEMA", "", "type"]]},
+    {"name": "Swagger: malformed produces, replaced by the ones of the document", "document": "produces", "method": "GET", "path": "/text", "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "a", "response": "200", "differences": [["MEDIA_TYPE", "text/plain", "application/xml", "application/json"]]}
+  ]
+}

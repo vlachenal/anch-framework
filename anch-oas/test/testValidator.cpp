@@ -301,7 +301,8 @@ testThreads() {
   ValidatorOptions options;
   options.max_patterns_memory = 20'000; // less than ten patterns
   options.max_violations = 1000;
-  const Validator validator(Object{{"schemas", schemas}}, options);
+  const Value paths = anch::json::parse(R"({"/":{"get":{"responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/schemas/all"}}}}}}}})");
+  const Validator validator(Object{{"paths", paths}, {"schemas", schemas}}, options);
   const Value& schema = *validator.document().resolve("/schemas/all");
   anch::ut::ThreadErrors errors;
   std::vector<std::thread> threads;
@@ -317,6 +318,10 @@ testThreads() {
 	const std::vector<std::string> found = keywords(own.validate(schema, value));
 	const std::vector<std::string> expected = {"/f" + std::to_string((i + thread) % PATTERNS) + " pattern", "/other pattern"};
 	anch::ut::assertThat(found == expected, "Thread {}, validation {}:{}", thread, i, join(found));
+	const std::string body = anch::json::serialize(value);
+	const std::size_t differences = own.validateResponse("GET", "/", {.status = 200, .headers = {{"Content-Type", "application/json"}}, .body = body})
+	  .differences.size();
+	anch::ut::assertThat(differences == expected.size(), "Thread {}, response {}: {} differences", thread, i, differences);
       }
     }));
   }

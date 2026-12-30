@@ -30,6 +30,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   value, the keyword of the schema and a message ; the result also tells if a part of the value has not been checked.
   Documents and values can come from anywhere: depth, number of schemas, duration and memory of the patterns are
   limited (`ValidatorOptions`). `anch-oas-gen` still needs an OpenAPI 3.0 document.
+- anch-oas: `anch::oas::Validator::validateResponse` compares an HTTP response (status, headers, body) with the
+  description of its endpoint, for the same versions: status, required headers, media type, and JSON body validated by
+  its schema. Each difference gives its kind, a message, and what the document describes.
 - anch-val: `anch::val::Regex` (`val/regex.hpp`) searches ECMAScript regular expressions (the patterns of JSON Schema
   and OpenAPI) in UTF-8 texts, without backtracking: the time is at most proportional to the size of the text multiplied
   by the size of the pattern, and a search can be stopped at a deadline. It supports the lookbehind assertions and the
@@ -59,6 +62,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: a `\0` character after the value was taken for the end of the document, and what followed it was ignored.
   It is now refused (`INVALID_FORMAT`), as the XML and YAML readers do. A `std::ispanstream` built directly from a
   string literal contains the `\0` which ends the literal: build it from a `std::string_view`.
+- anch-json: the messages of `MappingError` could contain bytes which are not UTF-8 (character of the input cut in the
+  middle, or invalid input), so they could not be written in a JSON response or stored in a database. They now quote
+  whole characters, and U+FFFD in place of the invalid bytes.
 
 ## [0.5.0] - 2026-12-28
 

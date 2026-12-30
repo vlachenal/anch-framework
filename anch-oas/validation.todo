@@ -78,9 +78,9 @@ Proposition
 - Trois résultats par schéma : valide, invalide ou inconnu (motif refusé, limite atteinte). Une erreur n'est donnée que
   si elle est certaine, et complete ne vaut false que si une partie de la valeur reste sans résultat certain. Exemple :
   anyOf avec un motif refusé et un autre schéma valide est valide, et complete reste true.
-- Limites, en options : schémas imbriqués (512, environ 1 Kio de pile chacun), schémas appliqués (5 millions), erreurs
-  (20, ou 1 Mio de chemins), durée (5 s). Au-delà, complete vaut false, sans exception ; seul le nombre d'erreurs ne
-  change pas complete.
+- Limites, en options : schémas imbriqués (512, qui prennent chacun 1,5 Kio de pile au plus), schémas appliqués
+  (5 millions), erreurs (20, ou 1 Mio de chemins), durée (5 s). Au-delà, complete vaut false, sans exception ; seul le
+  nombre d'erreurs ne change pas complete.
 - La durée est contrôlée selon le travail fait, et pas seulement entre deux schémas : longues listes enum, required ou
   type, grands textes, nombres de millions de chiffres. Avec les règles actuelles, une liste type de 14 Mio prend
   12,8 s pour une limite de 5 s.
@@ -91,7 +91,7 @@ Proposition
 - Formats : l'option formats associe un nom à une fonction (anch::val::FormatValidator). Par défaut, ceux d'anch-val ;
   l'application donne les siens si elle les veut plus souples. Sur 26 valeurs essayées, 14 ont un verdict différent.
 
-4. Comparaison d'une réponse : Validator::response
+4. Comparaison d'une réponse : Validator::validateResponse
 - Entrée : méthode, chemin de la description (/pets/{id}), statut, en-têtes (nom, valeur) et corps. Aucune dépendance à
   anch-rest.
 - Résultat : entrée de la description utilisée (« 200 », « 2XX », « default »), écarts et complete. Un écart a une
@@ -126,10 +126,31 @@ Erreurs non vues, signalées :
   schéma récursif passe.
 - uniqueItems avec deux objets égaux dont les champs sont dans un autre ordre.
 - Mots-clés de 2020-12 ajoutés.
+- « not: true », qui refuse toutes les valeurs : les règles actuelles ignorent un not qui n'est pas un objet.
+- Mots-clés écrits à côté d'une référence externe ou introuvable : ils sont ignorés avec elle aujourd'hui.
+
+Moins d'erreurs pour la même valeur : quand type la refuse, les autres mots-clés du schéma ne sont plus vérifiés, allOf
+et $ref compris (deux erreurs aujourd'hui, même verdict).
 
 Moins de réponses incomplètes : textes de plus de 10 000 caractères et motifs coûteux. Deux tests de limites fournis
 attendent complete = false pour « ^(a|b)*$ » sur 100 000 caractères et pour « (a?){500}b » : ils seraient vérifiés en 3
 et 23 ms, et les tests sont à adapter.
+
+Réponses (étape V4), différences avec les règles actuelles :
+- Ce qui est externe, introuvable ou mal formé est ignoré sans écart : chemin, opération, réponse, en-tête, type de
+  média (null, tableau, références en boucle). Aujourd'hui : « endpoint absent » ou « corps non décrit ».
+- Les champs écrits à côté du $ref d'un chemin sont lus en premier, puis sa référence.
+- Type de média mal formé dans la description (« * », « PDF », « application/json, text/xml ») : il peut désigner
+  n'importe quel type, donc le type reçu n'est pas refusé quand aucun autre ne correspond. L'échantillon en a 11, sur
+  58 064 types.
+- Plusieurs types correspondent : le plus précis est utilisé, et non le premier. Le type exact, puis
+  application/*+json (non reconnu aujourd'hui), puis application/*, puis */* ; le premier du document à égalité.
+- Content-Type est ignoré dans les en-têtes décrits.
+- Swagger 2.0 sans produces (ou avec une liste vide) : tous les types sont acceptés, et un corps JSON est validé par
+  son schéma. Il ne l'est jamais aujourd'hui : 40 réponses de 2 descriptions.
+- Une description est en 2.0 quand elle a un champ swagger, quel que soit son type (nombre 2.0).
+- Les statuts donnés dans un écart ne comprennent pas les extensions (x-...).
+- Un champ writeOnly peut être absent.
 
 Écarts qui resteraient avec un navigateur qui applique les mêmes règles :
 - nombres de plus de 15 chiffres significatifs : JSON.parse peut les arrondir ;
@@ -281,8 +302,38 @@ V3. anch-oas : anch::oas::Validator, suite officielle. Faite.
       résultat ;
     - 29 cas hostiles avec une limite de 200 ms : arrêt en 208 ms et 59 Mio de plus au maximum ;
     - réponse de 4,6 Mio (20 000 objets) : 40 ms, contre 92 ms pour le prototype et 137 ms aujourd'hui ; 100 000
-      textes vérifiés par un motif d'UUID : 22 ms contre 66 ms. Pile : 0,9 Kio par schéma imbriqué.
-V4. anch-oas : comparaison des réponses.
+      textes vérifiés par un motif d'UUID : 22 ms contre 66 ms ;
+    - pile : 0,6 à 1,4 Kio par schéma imbriqué. Le maximum est celui des anyOf et des oneOf refusés, dont le message
+      explique le schéma le plus proche.
+V4. anch-oas : comparaison d'une réponse, Validator::validateResponse. Faite.
+    Différences avec la conception validée :
+    - la fonction ne s'appelle pas response : elle est à côté de validate ;
+    - les parties externes, introuvables ou mal formées sont ignorées sans écart, et complete reste true, comme pour
+      les schémas ;
+    - ajoutés : plages de suffixe (application/*+json), Swagger 2.0 sans produces.
+    Le validateur du navigateur doit suivre la liste « Réponses » ci-dessus pour donner les mêmes écarts.
+    Précisions :
+    - statut 0 : rien n'a été reçu, seul le point d'accès est cherché. Corps vide : rien n'est vérifié sur lui ;
+    - max_violations limite séparément les en-têtes absents et les erreurs du schéma ;
+    - nouvelle option max_body_size (16 Mio) : un corps JSON plus grand n'est pas lu, et complete vaut false. La
+      lecture n'est pas interrompue par max_duration : elle prend 0,45 s au plus pour 16 Mio, et jusqu'à 40 fois la
+      taille du corps en mémoire ;
+    - un serveur peut envoyer n'importe quels octets dans Content-Type : ceux qui ne sont pas ASCII sont remplacés par
+      U+FFFD dans les écarts, qui sont toujours en UTF-8 ;
+    - défaut plus ancien corrigé dans la même étape : les messages d'erreur d'anch-json citent les octets lus, et un
+      caractère pouvait être coupé en deux. Le message n'était alors pas de l'UTF-8 valide : impossible de l'écrire en
+      JSON ou dans une base de données.
+    Vérifications :
+    - 16 réponses fournies : mêmes écarts. Les tests gardent 105 cas ;
+    - 2 007 509 réponses construites pour les 513 descriptions publiques (statuts, types de média, exemples), comparées
+      aux règles actuelles : les seules différences sont celles des listes ci-dessus ;
+    - règles écrites une deuxième fois, en Python : aucune différence sur 4,5 millions de réponses à des descriptions
+      aléatoires ;
+    - tests de mutation : 122 défauts introduits, tous trouvés sauf ceux qui ne changent pas le résultat ;
+    - cible de fuzzing fuzzOasResponse : le même point d'accès et la même réponse, écrits autrement, donnent les mêmes
+      écarts ;
+    - 25 cas hostiles avec une limite de 200 ms : arrêt en 201 ms, plus la lecture du corps ;
+    - mesures : 136 ns pour une réponse sans corps ; 2,8 ms pour 1 000 objets (214 Kio), dont 1 ms de lecture.
 
 Décisions (2026-12-28)
 ----------------------
