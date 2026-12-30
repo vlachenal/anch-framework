@@ -20,6 +20,10 @@
 
 #include "msg/kafka/detail.hpp"
 
+using anch::msg::Capability;
+using anch::msg::ConnectionConfiguration;
+using anch::msg::kafka::QueueMode;
+
 namespace anch::msg::kafka::detail {
 
   using anch::msg::driver::RESERVED_PREFIX;

@@ -44,11 +44,6 @@
 #include <thread>
 #include <vector>
 
-using anch::msg::Capability;
-using anch::msg::ConnectionConfiguration;
-using anch::msg::MsgException;
-using anch::msg::kafka::QueueMode;
-
 namespace anch::msg::kafka::detail {
 
   using anch::msg::driver::CONTENT_TYPE_HEADER;

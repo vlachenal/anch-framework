@@ -20,6 +20,13 @@
 
 #include "rest/multipart/detail.hpp"
 
+using anch::codec::MediaType;
+using anch::codec::Side;
+using anch::rest::Form;
+using anch::rest::FormLimits;
+using anch::rest::Multipart;
+using anch::rest::Part;
+
 namespace anch::rest::detail::multipart {
 
   /*! Check boundary (RFC 2046: 1 to 70 characters, not ending with space) */

@@ -20,6 +20,8 @@
 
 #include "rest/multipart/detail.hpp"
 
+using anch::codec::MediaType;
+
 namespace anch::rest::detail::multipart {
 
   Reader::Reader(std::istream& input, std::size_t maxSize): _input(input), _maxSize(maxSize) {

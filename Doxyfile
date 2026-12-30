@@ -1073,6 +1073,8 @@ EXCLUDE_PATTERNS       = */test/* \
                          */build/* \
                          */src/* \
                          */internal-inc/* \
+                         */utils/* \
+                         */anch-ut-gcc-attr-plugin/* \
                          */impl/* \
                          */docs/* \
                          */.github/* \

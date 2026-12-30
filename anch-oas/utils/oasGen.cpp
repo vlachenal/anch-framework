@@ -35,99 +35,103 @@
 #endif
 
 
-/*!
- * \c anch-oas-gen options
- *
- * \author Vincent Lachenal
- */
-struct GeneratorOptions {
-  /*! OpenAPI document */
-  std::shared_ptr<std::istream> input;
+namespace {
 
-  /*! Output directory */
-  std::filesystem::path output = ".";
+  /*!
+   * \c anch-oas-gen options
+   *
+   * \author Vincent Lachenal
+   */
+  struct GeneratorOptions {
+    /*! OpenAPI document */
+    std::shared_ptr<std::istream> input;
 
-  /*! Models options */
-  anch::oas::ModelOptions models;
-};
+    /*! Output directory */
+    std::filesystem::path output = ".";
 
-/*!
- * Parse command line arguments
- *
- * \param argc the number of arguments
- * \param argv the arguments
- * \param opts the options to fill
- */
-void
-parseArgs(int argc, char** argv, GeneratorOptions& opts) {
-  anch::cli::App app = {
-    .name = "anch-oas-gen",
-    .description = "Generate C++ models and their anch-json deserializers from OpenAPI 3.0 document schemas (JSON or YAML format), "
-                   "and anch-rest endpoints (server and client) from its paths",
-    .version = ANCH_OAS_VERSION,
-    .author = "Vincent Lachenal",
-    .licence = "LGPLv3"
+    /*! Models options */
+    anch::oas::ModelOptions models;
   };
-  std::vector<anch::cli::Arg> args = {
-    {.handler = anch::cli::bindIFS(opts.input), .sopt = 'i', .lopt = "input", .value = true, .name = "FILE",
-     .pipe = anch::cli::bindPipe(opts.input), .description = "OpenAPI 3.0 document in JSON or YAML format (default to stdin)"},
-    {.handler = anch::cli::bindPath(opts.output), .sopt = 'o', .lopt = "output", .value = true, .name = "DIR",
-     .description = "Output directory, created when needed (default to current directory)"},
-    {.handler = anch::cli::bindStr(opts.models.ns), .sopt = 'n', .lopt = "namespace", .value = true, .name = "NS",
-     .description = "Models namespace (default to model)", .example = "petstore::model"},
-    {.handler = anch::cli::bindStr(opts.models.name), .sopt = 'f', .lopt = "file", .value = true, .name = "NAME",
-     .description = "Generated files base name: NAME.hpp and NAME.cpp (default to models)"},
-    {.handler = anch::cli::bindTrue(opts.models.server), .lopt = "server",
-     .description = "Generate server endpoints: service interface and its registration in anch-rest API (NAME-server.hpp and NAME-server.cpp, "
-     "form bodies mappers in NAME-forms.hpp and NAME-forms.cpp)"},
-    {.handler = anch::cli::bindTrue(opts.models.client), .lopt = "client",
-     .description = "Generate typed anch-rest client (NAME-client.hpp and NAME-client.cpp, form bodies mappers in NAME-forms.hpp and "
-     "NAME-forms.cpp)"},
-    {.handler = anch::cli::bindStr(opts.models.api), .lopt = "api-name", .value = true, .name = "API",
-     .description = "Service and client names prefix: APIService and APIClient (default to document title in PascalCase)", .example = "PetStore"},
-    {.handler = anch::cli::bindFalse(opts.models.uuid), .lopt = "no-uuid",
-     .description = "Map uuid format to std::string instead of anch::UUID"},
-    {.handler = anch::cli::bindFalse(opts.models.date), .lopt = "no-date",
-     .description = "Map date-time, date and time formats to std::string instead of anch::date::DateTime, anch::date::Date and anch::date::OffsetTime"},
-    {.handler = anch::cli::bindFalse(opts.models.constraints), .lopt = "no-constraints",
-     .description = "Do not generate value constraints (minLength, minimum, minItems, ...): required properties are still checked"},
-    {.handler = [&opts](const std::string&) { opts.models.xml = true; }, .lopt = "xml",
-     .description = "Generate the XML representation of the models (field options from xml objects and root elements) even "
-     "when the document has neither xml object nor XML body"},
-    {.handler = [&opts](const std::string&) { opts.models.xml = false; }, .lopt = "no-xml",
-     .description = "Do not generate the XML representation of the models (XML bodies are raw streams)"},
-    {.handler = anch::cli::bindTrue(opts.models.xsd), .lopt = "xsd",
-     .description = "Generate the XML schemas of the models (one file by namespace: NAME.xsd without namespace), "
-     "every model is a root element; implies --xml"},
-    {.handler = anch::cli::bindTrue(opts.models.strict), .lopt = "strict",
-     .description = "Fail on unsupported schema instead of skipping it with a warning"}
-  };
-  anch::cli::ArgHandler handler(app, args);
-  handler.handle(argc, argv);
-}
 
-/*!
- * Write file when its content has changed (generated sources are not rebuilt when nothing has changed)
- *
- * \param path the file path
- * \param content the file content
- *
- * \throw std::runtime_error write error
- */
-void
-writeFile(const std::filesystem::path& path, const std::string& content) {
-  {
-    std::ifstream current(path, std::ios::binary);
-    if(current && std::string(std::istreambuf_iterator<char>(current), std::istreambuf_iterator<char>()) == content) {
-      return;
+  /*!
+   * Parse command line arguments
+   *
+   * \param argc the number of arguments
+   * \param argv the arguments
+   * \param opts the options to fill
+   */
+  void
+  parseArgs(int argc, char** argv, GeneratorOptions& opts) {
+    anch::cli::App app = {
+      .name = "anch-oas-gen",
+      .description = "Generate C++ models and their anch-json deserializers from OpenAPI 3.0 document schemas (JSON or YAML format), "
+                     "and anch-rest endpoints (server and client) from its paths",
+      .version = ANCH_OAS_VERSION,
+      .author = "Vincent Lachenal",
+      .licence = "LGPLv3"
+    };
+    std::vector<anch::cli::Arg> args = {
+      {.handler = anch::cli::bindIFS(opts.input), .sopt = 'i', .lopt = "input", .value = true, .name = "FILE",
+       .pipe = anch::cli::bindPipe(opts.input), .description = "OpenAPI 3.0 document in JSON or YAML format (default to stdin)"},
+      {.handler = anch::cli::bindPath(opts.output), .sopt = 'o', .lopt = "output", .value = true, .name = "DIR",
+       .description = "Output directory, created when needed (default to current directory)"},
+      {.handler = anch::cli::bindStr(opts.models.ns), .sopt = 'n', .lopt = "namespace", .value = true, .name = "NS",
+       .description = "Models namespace (default to model)", .example = "petstore::model"},
+      {.handler = anch::cli::bindStr(opts.models.name), .sopt = 'f', .lopt = "file", .value = true, .name = "NAME",
+       .description = "Generated files base name: NAME.hpp and NAME.cpp (default to models)"},
+      {.handler = anch::cli::bindTrue(opts.models.server), .lopt = "server",
+       .description = "Generate server endpoints: service interface and its registration in anch-rest API (NAME-server.hpp and NAME-server.cpp, "
+       "form bodies mappers in NAME-forms.hpp and NAME-forms.cpp)"},
+      {.handler = anch::cli::bindTrue(opts.models.client), .lopt = "client",
+       .description = "Generate typed anch-rest client (NAME-client.hpp and NAME-client.cpp, form bodies mappers in NAME-forms.hpp and "
+       "NAME-forms.cpp)"},
+      {.handler = anch::cli::bindStr(opts.models.api), .lopt = "api-name", .value = true, .name = "API",
+       .description = "Service and client names prefix: APIService and APIClient (default to document title in PascalCase)", .example = "PetStore"},
+      {.handler = anch::cli::bindFalse(opts.models.uuid), .lopt = "no-uuid",
+       .description = "Map uuid format to std::string instead of anch::UUID"},
+      {.handler = anch::cli::bindFalse(opts.models.date), .lopt = "no-date",
+       .description = "Map date-time, date and time formats to std::string instead of anch::date::DateTime, anch::date::Date and anch::date::OffsetTime"},
+      {.handler = anch::cli::bindFalse(opts.models.constraints), .lopt = "no-constraints",
+       .description = "Do not generate value constraints (minLength, minimum, minItems, ...): required properties are still checked"},
+      {.handler = [&opts](const std::string&) { opts.models.xml = true; }, .lopt = "xml",
+       .description = "Generate the XML representation of the models (field options from xml objects and root elements) even "
+       "when the document has neither xml object nor XML body"},
+      {.handler = [&opts](const std::string&) { opts.models.xml = false; }, .lopt = "no-xml",
+       .description = "Do not generate the XML representation of the models (XML bodies are raw streams)"},
+      {.handler = anch::cli::bindTrue(opts.models.xsd), .lopt = "xsd",
+       .description = "Generate the XML schemas of the models (one file by namespace: NAME.xsd without namespace), "
+       "every model is a root element; implies --xml"},
+      {.handler = anch::cli::bindTrue(opts.models.strict), .lopt = "strict",
+       .description = "Fail on unsupported schema instead of skipping it with a warning"}
+    };
+    anch::cli::ArgHandler handler(app, args);
+    handler.handle(argc, argv);
+  }
+
+  /*!
+   * Write file when its content has changed (generated sources are not rebuilt when nothing has changed)
+   *
+   * \param path the file path
+   * \param content the file content
+   *
+   * \throw std::runtime_error write error
+   */
+  void
+  writeFile(const std::filesystem::path& path, const std::string& content) {
+    {
+      std::ifstream current(path, std::ios::binary);
+      if(current && std::string(std::istreambuf_iterator<char>(current), std::istreambuf_iterator<char>()) == content) {
+        return;
+      }
+    }
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << content;
+    out.close();
+    if(!out) {
+      throw std::runtime_error("Unable to write " + path.string());
     }
   }
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out << content;
-  out.close();
-  if(!out) {
-    throw std::runtime_error("Unable to write " + path.string());
-  }
+
 }
 
 /*!

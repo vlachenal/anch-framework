@@ -20,6 +20,11 @@
 
 #include "msg/stomp/detail.hpp"
 
+using anch::msg::Capability;
+using anch::msg::ConnectionConfiguration;
+using anch::msg::MsgException;
+using anch::msg::stomp::Broker;
+
 namespace anch::msg::stomp::detail {
 
   using anch::msg::driver::RESERVED_PREFIX;

@@ -38,13 +38,6 @@
 #include "rest/headers.hpp"
 #include "rest/request.hpp"
 
-using anch::rest::Form;
-using anch::rest::FormLimits;
-using anch::codec::MediaType;
-using anch::rest::Multipart;
-using anch::rest::Part;
-using anch::codec::Side;
-
 namespace anch::rest::detail::multipart {
 
   constexpr std::string_view CRLF = "\r\n";
@@ -55,7 +48,7 @@ namespace anch::rest::detail::multipart {
   struct PartHeaders {
     std::string name;
     std::optional<std::string> filename;
-    std::optional<MediaType> mediaType;
+    std::optional<anch::codec::MediaType> mediaType;
     anch::rest::Headers others;
   };
 

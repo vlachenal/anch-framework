@@ -89,6 +89,22 @@ namespace anch {
     return _bytes;
   }
 
+  template<class CharT, class Traits>
+  std::basic_ostream<CharT, Traits>&
+  operator<<(std::basic_ostream<CharT, Traits>& out, const anch::UUID& uuid) {
+    std::ios_base::fmtflags flags = out.flags(); // Save current flags
+    out << std::hex
+	<< std::setfill('0') << std::setw(8) << uuid.getLowTime() << '-'
+	<< std::setfill('0') << std::setw(4) << uuid.getMidTime() << '-'
+	<< std::setfill('0') << std::setw(1) << static_cast<int>(uuid.getVersion())
+	<< std::setfill('0') << std::setw(3) << uuid.getHighTime() << '-'
+	<< std::setfill('0') << std::setw(2) << uuid.getClockSeqHighRes()
+	<< std::setfill('0') << std::setw(2) << uuid.getClockSeqLow() << '-'
+	<< std::setfill('0') << std::setw(12) << uuid.getNode();
+    out.flags(flags); // Restore flags
+    return out;
+  }
+
 }
 
 inline
@@ -103,20 +119,4 @@ std::hash<anch::UUID>::operator()(const anch::UUID& uuid) const noexcept {
     low = (low << 8) | bytes[i + 8];
   }
   return static_cast<std::size_t>(high ^ (low * 0x9E3779B97F4A7C15ULL));
-}
-
-template<class CharT, class Traits>
-std::basic_ostream<CharT, Traits>&
-operator<<(std::basic_ostream<CharT, Traits>& out, const anch::UUID& uuid) {
-  std::ios_base::fmtflags flags = out.flags(); // Save current flags
-  out << std::hex
-      << std::setfill('0') << std::setw(8) << uuid.getLowTime() << '-'
-      << std::setfill('0') << std::setw(4) << uuid.getMidTime() << '-'
-      << std::setfill('0') << std::setw(1) << static_cast<int>(uuid.getVersion())
-      << std::setfill('0') << std::setw(3) << uuid.getHighTime() << '-'
-      << std::setfill('0') << std::setw(2) << uuid.getClockSeqHighRes()
-      << std::setfill('0') << std::setw(2) << uuid.getClockSeqLow() << '-'
-      << std::setfill('0') << std::setw(12) << uuid.getNode();
-  out.flags(flags); // Restore flags
-  return out;
 }

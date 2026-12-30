@@ -47,12 +47,6 @@
 #include <set>
 #include <string>
 
-using anch::msg::Capability;
-using anch::msg::ConnectionConfiguration;
-using anch::msg::MsgException;
-using anch::msg::stomp::Broker;
-using anch::msg::stomp::Frame;
-
 namespace anch::msg::stomp::detail {
 
   using anch::msg::driver::DELIVERIES_HEADER;

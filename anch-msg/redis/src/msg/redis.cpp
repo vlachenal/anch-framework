@@ -20,6 +20,9 @@
 
 #include "msg/redis/detail.hpp"
 
+using anch::msg::Capability;
+using anch::msg::ConnectionConfiguration;
+
 namespace anch::msg::redis::detail {
 
   using anch::msg::driver::RESERVED_PREFIX;
