@@ -29,7 +29,7 @@
 #include "rest/response.hpp"
 #include "rest/status.hpp"
 
-#include "detail.hpp"
+#include "rest/oauth2/detail.hpp"
 
 using anch::rest::Form;
 using anch::rest::FormUrlEncoded;

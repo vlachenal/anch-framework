@@ -19,7 +19,7 @@
 */
 #include "oas/modelGenerator.hpp"
 
-#include "generator.hpp"
+#include "oas/detail/generator.hpp"
 
 #include <functional>
 #include <sstream>

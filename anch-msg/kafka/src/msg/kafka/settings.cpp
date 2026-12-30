@@ -18,7 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-#include "detail.hpp"
+#include "msg/kafka/detail.hpp"
 
 namespace anch::msg::kafka::detail {
 

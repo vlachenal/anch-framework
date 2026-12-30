@@ -211,7 +211,8 @@ Sur le modèle de Mac / Digest : algorithmes = types, backend en paramètre de g
                    false) ; type de clé différent de A::keyType : std::invalid_argument.
   Erreurs : clé illisible ou incohérente -> std::invalid_argument ; échec d'OpenSSL -> CryptoError.
   OpenSSL : src/crypto/openssl/keys.cpp, src/crypto/openssl/signature.cpp ; fail / check / uchars sortis de
-  l'espace de noms anonyme d'openssl.cpp vers src/crypto/openssl/evp.hpp (anch::crypto::openssl::detail).
+  l'espace de noms anonyme d'openssl.cpp vers internal-inc/crypto/openssl/detail/evp.hpp
+  (anch::crypto::openssl::detail).
   Le backend expérimental n'implémente pas les signatures (refusées à la compilation).
   Tests : vecteur RFC 8032 (Ed25519, déterministe), signatures produites par la commande openssl (RS256, PS256,
   ES256 / ES384 / ES512, converties en r||s) vérifiées ; aller-retours signer / vérifier, données ou signature

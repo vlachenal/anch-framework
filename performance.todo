@@ -119,7 +119,7 @@ Phase 2 — anch-utils, anch-date, anch-log — fait
 - P1 (partie B) : ResourcePool en LIFO (std::vector, back() / pop_back()) ; l'ordre FIFO des emprunteurs en
   attente reste. Test : la ressource rendue en dernier est la prochaine empruntée.
 - anch-date : nombres à largeur fixe écrits sans std::format (detail::writeDigits, writeFraction, writeOffset
-  dans src/date/detail.hpp) dans rfc3339 et dans les éléments de DateFormatter.
+  dans internal-inc/date/detail.hpp) dans rfc3339 et dans les éléments de DateFormatter.
   Rupture : IDatePartFormatter::format ajoute à une std::string (plus de std::ostream, plus noexcept :
   std::bad_alloc). Ajout : DateFormatter::append (ajoute la date à une chaîne : ligne de log sans copie).
   Gardé : l'extension par registerFormatterPart (interface changée, pas supprimée).

@@ -133,8 +133,8 @@ Décisions (2026-12-10)
 
 Étape 4 (PostgreSQL) faite (2026-12-10, même PR)
 ------------------------------------------------
-- Privé src/sql/postgresqlTypes.hpp : OID, encode(Value, OID attendu) -> binaire ou nullopt (texte : chaînes,
-  types non pris en charge, entiers hors limites -> erreur du serveur), decode(OID, données) en binaire,
+- Privé internal-inc/sql/detail/postgresqlTypes.hpp : OID, encode(Value, OID attendu) -> binaire ou nullopt (texte :
+  chaînes, types non pris en charge, entiers hors limites -> erreur du serveur), decode(OID, données) en binaire,
   decodeText (texte : timestamp / timestamptz en DateTime UTC, bytea \x... en Bytes, le reste en texte).
 - doPrepare : PQdescribePrepared après PQprepare -> types des paramètres et _binaryResult (toutes les colonnes
   décodables) ; PQsendQueryPrepared avec paramFormats par paramètre et resultFormat.

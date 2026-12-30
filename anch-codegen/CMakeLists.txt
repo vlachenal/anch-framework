@@ -7,5 +7,5 @@ if((ANCH_BUILD_XML AND ANCH_BUILD_XSD) OR ANCH_BUILD_OAS)
   set_target_properties(anch-codegen PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden)
-  target_include_directories(anch-codegen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inc)
+  target_include_directories(anch-codegen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/internal-inc)
 endif()

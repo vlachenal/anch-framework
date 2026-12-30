@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "generator.hpp"
+#include "oas/detail/generator.hpp"
 
 #ifdef ANCH_OAS_XSD
 #include <format>

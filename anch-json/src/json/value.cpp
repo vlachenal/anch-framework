@@ -30,7 +30,7 @@
 
 #include "json/json.hpp"
 
-#include "detail/pointer.hpp"
+#include "json/detail/pointer.hpp"
 
 using anch::json::Array;
 using anch::json::Field;

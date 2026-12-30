@@ -24,8 +24,8 @@
 #include <cstddef>
 #include <string>
 
-#include "detail/pointer.hpp"
-#include "detail/utf8.hpp"
+#include "json/detail/pointer.hpp"
+#include "json/detail/utf8.hpp"
 
 using anch::json::MappingError;
 using anch::json::ErrorCode;

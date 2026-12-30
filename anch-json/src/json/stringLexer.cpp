@@ -27,7 +27,7 @@
 #include "json/mappingError.hpp"
 #include "json/constants.hpp"
 
-#include "detail/utf8.hpp"
+#include "json/detail/utf8.hpp"
 
 using anch::json::ErrorCode;
 using anch::json::detail::utf8InBuffer;

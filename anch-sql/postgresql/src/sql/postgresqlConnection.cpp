@@ -22,7 +22,7 @@
 #include "sql/postgresqlConnection.hpp"
 #include "sql/postgresqlResultSet.hpp"
 #include "sql/postgresqlPreparedStatement.hpp"
-#include "postgresqlPipeline.hpp"
+#include "sql/detail/postgresqlPipeline.hpp"
 
 #include <charconv>
 #include <cstring>

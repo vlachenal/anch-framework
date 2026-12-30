@@ -18,7 +18,7 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-#include "detail.hpp"
+#include "msg/stomp/detail.hpp"
 
 namespace anch::msg::stomp::detail {
 

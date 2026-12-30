@@ -19,8 +19,8 @@
 */
 #include "val/regex.hpp"
 
-#include "regex/program.hpp"
-#include "regex/search.hpp"
+#include "val/detail/regex/program.hpp"
+#include "val/detail/regex/search.hpp"
 
 using anch::val::Regex;
 

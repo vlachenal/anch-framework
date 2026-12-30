@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "response.hpp"
+#include "oas/detail/validation/response.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,8 +27,8 @@
 #include "json/mappingError.hpp"
 #include "json/mappingOptions.hpp"
 
-#include "evaluation.hpp"
-#include "values.hpp"
+#include "oas/detail/validation/evaluation.hpp"
+#include "oas/detail/validation/values.hpp"
 
 using anch::json::Array;
 using anch::json::Field;

@@ -57,6 +57,7 @@ endif()
 # time +
 if(ANCH_MSG_STOMP)
   anch_add_executable(anch-msg-stomp-frame-test SOURCES testStompFrame.cpp LIBS anch::msg-stomp anch::ut)
+  target_include_directories(anch-msg-stomp-frame-test PRIVATE ../stomp/internal-inc)
   foreach(test IN ITEMS round-trip incremental invalid)
     add_test(NAME msg-stomp-frame-${test} COMMAND anch-msg-stomp-frame-test -t msg-stomp-frame-${test})
   endforeach()

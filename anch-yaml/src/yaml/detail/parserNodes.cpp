@@ -17,7 +17,7 @@
   You should have received a copy of the GNU Lesser General Public License
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
-#include "parser.hpp"
+#include "yaml/detail/parser.hpp"
 
 using anch::yaml::ErrorCode;
 using anch::yaml::EventType;

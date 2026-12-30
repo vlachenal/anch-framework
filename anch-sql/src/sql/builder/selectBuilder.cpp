@@ -19,7 +19,7 @@
 */
 #include "sql/builder/selectBuilder.hpp"
 
-#include "parametersMerge.hpp"
+#include "sql/detail/parametersMerge.hpp"
 
 using anch::sql::SelectBuilder;
 using anch::sql::FieldsBuilder;

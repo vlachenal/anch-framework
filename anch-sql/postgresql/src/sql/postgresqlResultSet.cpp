@@ -21,8 +21,8 @@
 
 #include "sql/postgresqlResultSet.hpp"
 #include "sql/postgresqlConnection.hpp"
-#include "postgresqlTypes.hpp"
-#include "postgresqlPipeline.hpp"
+#include "sql/detail/postgresqlTypes.hpp"
+#include "sql/detail/postgresqlPipeline.hpp"
 
 #include <stdexcept>
 

@@ -3,7 +3,7 @@ anch_add_library(anch-xsd
   PUBLIC_DEPS anch::xml)
 # C++ names, literals and comments of the generated code (internal anch-codegen) +
 target_sources(anch-xsd PRIVATE $<TARGET_OBJECTS:anch-codegen>)
-target_include_directories(anch-xsd PRIVATE ${PROJECT_SOURCE_DIR}/anch-codegen/inc)
+target_include_directories(anch-xsd PRIVATE ${PROJECT_SOURCE_DIR}/anch-codegen/internal-inc)
 # C++ names, literals and comments of the generated code (internal anch-codegen) -
 
 # Models generator +

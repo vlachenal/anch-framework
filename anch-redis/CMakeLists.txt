@@ -14,7 +14,7 @@ if((ANCH_BUILD_MSG AND ANCH_MSG_REDIS) OR (ANCH_BUILD_CACHE AND ANCH_CACHE_REDIS
     set_target_properties(anch-redis-client PROPERTIES
       POSITION_INDEPENDENT_CODE ON
       CXX_VISIBILITY_PRESET hidden)
-    target_include_directories(anch-redis-client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inc)
+    target_include_directories(anch-redis-client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/internal-inc)
     target_link_libraries(anch-redis-client PRIVATE anch::network anch::crypto anch::log PkgConfig::Hiredis)
   else()
     message(STATUS "hiredis not found: Redis drivers (anch-msg-redis, anch-cache-redis) are not built")

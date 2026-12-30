@@ -61,6 +61,9 @@ endfunction()
 # Creates <target> with an anch::<export name> alias, and registers its installation
 # (library, headers in ${CMAKE_INSTALL_INCLUDEDIR}/anch, and AnchTargets export set).
 #
+# The internal-inc directory which is beside an include directory has the internal headers: only the sources of the
+# library can include them, and they are not installed.
+#
 # Compiled libraries are built with hidden symbols visibility: only classes, functions and
 # variables marked with the <TARGET>_EXPORT macro (ANCH_CONF_EXPORT for anch-conf, ...)
 # are exported. The macro is defined in the generated "<target>-export.hpp" header.
@@ -130,6 +133,14 @@ function(anch_add_library target)
   target_include_directories(${target} ${scope}
     ${build_includes}
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/anch>)
+  if(NOT ARG_HEADER_ONLY)
+    foreach(dir IN LISTS include_dirs)
+      cmake_path(REPLACE_FILENAME dir internal-inc OUTPUT_VARIABLE internal_dir)
+      if(IS_DIRECTORY ${internal_dir})
+        target_include_directories(${target} PRIVATE ${internal_dir})
+      endif()
+    endforeach()
+  endif()
   target_link_libraries(${target} ${scope} ${ARG_PUBLIC_DEPS})
   target_compile_definitions(${target} ${scope} ${ANCH_PLATFORM_DEFINITION} ${ARG_PUBLIC_DEFINITIONS})
 

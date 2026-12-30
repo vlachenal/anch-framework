@@ -21,7 +21,7 @@
 
 #include <sstream>
 
-#include "detail/compiled.hpp"
+#include "xsd/detail/compiled.hpp"
 #include "xml/mappingError.hpp"
 #include "xml/readerContext.hpp"
 

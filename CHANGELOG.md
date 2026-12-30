@@ -14,6 +14,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 
 ### Breaking changes
 
+- anch-msg-stomp, anch-cache-memcached: `msg/stompFrame.hpp` (`anch::msg::stomp::Frame` and `FrameParser`) and
+  `cache/memcachedProtocol.hpp` (`anch::cache::memcached::Response`, ...) are not installed any more: only the drivers
+  need them.
 - anch-val: `anch::val::pattern` uses `anch::val::Regex` by default, instead of `std::regex`. As before,
   `anch::val::setPatternCompiler` plugs another engine.
   - Patterns and values are made of characters, not of bytes: `^.$` matches `é`, `[à-ý]` is a range of characters, and

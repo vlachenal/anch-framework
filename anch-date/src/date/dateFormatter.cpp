@@ -30,7 +30,7 @@
 #include <string_view>
 
 #include "date/fmt/iDatePartFormatter.hpp"
-#include "detail.hpp"
+#include "date/detail.hpp"
 
 using anch::date::DateTime;
 using anch::date::DateFormatter;
