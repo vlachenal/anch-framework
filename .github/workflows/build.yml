@@ -115,7 +115,8 @@ jobs:
 
   ubuntu:
     # Minimal supported toolchain: GCC 13 (Ubuntu 24.04 LTS). Without MySQL and PostgreSQL drivers (no server) and
-    # without anch-rest RPC libraries (Protobuf, gRPC and Thrift packages are not installed: libraries are skipped)
+    # without anch-rest RPC libraries (Protobuf, gRPC and Thrift packages are not installed: libraries are skipped).
+    # librabbitmq-dev is too old (0.11): it is installed to check that the anch-msg RabbitMQ driver is skipped
     name: GCC 13 release (Ubuntu 24.04 LTS)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -123,7 +124,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev tzdata memcached
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev librabbitmq-dev tzdata memcached
 
       - uses: actions/checkout@v7
 

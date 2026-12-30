@@ -60,7 +60,7 @@ option(ANCH_CODEC_CSV "Build anch-codec CSV plugin (anch-codec-csv, needs anch-c
 option(ANCH_CODEC_XML "Build anch-codec XML plugin (anch-codec-xml, needs anch-xml)" ON)
 option(ANCH_CODEC_PROTOBUF "Build anch-codec Protocol Buffers plugin (disabled when Protobuf is not found)" ON)
 option(ANCH_CODEC_THRIFT "Build anch-codec Apache Thrift plugin (disabled when Thrift or Boost is not found)" ON)
-option(ANCH_MSG_RABBITMQ "Build anch-msg RabbitMQ driver (disabled when librabbitmq-c is not found)" ON)
+option(ANCH_MSG_RABBITMQ "Build anch-msg RabbitMQ driver (disabled when librabbitmq-c >= 0.14 is not found)" ON)
 option(ANCH_MSG_STOMP "Build anch-msg STOMP driver (RabbitMQ, ActiveMQ, Artemis)" ON)
 option(ANCH_MSG_KAFKA "Build anch-msg Kafka driver (disabled when librdkafka is not found)" ON)
 option(ANCH_MSG_REDIS "Build anch-msg Redis streams driver (disabled when hiredis is not found)" ON)

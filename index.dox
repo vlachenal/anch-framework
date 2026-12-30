@@ -57,8 +57,8 @@
  * - anch-rest nginx module: nginx sources (built with \c --with-threads )
  * - anch-rest Protobuf codecs and RPC: Protobuf (and gRPC for the gRPC server), built when they are found
  * - anch-rest Thrift codecs and RPC: Thrift and Boost headers, built when they are found
- * - anch-msg drivers: librabbitmq-c (RabbitMQ), librdkafka (Kafka) and hiredis (Redis streams), built when they are
- *   found (the STOMP driver has no external dependency)
+ * - anch-msg drivers: librabbitmq-c 0.14 or later (RabbitMQ), librdkafka (Kafka) and hiredis (Redis streams), built
+ *   when they are found (the STOMP driver has no external dependency)
  * - anch-cache Redis driver: hiredis, built when it is found (the memcached driver has no external dependency)
  *
  * \section install_sec Installation

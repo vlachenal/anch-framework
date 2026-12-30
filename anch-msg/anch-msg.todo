@@ -360,6 +360,9 @@ fournisseur est choisi par configuration à l'exécution.
 - RabbitMQ : horodatage en nanosecondes dans l'en-tête x-anch-timestamp (timestamp AMQP en secondes) ; amqps ajouté
   ensuite (voir « Compléments RabbitMQ ») ; DELAY absent.
 - librabbitmq-c trouvée par pkg-config : le paquet CMake d'Arch Linux référence une bibliothèque statique absente.
+  0.14 au moins (2026-12-30) : en-têtes dans rabbitmq-c/ depuis la 0.12, autorités de confiance du système
+  (amqp_ssl_socket_enable_default_verify_paths, sans tls-ca) depuis la 0.14. Ubuntu 24.04 et Debian 12 ont la 0.11 :
+  le pilote est ignoré.
 
 Compléments RabbitMQ (validés le 2026-12-04)
 --------------------------------------------
