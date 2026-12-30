@@ -33,13 +33,17 @@ using anch::crypto::experimental::SHA1;
 template class anch::crypto::experimental::Hash<20,64>;
 
 
-typedef union {
-  /*! Bytes */
-  uint8_t bytes[64];
+namespace {
 
-  /*! Words */
-  uint32_t words[16];
-} SHA1Chunk;
+  union SHA1Chunk {
+    /*! Bytes */
+    uint8_t bytes[64];
+
+    /*! Words */
+    uint32_t words[16];
+  };
+
+}
 
 // Functions +
 /*!

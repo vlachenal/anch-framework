@@ -36,18 +36,6 @@
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
 
-using anch::crypto::ClientCertificate;
-using anch::crypto::TlsContext;
-using anch::crypto::TlsError;
-using anch::crypto::TlsException;
-using anch::crypto::TlsOptions;
-using anch::crypto::TlsProvider;
-using anch::crypto::TlsResult;
-using anch::crypto::TlsSession;
-using anch::crypto::TlsStatus;
-using anch::crypto::TlsTransport;
-using anch::crypto::TlsVersion;
-
 namespace anch::crypto::openssl::detail {
 
   /*!

@@ -138,19 +138,19 @@ namespace anch::crypto::experimental {
 
   };
 
-}
+  /*!
+   * Ouput stream operator definition for every hash algorithm.\n
+   * This function preserves the formatting flags.
+   *
+   * \param out The output stream
+   * \param hash The hash
+   *
+   * \return The output stream
+   */
+  template<std::size_t O, std::size_t B>
+  std::ostream&
+  operator<<(std::ostream& out, const anch::crypto::experimental::Hash<O,B>& hash);
 
-/*!
- * Ouput stream operator definition for every hash algorithm.\n
- * This function preserves the formatting flags.
- *
- * \param out The output stream
- * \param hash The hash
- *
- * \return The output stream
- */
-template<std::size_t O, std::size_t B>
-std::ostream&
-operator << (std::ostream& out, const anch::crypto::experimental::Hash<O,B>& hash);
+}
 
 #include "crypto/experimental/hash/impl/hash.hpp"

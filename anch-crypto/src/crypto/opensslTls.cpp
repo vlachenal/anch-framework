@@ -527,6 +527,7 @@ namespace anch::crypto::openssl::detail {
 
 }
 
+using anch::crypto::TlsProvider;
 using anch::crypto::openssl::detail::OpenSslProvider;
 
 std::shared_ptr<TlsProvider>

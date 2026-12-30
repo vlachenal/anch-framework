@@ -44,10 +44,6 @@
 #include <vector>
 #include <sys/time.h>
 
-using anch::msg::Capability;
-using anch::msg::ConnectionConfiguration;
-using anch::msg::MsgException;
-
 namespace anch::msg::rabbitmq::detail {
 
   using anch::msg::driver::DELIVERIES_HEADER;

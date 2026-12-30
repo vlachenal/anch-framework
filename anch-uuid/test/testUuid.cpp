@@ -19,8 +19,10 @@
 */
 #include "uuid.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <chrono>
 #include <list>
@@ -39,6 +41,21 @@
 #include "ut/threadErrors.hpp"
 
 using anch::UUID;
+
+namespace shop {
+
+  /*! Object of an application */
+  struct Order {
+    UUID id;
+  };
+
+  /*! Output operator of the application: it hides the ones of the enclosing namespaces */
+  std::ostream&
+  operator<<(std::ostream& out, const Order& order) {
+    return out << "order " << order.id;
+  }
+
+}
 
 void
 testUUIDPerf() {
@@ -326,6 +343,25 @@ testUUIDV7Monotonic() {
   anch::ut::assertThat(all.size() == static_cast<std::size_t>(nbThreads * nb), "Timestamp and counter should be unique ; found {} / {}", all.size(), nbThreads * nb);
 }
 
+/*!
+ * The output operator is in the namespace of \c UUID : it is found from any other namespace (application, \c std )
+ */
+void
+testUUIDStream() {
+  const UUID uuid("01234567-89ab-4def-9123-456789abcdef");
+  std::ostringstream out;
+  out << 255 << ' ' << uuid << ' ' << 255;
+  anch::ut::assertThat(out.str() == "255 01234567-89ab-4def-9123-456789abcdef 255", "Formatting flags: found {}", out.str());
+  out.str("");
+  out << shop::Order{uuid};
+  anch::ut::assertThat(out.str() == "order 01234567-89ab-4def-9123-456789abcdef", "Namespace of an application: found {}", out.str());
+  out.str("");
+  const std::vector<UUID> uuids = {uuid, UUID()};
+  std::copy(uuids.begin(), uuids.end(), std::ostream_iterator<UUID>(out, ";"));
+  anch::ut::assertThat(out.str() == "01234567-89ab-4def-9123-456789abcdef;00000000-0000-0000-0000-000000000000;",
+		       "Standard library: found {}", out.str());
+}
+
 void
 testUUIDValueType() {
   static_assert(sizeof(UUID) == 16, "UUID should be 16 bytes");
@@ -373,6 +409,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("uuid-random-format", testUUIDRandomFormat)
     .add("uuid-utc-timestamp", testUUIDUtcTimestamp)
     .add("uuid-v7-monotonic", testUUIDV7Monotonic)
+    .add("uuid-stream", testUUIDStream)
     .add("uuid-value-type", testUUIDValueType)
     .add("uuid-provider-concurrency", testUUIDProviderConcurrency)
     .add("uuid-perf", testUUIDPerf)

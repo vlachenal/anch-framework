@@ -37,6 +37,21 @@
 
 using anch::crypto::experimental::MD5;
 
+namespace shop {
+
+  /*! Object of an application */
+  struct File {
+    MD5 hash;
+  };
+
+  /*! Output operator of the application: it hides the ones of the enclosing namespaces */
+  std::ostream&
+  operator<<(std::ostream& out, const File& file) {
+    return out << "file " << file.hash;
+  }
+
+}
+
 
 // Wikipedia example algorithm +
 /*
@@ -402,6 +417,16 @@ testChunks() {
   }
 }
 
+/*!
+ * The output operator is in the namespace of the hashes: it is found from any other namespace
+ */
+void
+testStream() {
+  std::ostringstream out;
+  out << shop::File{MD5("abc")} << ' ' << 255;
+  anch::ut::assertThat(out.str() == "file 900150983cd24fb0d6963f7d28e17f72 255", "Found {}", out.str());
+}
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -411,5 +436,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("md5-1Ma", testMillionA)
     .add("md5-file", testFile)
     .add("md5-chunks", testChunks)
+    .add("md5-stream", testStream)
     ;
 }

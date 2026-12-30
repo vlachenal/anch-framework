@@ -52,7 +52,7 @@ anch::cli::bindFalse(bool& dest) {
 }
 
 template<typename T>
-void
+static void
 setNum(T& dest, const std::string& val) {
   std::expected<T, std::errc> value = anch::tryConvert<T>(val);
   if(!value) {

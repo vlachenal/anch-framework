@@ -20,6 +20,9 @@
 
 #include "msg/rabbitmq/detail.hpp"
 
+using anch::msg::Capability;
+using anch::msg::ConnectionConfiguration;
+
 namespace anch::msg::rabbitmq::detail {
 
   amqp_bytes_t

@@ -20,6 +20,8 @@
 
 #include "rest/multipart/detail.hpp"
 
+using anch::codec::MediaType;
+
 namespace anch::rest::detail::multipart {
 
   std::string_view

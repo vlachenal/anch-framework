@@ -443,6 +443,19 @@ namespace anch {
 
   };
 
+  /*!
+   * Ouput stream operator definition for UUID.\n
+   * This function preserves the formatting flags.
+   *
+   * \param out The output stream
+   * \param uuid The UUID
+   *
+   * \return The output stream
+   */
+  template<class CharT, class Traits>
+  std::basic_ostream<CharT, Traits>&
+  operator<<(std::basic_ostream<CharT, Traits>& out, const anch::UUID& uuid);
+
 }
 
 /*!
@@ -463,18 +476,5 @@ struct std::hash<anch::UUID> {
    */
   std::size_t operator()(const anch::UUID& uuid) const noexcept;
 };
-
-/*!
- * Ouput stream operator definition for UUID.\n
- * This function preserves the formatting flags.
- *
- * \param out The output stream
- * \param uuid The UUID
- *
- * \return The output stream
- */
-template<class CharT, class Traits>
-std::basic_ostream<CharT, Traits>&
-operator<<(std::basic_ostream<CharT, Traits>& out, const anch::UUID& uuid);
 
 #include "impl/uuid.hpp"

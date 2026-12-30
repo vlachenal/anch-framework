@@ -125,7 +125,7 @@ Section::getValue(const std::string& path) const {
 }
 
 template<typename T>
-void
+static void
 toNumber(const std::string val, T& num) {
   std::expected<T, std::errc> res = anch::tryConvert<T>(val);
   if(!res) {

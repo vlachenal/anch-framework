@@ -42,10 +42,6 @@
 #include <string>
 #include <vector>
 
-using anch::msg::Capability;
-using anch::msg::ConnectionConfiguration;
-using anch::msg::MsgException;
-
 namespace anch::msg::redis::detail {
 
   /*! Field: stream of a dead letter message */

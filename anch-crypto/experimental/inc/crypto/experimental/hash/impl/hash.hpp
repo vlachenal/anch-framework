@@ -61,16 +61,16 @@ namespace anch::crypto::experimental {
     return digest();
   }
 
-}
-
-template<std::size_t O, std::size_t B>
-std::ostream&
-operator << (std::ostream& out, const anch::crypto::experimental::Hash<O,B>& hash) {
-  std::ios_base::fmtflags flags = out.flags(); // Save current flags
-  out << std::hex;
-  for(const uint8_t& byte : hash.digest()) {
-    out << std::setfill('0') << std::setw(2) << static_cast<uint16_t>(byte);
+  template<std::size_t O, std::size_t B>
+  std::ostream&
+  operator<<(std::ostream& out, const anch::crypto::experimental::Hash<O,B>& hash) {
+    std::ios_base::fmtflags flags = out.flags(); // Save current flags
+    out << std::hex;
+    for(const uint8_t& byte : hash.digest()) {
+      out << std::setfill('0') << std::setw(2) << static_cast<uint16_t>(byte);
+    }
+    out.flags(flags); // Restore flags
+    return out;
   }
-  out.flags(flags); // Restore flags
-  return out;
+
 }

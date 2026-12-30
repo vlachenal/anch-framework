@@ -35,22 +35,14 @@
 #include <smmintrin.h>
 #endif
 
-#if !defined (ALIGN16)
-# if defined (__GNUC__)
-# define ALIGN16 __attribute__ ( (aligned (16)))
-# else
-# define ALIGN16 __declspec (align (16))
-# endif
-#endif
-
 
 namespace anch::crypto::experimental {
 
 #ifdef ANCH_CPU_AES
   template<std::size_t S>
   struct AesniKey {
-    ALIGN16 __m128i cipherKey[S];
-    ALIGN16 __m128i decipherKey[S];
+    alignas(16) __m128i cipherKey[S];
+    alignas(16) __m128i decipherKey[S];
   };
 #endif
 
@@ -388,9 +380,9 @@ namespace anch::crypto::experimental {
   AES<K,R>::aesniCipher(const std::array<uint8_t,16>& input, std::array<uint8_t,16>& output) {
     __m128i tmp;
     std::size_t j;
-    ALIGN16 uint8_t in[16];
+    alignas(16) uint8_t in[16];
     std::memcpy(in, input.data(), 16);
-    ALIGN16 __m128i out/*[2]*/;
+    alignas(16) __m128i out/*[2]*/;
     /*for(std::size_t i = 0 ; i < 2 ; ++i) {
       tmp = _mm_loadu_si128(&(reinterpret_cast<__m128i*>(in)[i]));
       tmp = _mm_xor_si128(tmp, _expKey.hwKey.cipherKey[0]);
@@ -415,9 +407,9 @@ namespace anch::crypto::experimental {
   AES<K,R>::aesniDecipher(const std::array<uint8_t,16>& input, std::array<uint8_t,16>& output) {
     __m128i tmp;
     std::size_t j;
-    ALIGN16 uint8_t in[16];
+    alignas(16) uint8_t in[16];
     std::memcpy(in, input.data(), 16);
-    ALIGN16 __m128i out/*[2]*/;
+    alignas(16) __m128i out/*[2]*/;
     /*for(std::size_t i = 0 ; i < 2 ; ++i) {
       tmp = _mm_loadu_si128(&(reinterpret_cast<__m128i*>(in)[i]));
       tmp = _mm_xor_si128(tmp, _expKey.hwKey.decipherKey[0]);

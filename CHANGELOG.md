@@ -22,6 +22,7 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `sql/postgresqlResultSet.hpp`, `sql/sqlite3PreparedStatement.hpp`, `sql/sqlite3ResultSet.hpp`) are not installed any
   more, and their classes are not exported: use `sql/preparedStatement.hpp` and `sql/resultSet.hpp`. The headers of the
   connections do not change.
+- anch-crypto (experimental): `crypto/experimental/cipher/aes.hpp` does not define the macro `ALIGN16` any more.
 - anch-val: `anch::val::pattern` uses `anch::val::Regex` by default, instead of `std::regex`. As before,
   `anch::val::setPatternCompiler` plugs another engine.
   - Patterns and values are made of characters, not of bytes: `^.$` matches `é`, `[à-ý]` is a range of characters, and
@@ -70,6 +71,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: a `\0` character after the value was taken for the end of the document, and what followed it was ignored.
   It is now refused (`INVALID_FORMAT`), as the XML and YAML readers do. A `std::ispanstream` built directly from a
   string literal contains the `\0` which ends the literal: build it from a `std::string_view`.
+- anch-uuid, anch-crypto (experimental): the `<<` operators of `anch::UUID` and of the hashes were in the global
+  namespace. They were not found from a namespace which has other `<<` operators: `logger.info("id: ", uuid)`
+  (anch-log) and `std::ostream_iterator<anch::UUID>` did not compile. They are now in the namespaces of their classes.
+- anch-ini, anch-cli: two internal functions were in the global namespace (`toNumber`, `setNum`). With the static
+  libraries, a function of the application with the same name and parameters could replace them, and values were wrong.
 - anch-json: the messages of `MappingError` could contain bytes which are not UTF-8 (character of the input cut in the
   middle, or invalid input), so they could not be written in a JSON response or stored in a database. They now quote
   whole characters, and U+FFFD in place of the invalid bytes.
