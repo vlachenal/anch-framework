@@ -477,6 +477,11 @@ testFields() {
 }
 
 void
+testQueriesPipeline() {
+  testStmtPipeline(*dbCon);
+}
+
+void
 testBatches() {
   testStmtBatches(*dbCon);
 }
@@ -661,6 +666,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("17-builder-query", testBuilder)
     .add("18-stmt-fields", testFields)
     .add("18-stmt-batches", testBatches)
+    .add("18-stmt-pipeline", testQueriesPipeline)
     .add("19-stmt-lists", testLists)
     .add("20-stmt-dates", testDates)
     .add("21-stmt-uuids", testUuids)

@@ -208,6 +208,20 @@ namespace anch::sql {
      */
     virtual uint64_t executeBatch(PreparedStatement& stmt, const std::function<bool()>& next, bool commit) override;
 
+    /*!
+     * Execute the queries in one round trip (pipeline), with the \c START \c TRANSACTION when the transaction begins
+     * with them
+     *
+     * \param queries the queries
+     * \param commit the pipeline has its own transaction: its \c COMMIT is sent with the queries when none of them
+     *        gives rows, otherwise after the rows have been read (an error while reading them cancels the changes)
+     *
+     * \throw SqlException any error (the queries after the failing one have not been executed)
+     *
+     * \since 0.6
+     */
+    virtual void executePipeline(std::span<anch::sql::PipelineQuery* const> queries, bool commit) override;
+
   private:
     /*!
      * Send the \c START \c TRANSACTION alone before a statement which can not be sent with it (statement without

@@ -176,6 +176,20 @@ main(void) {
     dbCon.queryEach<Person>(select, [](Person&& person) { std::cout << "Read " << person._firstName << std::endl; });
     std::vector<int64_t> ids = dbCon.queryList<int64_t>("SELECT id FROM T_Test ORDER BY id");
     //! [rows]
+
+    //! [pipeline]
+    // One round trip with PostgreSQL ; the results are in the order of the queries
+    auto [person, homonyms, count] = dbCon.pipeline(
+      anch::sql::one<Person>(select + " WHERE id = :id", {{"id", 2}}),
+      anch::sql::list<Person>(select + " WHERE first_name = :name", {{"name", "George"}}),
+      anch::sql::one<int64_t>("SELECT COUNT(*) FROM T_Test"));
+    // Changes: in the current transaction, otherwise all or nothing
+    auto [updated, deleted] = dbCon.pipeline(
+      anch::sql::execute("UPDATE T_Test SET email = :email WHERE id = :id", {{"email", "george@example.com"}, {"id", 2}}),
+      anch::sql::execute("DELETE FROM T_Test WHERE first_name = :name", {{"name", "Nobody"}}));
+    //! [pipeline]
+    std::cout << (person ? person->_firstName : "Nobody") << ", " << homonyms.size() << " homonyms, " << count.value_or(0)
+	      << " persons, " << updated << " updated, " << deleted << " deleted" << std::endl;
     std::cout << all.size() << " persons, " << ids.size() << " identifiers, George " << (george ? "found" : "not found") << std::endl;
 
     std::cout << "Execute 'SELECT id,first_name,last_name,birth_date,email FROM T_Test' with per row result handling" << std::endl;

@@ -339,6 +339,113 @@ testStmtBatches(anch::sql::Connection& conn) {
 }
 
 /*!
+ * Queries executed together ( \c Connection::pipeline )
+ */
+inline void
+testStmtPipeline(anch::sql::Connection& conn) {
+  using anch::sql::execute;
+  using anch::sql::list;
+  using anch::sql::one;
+  const std::string insert = "INSERT INTO T_Test (first_name,last_name,birth_date) VALUES (:first,'Chained',:birth)";
+  const std::string count = "SELECT COUNT(*) FROM T_Test WHERE last_name = 'Chained'";
+  const std::string byId = "SELECT first_name FROM T_Test WHERE id = :id";
+  const auto check = [&conn, &count](int64_t expected, std::string_view what) {
+    const int64_t rows = countRows(conn, count);
+    anch::ut::assertThat(rows == expected && conn.isValid(), "{}: {} rows instead of {}", what, rows, expected);
+  };
+  const auto expectError = [&conn](std::function<void()> func, const std::string& msg) {
+    try {
+      func();
+    } catch(const anch::sql::SqlException& e) {
+      anch::ut::assertThat(e.isOK() && conn.isValid(), "{}: error should not be fatal: {}", msg, e.what());
+      return;
+    }
+    anch::ut::fail(msg);
+  };
+  // Reads: row, rows, no row, same query with other parameters, without parameter
+  for(int i = 0 ; i < 2 ; ++i) { // prepared, then cached statements
+    const auto [george, names, nobody, john, ids, nb] = conn.pipeline(
+      one<TestPerson>("SELECT id,first_name AS firstName,last_name AS lastName,birth_date AS birthDate,email FROM T_Test WHERE id = :id",
+		      {{"id", 2}}),
+      list<std::string>("SELECT first_name FROM T_Test WHERE id IN (:ids) ORDER BY id", {{"ids", std::vector<int64_t>{1, 2, 3}}}),
+      one<std::string>(byId, {{"id", -1}}),
+      one<std::string>(byId, {{"id", 1}}),
+      list<int64_t>("SELECT id FROM T_Test WHERE id < 5 ORDER BY id"),
+      one<int64_t>("SELECT COUNT(*) FROM T_Test WHERE id < 5"));
+    anch::ut::assertThat(george && george->firstName == "George", "George expected: '{}'", george ? george->firstName : "none");
+    anch::ut::assertTrue(names == std::vector<std::string>{"John", "George", "Jesus"}, "3 names expected");
+    anch::ut::assertThat(!nobody && john == "John", "John expected: '{}'", john.value_or("none"));
+    anch::ut::assertTrue(ids == std::vector<int64_t>{1, 2, 3, 4} && nb == 4, "4 identifiers expected");
+  }
+  // List then value for the same parameter: the query changes
+  const std::string byNames = "SELECT id FROM T_Test WHERE first_name IN (:names) AND id < 5 ORDER BY id";
+  const auto [two, single, three] = conn.pipeline(list<int64_t>(byNames, {{"names", std::vector<std::string>{"John", "George"}}}),
+						  list<int64_t>(byNames, {{"names", "George"}}),
+						  list<int64_t>(byNames, {{"names", std::vector<std::string>{"John", "George", "Jesus"}}}));
+  anch::ut::assertTrue(two == std::vector<int64_t>{1, 2} && single == std::vector<int64_t>{2} && three == std::vector<int64_t>{1, 2, 3},
+		       "Lists of different sizes");
+  // Changes without transaction: committed together, seen by the next queries
+  const TestPerson person{.firstName = "Fields", .lastName = "Chained", .birthDate = anch::date::Date(2016, 3, 22),
+			  .email = std::nullopt};
+  const auto [first, second, rows] = conn.pipeline(
+    execute(insert, {{"first", "One"}, {"birth", "2016-03-22"}}),
+    execute("INSERT INTO T_Test (first_name,last_name,birth_date) VALUES (:firstName,:lastName,:birthDate)", anch::sql::fieldsOf(person)),
+    one<int64_t>(count));
+  anch::ut::assertThat(first == 1 && second == 1 && rows == 2, "2 rows expected: {} {} {}", first, second, rows.value_or(-1));
+  check(2, "Committed");
+  const auto [third, fourth] = conn.pipeline(execute(insert, {{"first", "Two"}, {"birth", "2016-03-22"}}),
+					     execute("DELETE FROM T_Test WHERE first_name IN ('One','Fields')"));
+  anch::ut::assertThat(third == 1 && fourth == 2, "1 and 2 rows expected: {} {}", third, fourth);
+  check(1, "Changes only");
+  // Error of a change, without transaction: nothing is kept
+  expectError([&conn, &insert]() {
+    conn.pipeline(execute(insert, {{"first", "Three"}, {"birth", "2016-03-22"}}),
+		  execute(insert, {{"first", "Four"}, {"birth", std::optional<std::string>()}}), // NOT NULL
+		  execute(insert, {{"first", "Five"}, {"birth", "2016-03-22"}}));
+  }, "Invalid change");
+  check(1, "Nothing kept after the error of a change");
+  // Error while reading rows, without transaction: nothing is kept
+  expectError([&conn, &insert]() {
+    conn.pipeline(execute(insert, {{"first", "Three"}, {"birth", "2016-03-22"}}), one<int64_t>("SELECT id FROM T_Test"),
+		  list<int64_t>("SELECT id FROM T_Test"));
+  }, "Several rows instead of one");
+  check(1, "Nothing kept after the error of a row");
+  expectError([&conn]() {
+    conn.pipeline(list<int64_t>("SELECT first_name FROM T_Test"), list<int64_t>("SELECT id FROM T_Test"));
+  }, "Name read as a number");
+  // Missing parameter
+  expectError([&conn, &byId]() {
+    conn.pipeline(one<std::string>(byId, {{"id", 1}}), one<std::string>(byId));
+  }, "Missing parameter");
+  // In a transaction, begun by the pipeline: the changes are part of it
+  conn.begin();
+  const auto [fifth, inside] = conn.pipeline(execute(insert, {{"first", "Three"}, {"birth", "2016-03-22"}}), one<int64_t>(count));
+  anch::ut::assertThat(fifth == 1 && inside == 2, "2 rows expected in the transaction: {}", inside.value_or(-1));
+  conn.pipeline(execute(insert, {{"first", "Four"}, {"birth", "2016-03-22"}}));
+  conn.rollback();
+  check(1, "Rolled back");
+  conn.begin();
+  conn.pipeline(one<int64_t>(count), execute(insert, {{"first", "Three"}, {"birth", "2016-03-22"}}));
+  conn.commit();
+  check(2, "Committed by the application");
+  // In a transaction: rolled back by the application after an error
+  conn.begin();
+  conn.pipeline(execute(insert, {{"first", "Four"}, {"birth", "2016-03-22"}}));
+  expectError([&conn, &insert]() {
+    conn.pipeline(execute(insert, {{"first", "Five"}, {"birth", std::optional<std::string>()}}), one<int64_t>("SELECT 1"));
+  }, "Invalid change in a transaction");
+  conn.rollback();
+  check(2, "Rolled back after an error");
+  // Cache smaller than the pipeline
+  const std::size_t size = conn.getStatementCacheSize();
+  conn.setStatementCacheSize(1);
+  const auto [a, b, c, d] = conn.pipeline(one<int64_t>("SELECT 1"), one<int64_t>("SELECT 2"), one<int64_t>("SELECT 3"), one<int64_t>("SELECT 1"));
+  anch::ut::assertThat(a == 1 && b == 2 && c == 3 && d == 1, "Small cache");
+  conn.setStatementCacheSize(size);
+  check(2, "End");
+}
+
+/*!
  * Lists: PostgreSQL arrays (IN rewritten in = ANY / <> ALL), expanded IN lists for other databases ; the statement is
  * prepared again when the bound lists change the query
  */

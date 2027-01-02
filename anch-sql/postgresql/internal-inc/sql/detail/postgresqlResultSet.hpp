@@ -59,6 +59,9 @@ namespace anch::sql {
 
     /*! Every result of the query has been read: the connection can be used again (pipeline of the query ended) */
     bool _ended;
+
+    /*! The pipeline is ended after the results of the query (it is the last one) */
+    bool _last;
     // Attributes -
 
     // Constructors +
@@ -67,8 +70,16 @@ namespace anch::sql {
      * \ref PostgreSQLResultSet constructor
      *
      * \param conn the PostgreSQL database connection
+     * \param last the query is the last one of its pipeline, or is not in a pipeline ; \c false when the pipeline is
+     *        ended by its owner
      */
-    PostgreSQLResultSet(PGconn* conn) noexcept;
+    PostgreSQLResultSet(PGconn* conn, bool last = true) noexcept;
+
+  private:
+    /*!
+     * End the pipeline of the query once its results have been read, unless its owner does it
+     */
+    void endPipeline() noexcept;
     // Constructors -
 
     // Destructor +

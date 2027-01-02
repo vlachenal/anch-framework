@@ -562,8 +562,8 @@ le BEGIN avec la première requête et le batch en un seul aller-retour).
 Points d'attention : gestion des erreurs en pipeline (PGRES_PIPELINE_ABORTED), nombre de lignes affectées,
 invalidation des requêtes préparées (invalidatesStatement), état de transaction au retour dans le pool.
 
-P3. Lectures enchaînées — lecture — priorité basse (prémisse fausse, partie C)
-------------------------------------------------------------------------------
+P3. Lectures enchaînées — lecture — fait : Connection::pipeline (anch-sql/pipeline.todo)
+----------------------------------------------------------------------------------------
 getDetails du bench enchaîne 3 SELECT (client, adresse, téléphones) : 3 allers-retours. Java aussi, et il
 reste plus rapide (239 contre 365 µs) : l'écart n'est pas expliqué par le nombre de requêtes.
 [2026-12-20] L'écart venait du défaut de configuration du banc (partie C) : le C++ est plus rapide que Java.

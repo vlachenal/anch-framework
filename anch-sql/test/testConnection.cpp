@@ -436,6 +436,60 @@ testBatchTransaction() {
   anch::ut::assertFalse(conn.isValid(), "Batch which can not be rolled back should invalidate connection");
 }
 
+/*!
+ * Queries executed one after the other (drivers without pipeline)
+ */
+void
+testPipeline() {
+  using anch::sql::execute;
+  using anch::sql::list;
+  using anch::sql::one;
+  MockConnection conn;
+  const std::string update = "UPDATE t SET a = :a";
+  const auto transactions = [](int begins, int commits, int rollbacks, std::string_view what) {
+    anch::ut::assertThat(calls.begins == begins && calls.commits == commits && calls.rollbacks == rollbacks,
+			 "{}: {} begins, {} commits, {} rollbacks", what, calls.begins, calls.commits, calls.rollbacks);
+  };
+  // Reads: no transaction
+  const auto [rows, texts] = conn.pipeline(list<int32_t>("SELECT a FROM t"), list<std::string>("SELECT a FROM t WHERE a = :a", {{"a", 1}}));
+  anch::ut::assertTrue(rows == std::vector<int32_t>{1, 1} && texts == std::vector<std::string>{"1", "1"}, "2 rows expected");
+  transactions(0, 0, 0, "Reads");
+  // One change: no transaction ; several queries with a change: own transaction
+  const auto [alone] = conn.pipeline(execute(update, {{"a", 1}}));
+  transactions(0, 0, 0, "One change");
+  const auto [changed, read] = conn.pipeline(execute(update, {{"a", 1}}), list<int32_t>("SELECT a FROM t"));
+  anch::ut::assertThat(alone == 1 && changed == 1 && read.size() == 2, "1 changed row and 2 rows expected");
+  transactions(1, 1, 0, "Change and read");
+  // Error of a row ( \c one reads only one row)
+  expectError([&]() { conn.pipeline(execute(update, {{"a", 1}}), one<int32_t>("SELECT a FROM t")); }, "Two rows instead of one");
+  transactions(2, 1, 1, "Error");
+  // In a transaction: part of it, rolled back by the application
+  conn.begin();
+  conn.pipeline(execute(update, {{"a", 1}}), execute(update, {{"a", 2}}));
+  transactions(3, 1, 1, "In a transaction");
+  expectError([&]() { conn.pipeline(execute(update), execute(update, {{"a", 2}})); }, "Missing parameter");
+  transactions(3, 1, 1, "Error in a transaction");
+  conn.commit();
+  transactions(3, 2, 1, "Committed");
+  // Commit error, rollback error: unknown state
+  conn._commitFailure = Failure::SQL;
+  conn._rollbackFailure = Failure::SQL;
+  expectError([&]() { conn.pipeline(execute(update, {{"a", 1}}), execute(update, {{"a", 2}})); }, "Commit should fail");
+  anch::ut::assertFalse(conn.isValid(), "Transaction which can not be rolled back should invalidate connection");
+  // Queries which ignore their result
+  class Ignored: public anch::sql::PipelineQuery {
+  public:
+    using Result = bool;
+    bool _update;
+    explicit Ignored(bool update): PipelineQuery("SELECT 1", [](PreparedStatement&) {}), _update(update) {}
+    virtual bool isUpdate() const noexcept override { return _update; }
+    bool take() const noexcept { return true; }
+  };
+  MockConnection other;
+  const auto [updated, ignored] = other.pipeline(Ignored(true), Ignored(false));
+  anch::ut::assertTrue(updated && ignored, "Results expected");
+}
+
 void
 testPreparedStatementErrors() {
   MockConnection conn;
@@ -1137,6 +1191,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("integers", testIntegers)
     .add("floatings-and-booleans", testFloatingsAndBooleans)
     .add("dates-and-bytes", testDatesAndBytes)
+    .add("pipeline", testPipeline)
     .add("rows", testRows)
     .add("offset-times", testOffsetTimes)
     .add("result-set-errors", testResultSetErrors)

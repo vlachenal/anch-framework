@@ -25,14 +25,18 @@
 #include <functional>
 #include <list>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 
 #include "sql/sqlException.hpp"
 #include "sql/resultSet.hpp"
 #include "sql/preparedStatement.hpp"
 #include "sql/rows.hpp"
+#include "sql/pipeline.hpp"
 
 
 namespace anch::sql {
@@ -126,6 +130,12 @@ namespace anch::sql {
 
     friend class PreparedStatement;
     friend class ResultSet;
+    /*! Queries of a pipeline read their rows as \ref queryOne */
+    template<anch::sql::Row T>
+    friend class OneQuery;
+    /*! Queries of a pipeline read their rows as \ref queryList */
+    template<anch::sql::Row T>
+    friend class ListQuery;
 
     // Attributes +
   protected:
@@ -579,6 +589,29 @@ namespace anch::sql {
     template<anch::sql::Row T, anch::Described U>
     void queryEach(const std::string& query, std::function<void(T&&)> rowHandler, const anch::sql::FieldsOf<U>& fields);
 
+    /*!
+     * Execute several queries together and read all their results. PostgreSQL executes them in one round trip (libpq
+     * pipeline mode) ; the other drivers execute them one after the other.
+     * \snippet{trimleft} anch-sql/examples/connection.cpp pipeline
+     *
+     * A query can not use the result of another one of the same pipeline. Every query is prepared (and cached).\n
+     * The queries are executed in order, and they are part of the current transaction. Without transaction, a pipeline
+     * of several queries which changes data ( \ref execute ) has its own one: an error leaves none of its changes.
+     *
+     * \tparam Q the queries types
+     *
+     * \param queries the queries: \ref one , \ref list , \ref execute
+     *
+     * \return the results, in the order of the queries: \c std::optional , \c std::vector , number of affected rows
+     *
+     * \throw SqlException the first error (the queries after the failing one are not executed)
+     *
+     * \since 0.6
+     */
+    template<anch::sql::PipelineItem... Q>
+    requires (sizeof...(Q) > 0)
+    std::tuple<typename Q::Result...> pipeline(Q... queries);
+
   protected:
     /*!
      * Execute SQL select query
@@ -654,6 +687,94 @@ namespace anch::sql {
     virtual uint64_t executeBatch(PreparedStatement& stmt, const std::function<bool()>& next, bool commit);
 
     /*!
+     * Execute the queries of a pipeline (default: one after the other ; a driver can send them together). The result
+     * of each query is given to it ( \ref PipelineQuery::read , \ref PipelineQuery::updated ).
+     *
+     * \param queries the queries
+     * \param commit the pipeline has its own transaction, to commit after the last query (the default implementation
+     *        calls \ref commit )
+     *
+     * \throw SqlException any error
+     *
+     * \since 0.6
+     */
+    virtual void executePipeline(std::span<anch::sql::PipelineQuery* const> queries, bool commit);
+
+    /*!
+     * \brief Prepared statement kept in the cache of its connection, and not given to another query, while this object
+     *        lives (drivers which execute several statements together)
+     *
+     * \author Vincent Lachenal
+     *
+     * \since 0.6
+     */
+    class StatementHold {
+
+      // Attributes +
+    private:
+      /*! The statement ( \c NULL once moved) */
+      PreparedStatement* _stmt;
+      // Attributes -
+
+      // Constructors +
+    public:
+      /*!
+       * \ref StatementHold constructor
+       *
+       * \param stmt the statement
+       */
+      explicit StatementHold(PreparedStatement& stmt) noexcept: _stmt(&stmt) {
+	++_stmt->_openResults;
+      }
+
+      /*!
+       * \ref StatementHold move constructor
+       *
+       * \param other the object which does not hold the statement any more
+       */
+      StatementHold(StatementHold&& other) noexcept: _stmt(std::exchange(other._stmt, nullptr)) {
+	// Nothing to do
+      }
+      // Constructors -
+
+      // Destructor +
+    public:
+      /*!
+       * \ref StatementHold destructor
+       */
+      ~StatementHold() noexcept {
+	if(_stmt != nullptr) {
+	  --_stmt->_openResults;
+	}
+      }
+      // Destructor -
+
+      // Methods +
+    public:
+      /*!
+       * Statement getter
+       *
+       * \return the statement
+       */
+      PreparedStatement& get() const noexcept {
+	return *_stmt;
+      }
+      // Methods -
+
+    };
+
+    /*!
+     * Attach a result set to this connection and to its statement, as \ref PreparedStatement::executeQuery does: its
+     * errors are reported to them (drivers which execute several statements together)
+     *
+     * \param res the result set
+     * \param stmt the statement
+     *
+     * \since 0.6
+     */
+    void attach(ResultSet& res, PreparedStatement& stmt) noexcept;
+
+    /*!
      * Begin the transaction on the database before a statement: call \ref sendStartTransaction before the first
      * statement of the transaction ; nothing to do otherwise
      *
@@ -677,6 +798,26 @@ namespace anch::sql {
      * \throw SqlException any error
      */
     uint64_t batch(PreparedStatement& stmt, const std::function<bool()>& next, bool single);
+
+    /*!
+     * Execute the queries of a pipeline: a pipeline which changes data has its own transaction when there is none
+     *
+     * \param queries the queries
+     *
+     * \throw SqlException any error
+     */
+    void runPipeline(std::span<anch::sql::PipelineQuery* const> queries);
+
+    /*!
+     * Execute statements which have their own transaction: it is rolled back after an error
+     *
+     * \param own the statements have their own transaction ; otherwise they are only executed
+     * \param statements the function which executes the statements and commits their transaction
+     *
+     * \return the result of the function
+     */
+    template<typename F>
+    auto ownTransaction(bool own, F&& statements) -> decltype(statements());
 
     /*!
      * Extract result set and delete it
@@ -841,3 +982,4 @@ namespace anch::sql {
 }
 
 #include "sql/impl/connection.hpp"
+#include "sql/impl/pipeline.hpp"

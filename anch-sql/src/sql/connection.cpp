@@ -19,7 +19,10 @@
 */
 #include "sql/connection.hpp"
 
+#include <algorithm>
+
 using anch::sql::Connection;
+using anch::sql::PipelineQuery;
 using anch::sql::ResultSet;
 using anch::sql::PreparedStatement;
 
@@ -200,19 +203,14 @@ Connection::executeBatch(PreparedStatement& stmt, const std::function<bool()>& n
   return nbRows;
 }
 
-uint64_t
-Connection::batch(PreparedStatement& stmt, const std::function<bool()>& next, bool single) {
-  const bool own = !_transaction && !single; // atomic batch: an error leaves none of its rows
+template<typename F>
+auto
+Connection::ownTransaction(bool own, F&& statements) -> decltype(statements()) {
   if(own) {
     startTransaction();
   }
   try {
-    uint64_t nbRows = guard([this, &stmt, &next, own]() { return executeBatch(stmt, next, own); });
-    if(own) { // committed by executeBatch
-      _transaction = false;
-      _begun = false;
-    }
-    return nbRows;
+    return guard(std::forward<F>(statements));
   } catch(...) {
     if(own) {
       try {
@@ -223,6 +221,56 @@ Connection::batch(PreparedStatement& stmt, const std::function<bool()>& next, bo
     }
     throw;
   }
+}
+
+uint64_t
+Connection::batch(PreparedStatement& stmt, const std::function<bool()>& next, bool single) {
+  const bool own = !_transaction && !single; // atomic batch: an error leaves none of its rows
+  return ownTransaction(own, [this, &stmt, &next, own]() {
+    const uint64_t nbRows = executeBatch(stmt, next, own);
+    if(own) { // committed by executeBatch
+      _transaction = false;
+      _begun = false;
+    }
+    return nbRows;
+  });
+}
+
+void
+Connection::executePipeline(std::span<PipelineQuery* const> queries, bool commit) {
+  for(PipelineQuery* query : queries) {
+    PreparedStatement& stmt = prepareStatement(query->getQuery());
+    query->bind(stmt);
+    if(query->isUpdate()) {
+      query->updated(stmt.executeUpdate());
+    } else {
+      query->read(stmt.executeQuery());
+    }
+  }
+  if(commit) {
+    this->commit();
+  }
+}
+
+void
+Connection::runPipeline(std::span<PipelineQuery* const> queries) {
+  // A statement is atomic: no transaction for only one
+  const bool own = !_transaction && queries.size() > 1
+    && std::ranges::any_of(queries, [](const PipelineQuery* query) { return query->isUpdate(); });
+  ownTransaction(own, [this, queries, own]() {
+    executePipeline(queries, own);
+    if(own) { // committed by executePipeline
+      _transaction = false;
+      _begun = false;
+    }
+  });
+}
+
+void
+Connection::attach(ResultSet& res, PreparedStatement& stmt) noexcept {
+  res._connection = this;
+  res._statement = &stmt;
+  ++stmt._openResults;
 }
 
 PreparedStatement&

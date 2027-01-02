@@ -79,6 +79,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   `anch::rest::oauth2::clientCredentialsProvider` are renewed in this way.
 - anch-rest: the streamed multipart bodies can be read again from their start, to follow a `307` or `308` redirection
   or to be sent with a new token.
+- anch-sql: `Connection::pipeline` executes several queries together (`anch::sql::one`, `anch::sql::list` and
+  `anch::sql::execute`) and returns their results in a `std::tuple`. With PostgreSQL, they take one round trip; the
+  other databases execute them one after the other. Without transaction, queries which change data are all kept or all
+  cancelled.
 - anch-network: `Socket::connect` accepts a maximum duration.
 - anch-json: `anch::json::writeString` (`json/writeString.hpp`) appends any text to a `std::string` as a JSON string.
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.

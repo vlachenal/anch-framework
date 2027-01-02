@@ -98,30 +98,44 @@ Pipeline::readCommand(const std::string& context) {
 }
 
 uint64_t
+Pipeline::readUpdate(PGresult*& error) {
+  sync();
+  uint64_t nbRows = 0;
+  PGresult* res = NULL;
+  while((res = PQgetResult(_conn)) != NULL) { // results of the query, ended by NULL
+    switch(PQresultStatus(res)) {
+    case PGRES_COMMAND_OK:
+    case PGRES_TUPLES_OK: // INSERT ... RETURNING
+      nbRows += anch::sql::postgresql::affectedRows(res); // 0 for START TRANSACTION and COMMIT
+      PQclear(res);
+      break;
+    case PGRES_PIPELINE_ABORTED: // not executed: a previous query has failed
+      PQclear(res);
+      break;
+    default:
+      if(error == NULL) {
+	error = res;
+      } else {
+	PQclear(res);
+      }
+    }
+  }
+  --_queries;
+  return nbRows;
+}
+
+void
+Pipeline::leaveResults() noexcept {
+  --_queries;
+}
+
+uint64_t
 Pipeline::finish(PGresult*& error) {
   _owner = false;
   sync();
   uint64_t nbRows = 0;
-  for( ; _queries > 0 ; --_queries) {
-    PGresult* res = NULL;
-    while((res = PQgetResult(_conn)) != NULL) { // results of a query, ended by NULL
-      switch(PQresultStatus(res)) {
-      case PGRES_COMMAND_OK:
-      case PGRES_TUPLES_OK: // INSERT ... RETURNING
-	nbRows += anch::sql::postgresql::affectedRows(res); // 0 for START TRANSACTION and COMMIT
-	PQclear(res);
-	break;
-      case PGRES_PIPELINE_ABORTED: // not executed: a previous query has failed
-	PQclear(res);
-	break;
-      default:
-	if(error == NULL) {
-	  error = res;
-	} else {
-	  PQclear(res);
-	}
-      }
-    }
+  while(_queries > 0) {
+    nbRows += readUpdate(error);
   }
   PGresult* res = PQgetResult(_conn);
   const bool synced = (PQresultStatus(res) == PGRES_PIPELINE_SYNC); // PQresultStatus(NULL) is PGRES_FATAL_ERROR

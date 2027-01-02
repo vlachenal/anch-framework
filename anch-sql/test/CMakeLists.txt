@@ -44,6 +44,7 @@ if(ANCH_SQL_MYSQL)
   add_test(NAME MySQL-builder-query COMMAND anch-mysql-test -t 17-builder-query)
   add_test(NAME MySQL-stmt-fields COMMAND anch-mysql-test -t 18-stmt-fields)
   add_test(NAME MySQL-stmt-batches COMMAND anch-mysql-test -t 18-stmt-batches)
+  add_test(NAME MySQL-stmt-pipeline COMMAND anch-mysql-test -t 18-stmt-pipeline)
   add_test(NAME MySQL-stmt-lists COMMAND anch-mysql-test -t 19-stmt-lists)
   add_test(NAME MySQL-stmt-dates COMMAND anch-mysql-test -t 20-stmt-dates)
   add_test(NAME MySQL-stmt-uuids COMMAND anch-mysql-test -t 21-stmt-uuids)
@@ -59,7 +60,7 @@ if(ANCH_SQL_MYSQL)
   # Tests share the database: they are not run in parallel (each test resets data before running)
   set_tests_properties(MySQL-query-manual-handling MySQL-query-row-result-handling MySQL-query-result-set-handling
     MySQL-insert MySQL-update MySQL-delete MySQL-query-stmt-row-result-handling MySQL-insert-stmt MySQL-update-stmt
-    MySQL-transactions MySQL-stmt-operators MySQL-stmt-null MySQL-sql-error MySQL-fatal-error MySQL-statement-cache MySQL-stmt-named MySQL-builder-query MySQL-stmt-fields MySQL-stmt-batches MySQL-stmt-lists MySQL-stmt-dates MySQL-stmt-uuids MySQL-stmt-time-points MySQL-stmt-result-types MySQL-stmt-native-types MySQL-stmt-rows MySQL-stmt-offset-times MySQL-stmt-long-and-out-of-range SQLConnectionFactoryMySQL
+    MySQL-transactions MySQL-stmt-operators MySQL-stmt-null MySQL-sql-error MySQL-fatal-error MySQL-statement-cache MySQL-stmt-named MySQL-builder-query MySQL-stmt-fields MySQL-stmt-batches MySQL-stmt-pipeline MySQL-stmt-lists MySQL-stmt-dates MySQL-stmt-uuids MySQL-stmt-time-points MySQL-stmt-result-types MySQL-stmt-native-types MySQL-stmt-rows MySQL-stmt-offset-times MySQL-stmt-long-and-out-of-range SQLConnectionFactoryMySQL
     SQLConnectionPoolMySQL
     PROPERTIES RESOURCE_LOCK anch_mysql)
 endif()
@@ -90,6 +91,7 @@ if(ANCH_SQL_POSTGRESQL)
   add_test(NAME PostgreSQL-builder-query COMMAND anch-postgresql-test -t 20-builder-query)
   add_test(NAME PostgreSQL-stmt-fields COMMAND anch-postgresql-test -t 21-stmt-fields)
   add_test(NAME PostgreSQL-stmt-batches COMMAND anch-postgresql-test -t 21-stmt-batches)
+  add_test(NAME PostgreSQL-stmt-pipeline COMMAND anch-postgresql-test -t 21-stmt-pipeline)
   add_test(NAME PostgreSQL-stmt-lists COMMAND anch-postgresql-test -t 22-stmt-lists)
   add_test(NAME PostgreSQL-stmt-dates COMMAND anch-postgresql-test -t 23-stmt-dates)
   add_test(NAME PostgreSQL-stmt-uuids COMMAND anch-postgresql-test -t 24-stmt-uuids)
@@ -101,6 +103,7 @@ if(ANCH_SQL_POSTGRESQL)
   add_test(NAME PostgreSQL-stmt-strings COMMAND anch-postgresql-test -t 29-stmt-strings)
   add_test(NAME PostgreSQL-pipeline COMMAND anch-postgresql-test -t 30-pipeline)
   add_test(NAME PostgreSQL-pipeline-batch COMMAND anch-postgresql-test -t 31-pipeline-batch)
+  add_test(NAME PostgreSQL-pipeline-queries COMMAND anch-postgresql-test -t 31-pipeline-queries)
   add_test(NAME PostgreSQL-stmt-out-of-range COMMAND anch-postgresql-test -t 32-stmt-out-of-range)
   add_test(NAME SQLConnectionFactoryPostgreSQL COMMAND anch-sql-connection-factory-test -t sql-factory-postgresql)
   add_test(NAME SQLConnectionPoolPostgreSQL COMMAND anch-sql-connection-factory-test -t sql-pool-postgresql)
@@ -109,7 +112,7 @@ if(ANCH_SQL_POSTGRESQL)
   set_tests_properties(PostgreSQL-query-manual-handling PostgreSQL-query-row-result-handling PostgreSQL-query-result-set-handling
     PostgreSQL-insert PostgreSQL-update PostgreSQL-delete PostgreSQL-query-stmt-row-result-handling PostgreSQL-insert-stmt
     PostgreSQL-update-stmt PostgreSQL-transactions PostgreSQL-stmt-operators PostgreSQL-stmt-null PostgreSQL-sql-error
-    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-connection-parameters PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-batches PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points PostgreSQL-stmt-result-types PostgreSQL-stmt-native-types PostgreSQL-stmt-rows PostgreSQL-stmt-offset-times PostgreSQL-stmt-strings PostgreSQL-pipeline PostgreSQL-pipeline-batch PostgreSQL-stmt-out-of-range SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
+    PostgreSQL-fatal-error PostgreSQL-statement-cache PostgreSQL-statement-cache-deallocate PostgreSQL-statement-invalidated PostgreSQL-connection-parameters PostgreSQL-stmt-named PostgreSQL-builder-query PostgreSQL-stmt-fields PostgreSQL-stmt-batches PostgreSQL-stmt-pipeline PostgreSQL-stmt-lists PostgreSQL-stmt-dates PostgreSQL-stmt-uuids PostgreSQL-stmt-time-points PostgreSQL-stmt-result-types PostgreSQL-stmt-native-types PostgreSQL-stmt-rows PostgreSQL-stmt-offset-times PostgreSQL-stmt-strings PostgreSQL-pipeline PostgreSQL-pipeline-batch PostgreSQL-pipeline-queries PostgreSQL-stmt-out-of-range SQLConnectionFactoryPostgreSQL SQLConnectionPoolPostgreSQL
     PROPERTIES RESOURCE_LOCK anch_pgsql)
 endif()
 
@@ -133,6 +136,7 @@ if(ANCH_SQL_SQLITE3)
   add_test(NAME SQLite3-builder-query COMMAND anch-sqlite3-test -t builder-query)
   add_test(NAME SQLite3-stmt-fields COMMAND anch-sqlite3-test -t stmt-fields)
   add_test(NAME SQLite3-stmt-batches COMMAND anch-sqlite3-test -t stmt-batches)
+  add_test(NAME SQLite3-stmt-pipeline COMMAND anch-sqlite3-test -t stmt-pipeline)
   add_test(NAME SQLite3-stmt-lists COMMAND anch-sqlite3-test -t stmt-lists)
   add_test(NAME SQLite3-stmt-dates COMMAND anch-sqlite3-test -t stmt-dates)
   add_test(NAME SQLite3-stmt-uuids COMMAND anch-sqlite3-test -t stmt-uuids)
@@ -153,7 +157,7 @@ if(ANCH_SQL_SQLITE3)
   # Tests share anch.db: they are not run in parallel (each test resets data before running)
   set_tests_properties(SQLite3-query-manual-handling SQLite3-query-row-result-handling SQLite3-query-result-set-handling
     SQLite3-insert SQLite3-update SQLite3-delete SQLite3-query-stmt-row-result-handling SQLite3-insert-stmt
-    SQLite3-update-stmt SQLite3-transactions SQLite3-stmt-operators SQLite3-stmt-null SQLite3-stmt-named SQLite3-builder-query SQLite3-stmt-fields SQLite3-stmt-batches SQLite3-stmt-lists SQLite3-stmt-dates SQLite3-stmt-uuids SQLite3-stmt-time-points SQLite3-stmt-timestamps SQLite3-stmt-result-types SQLite3-stmt-native-types SQLite3-stmt-rows SQLite3-stmt-offset-times SQLite3-sql-error SQLite3-statement-cache SQLite3-create-database SQLite3-busy-timeout
+    SQLite3-update-stmt SQLite3-transactions SQLite3-stmt-operators SQLite3-stmt-null SQLite3-stmt-named SQLite3-builder-query SQLite3-stmt-fields SQLite3-stmt-batches SQLite3-stmt-pipeline SQLite3-stmt-lists SQLite3-stmt-dates SQLite3-stmt-uuids SQLite3-stmt-time-points SQLite3-stmt-timestamps SQLite3-stmt-result-types SQLite3-stmt-native-types SQLite3-stmt-rows SQLite3-stmt-offset-times SQLite3-sql-error SQLite3-statement-cache SQLite3-create-database SQLite3-busy-timeout
     SQLConnectionFactorySQLite SQLConnectionPoolSQLite SQLConnectionFactoryStatementCacheSize
     PROPERTIES RESOURCE_LOCK anch_sqlite)
 endif()
@@ -187,6 +191,7 @@ add_test(NAME SqlConnection-strict-values COMMAND anch-sql-connection-test -t st
 add_test(NAME SqlConnection-integers COMMAND anch-sql-connection-test -t integers)
 add_test(NAME SqlConnection-floatings-and-booleans COMMAND anch-sql-connection-test -t floatings-and-booleans)
 add_test(NAME SqlConnection-dates-and-bytes COMMAND anch-sql-connection-test -t dates-and-bytes)
+add_test(NAME SqlConnection-pipeline COMMAND anch-sql-connection-test -t pipeline)
 add_test(NAME SqlConnection-rows COMMAND anch-sql-connection-test -t rows)
 add_test(NAME SqlConnection-offset-times COMMAND anch-sql-connection-test -t offset-times)
 add_test(NAME SqlConnection-result-set-errors COMMAND anch-sql-connection-test -t result-set-errors)
