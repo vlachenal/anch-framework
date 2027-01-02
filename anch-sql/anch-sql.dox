@@ -55,7 +55,7 @@ target_link_libraries(my-app PRIVATE anch::sql)
  *   \c DECIMAL columns are texts, UUID are texts (MariaDB \c UUID , \c CHAR(36) ; \c BINARY(16) columns need
  *   \c UUID_TO_BIN(:id) in the query) ;
  * - PostgreSQL uses the binary format: parameters are encoded for the types inferred by the server (a name used
- *   several times is one parameter, typed by its first use ; other types, integers out of range and strings are
+ *   several times is one parameter, typed by its first use ; other types, numbers out of range and strings are
  *   sent as text), columns are decoded according to their types ( \c bool , integers, \c float4 / \c float8 ,
  *   texts, \c json , \c bytea , \c uuid , \c date , \c time , \c timetz , \c timestamp (UTC),
  *   \c timestamptz ) ; a result with another column type ( \c numeric , arrays, ...) and queries without
@@ -63,7 +63,8 @@ target_link_libraries(my-app PRIVATE anch::sql)
  *
  * Result fields are read with \c ResultSet::get<T> as these types (booleans: also \c 1 / \c 0 , \c t / \c f ,
  * \c true / \c false texts ; \c ResultSet::columns and \c columnIndex give the columns names). Conversions are
- * strict: a value outside the range of the requested type (a negative value read as an unsigned integer, ...), a
+ * strict: a value outside the range of the requested type (a negative value read as an unsigned integer, a
+ * \c double too large for \c float , a date after the year 9999, which can still be read as a string, ...), a
  * number with a fraction read as an integer or a text which is not entirely a value of the type raise a non fatal
  * \c SqlException :
  * \snippet{trimleft} anch-sql/examples/connection.cpp uuid

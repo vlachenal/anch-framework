@@ -19,6 +19,7 @@
 */
 #include "sql/postgresqlConnection.hpp"
 
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <functional>
@@ -574,6 +575,52 @@ testNativeTypes() {
 #endif
 }
 
+/*!
+ * Values out of the ranges of the C++ types: never read nor written as other values
+ */
+void
+testOutOfRange() {
+  using anch::date::Date;
+  using anch::date::DateTime;
+  // Dates and points in time which can not be anch-date values are texts, as written by the server, in binary format
+  // (query with a parameter) and in text format
+  const std::vector<std::pair<std::string, std::string>> values{
+    {"DATE", "infinity"}, {"DATE", "-infinity"}, {"DATE", "10000-01-01"}, {"DATE", "67562-02-28"}, {"DATE", "5874897-12-31"},
+    {"DATE", "0044-03-15 BC"}, {"DATE", "4713-01-01 BC"},
+    {"TIMESTAMP", "infinity"}, {"TIMESTAMP", "-infinity"}, {"TIMESTAMP", "1677-01-01 23:59:59.999999"}, {"TIMESTAMP", "2262-04-12 00:00:00"},
+    {"TIMESTAMP", "2300-02-28 12:34:56.5"}, {"TIMESTAMP", "67562-11-30 12:34:56"}, {"TIMESTAMP", "294276-12-31 23:59:59.999999"},
+    {"TIMESTAMP", "0001-01-01 00:00:00"}, {"TIMESTAMP", "0044-03-15 01:02:03.04 BC"}, {"TIMESTAMP", "4713-01-01 00:00:00 BC"}};
+  for(const auto& [type, value] : values) {
+    const std::string query = "SELECT " + type + " '" + value + "'";
+    auto check = [&type, &value](ResultSet& res) {
+      anch::ut::assertThat(res.get<std::string>(0) == value, "Unexpected text '{}' instead of '{}'", res.get<std::string>(0).value_or("NULL"), value);
+      if(type == "DATE") {
+	expectSqlError([&res]() { res.get<Date>(0); });
+      } else {
+	expectSqlError([&res]() { res.get<DateTime>(0); });
+      }
+    };
+    dbCon->queryMapRow(query, check);
+    dbCon->queryMapRow(query + " WHERE :p = 1", check, {{"p", 1}});
+  }
+  // Bounds of the ranges
+  dbCon->queryMapRow("SELECT DATE '9999-12-31', DATE '0001-01-01', TIMESTAMP '1678-01-01 00:00:00', TIMESTAMP '2261-12-31 23:59:59.999999' WHERE :p = 1",
+		     [](ResultSet& res) {
+    using namespace std::chrono;
+    anch::ut::assertTrue(res.get<Date>(0) == Date(9999, 12, 31) && res.get<Date>(1) == Date(1, 1, 1), "Unexpected dates");
+    anch::ut::assertTrue(res.get<sys_time<microseconds>>(2) == sys_days(year(1678) / January / 1), "Unexpected first point in time");
+    anch::ut::assertTrue(res.get<sys_time<microseconds>>(3) == sys_days(year(2262) / January / 1) - microseconds(1), "Unexpected last point in time");
+  }, {{"p", 1}});
+  // Number too large for float4: refused by the server instead of being written as infinity
+  for(double value : {1e300, -1e300}) {
+    expectSqlError([value]() { dbCon->queryMapRow("SELECT CAST(:d AS float4)", [](ResultSet&) {}, {{"d", value}}); });
+  }
+  dbCon->queryMapRow("SELECT CAST(:max AS float4), CAST(:infinity AS float4), CAST(:large AS float8)", [](ResultSet& res) {
+    anch::ut::assertTrue(res.get<float>(0) == std::numeric_limits<float>::max() && res.get<float>(1) == HUGE_VALF, "Unexpected float4 values");
+    expectSqlError([&res]() { res.get<float>(2); });
+  }, {{"max", std::numeric_limits<float>::max()}, {"infinity", HUGE_VAL}, {"large", 1e300}});
+}
+
 void
 testRows() {
   testStmtRows(*dbCon);
@@ -922,5 +969,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("29-stmt-strings", testStrings)
     .add("30-pipeline", testPipeline)
     .add("31-pipeline-batch", testPipelineBatch)
+    .add("32-stmt-out-of-range", testOutOfRange)
     ;
 }

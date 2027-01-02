@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <list>
 #include <memory>
 #include <optional>
@@ -652,6 +653,196 @@ testStrictValues() {
   mockRow = {{"a", "1"}};
 }
 
+namespace {
+
+  /*!
+   * Check a value read with the two forms of \c get
+   */
+  template<typename T>
+  void
+  expectValue(ResultSet& res, const std::string& column, const T& expected) {
+    T out{};
+    anch::ut::assertTrue(res.get<T>(column) == expected, "Unexpected value of column " + column);
+    anch::ut::assertTrue(!res.get<T>(column, out) && out == expected, "Unexpected output value of column " + column);
+  }
+
+  /*!
+   * Check a column which can not be read as \c T with the two forms of \c get : the output value does not change
+   */
+  template<typename T>
+  void
+  expectRefused(ResultSet& res, const std::string& column, const std::string& message) {
+    T out{};
+    expectMessage([&res, &column]() { res.get<T>(column); }, message);
+    expectMessage([&res, &column, &out]() { res.get<T>(column, out); }, message);
+    anch::ut::assertTrue(out == T{}, "Output value of column " + column + " should not change");
+  }
+
+  /*!
+   * Check \c NULL with the two forms of \c get : the output value does not change
+   */
+  template<typename... T>
+  void
+  expectNull(ResultSet& res, const std::string& column) {
+    auto check = [&res, &column]<typename U>(U out) {
+      const U before = out;
+      anch::ut::assertFalse(res.get<U>(column).has_value(), "NULL expected");
+      anch::ut::assertTrue(res.get<U>(column, out) && out == before, "NULL should not change the output value");
+    };
+    (check(T{}), ...);
+  }
+
+  /*!
+   * Check the bounds of an integer type: native integers, floating point numbers and texts
+   */
+  template<typename I>
+  void
+  checkIntegerBounds(Connection& conn, const std::string& type) {
+    using Limits = std::numeric_limits<I>;
+    const std::string min = std::to_string(Limits::min());
+    const std::string max = std::to_string(Limits::max());
+    mockRow = {{"min", anch::sql::toParameter(Limits::min())}, {"max", anch::sql::toParameter(Limits::max())}, {"min_text", min},
+	       {"max_text", max}, {"over_text", max + "0"}, {"over", 1e20}, {"under", -1e20}, {"nan", std::nan("")},
+	       {"infinity", HUGE_VAL}, {"real", 12.0}, {"fraction", 12.5}, {"flag", true}, {"empty", ""}, {"space", " 1"}, {"plus", "+1"}};
+    conn.queryMapRow("SELECT * FROM t", [&type](ResultSet& res) {
+      expectValue<I>(res, "min", Limits::min());
+      expectValue<I>(res, "max", Limits::max());
+      expectValue<I>(res, "min_text", Limits::min());
+      expectValue<I>(res, "max_text", Limits::max());
+      expectValue<I>(res, "real", 12);
+      expectValue<I>(res, "flag", 1);
+      for(const char* column : {"over_text", "over", "under", "nan", "infinity", "fraction", "empty", "space", "plus"}) {
+	expectRefused<I>(res, column, " into " + type);
+      }
+    });
+    if constexpr(sizeof(I) < sizeof(int64_t)) { // native integers just out of range
+      mockRow = {{"over", static_cast<int64_t>(Limits::max()) + 1}, {"under", static_cast<int64_t>(Limits::min()) - 1},
+		 {"over_unsigned", static_cast<uint64_t>(Limits::max()) + 1}, {"over_real", static_cast<double>(Limits::max()) + 1.}};
+      conn.queryMapRow("SELECT * FROM t", [&type](ResultSet& res) {
+	for(const char* column : {"over", "under", "over_unsigned", "over_real"}) {
+	  expectRefused<I>(res, column, " into " + type);
+	}
+      });
+    }
+  }
+
+}
+
+void
+testIntegers() {
+  MockConnection conn;
+  checkIntegerBounds<int64_t>(conn, "int64_t");
+  checkIntegerBounds<int32_t>(conn, "int32_t");
+  checkIntegerBounds<int16_t>(conn, "int16_t");
+  checkIntegerBounds<uint64_t>(conn, "uint64_t");
+  checkIntegerBounds<uint32_t>(conn, "uint32_t");
+  checkIntegerBounds<uint16_t>(conn, "uint16_t");
+  // First floating point numbers out of the range of 64 bits integers: their maximum is not a double
+  mockRow = {{"signed", 9223372036854775808.}, {"lowest", -9223372036854775808.}, {"unsigned", 18446744073709551616.}};
+  conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
+    expectRefused<int64_t>(res, "signed", " into int64_t");
+    expectValue<int64_t>(res, "lowest", std::numeric_limits<int64_t>::min());
+    expectValue<uint64_t>(res, "signed", 9223372036854775808u);
+    expectRefused<uint64_t>(res, "unsigned", " into uint64_t");
+  });
+  anch::ut::assertTrue(conn.isValid(), "Conversion errors should not invalidate connection");
+  mockRow = {{"a", "1"}};
+}
+
+void
+testFloatingsAndBooleans() {
+  static constexpr float MAX_FLOAT = std::numeric_limits<float>::max();
+  mockRow = {{"integer", int64_t(-3)}, {"unsigned", uint64_t(3)}, {"large", 1e300}, {"large_text", "1e300"}, {"negative", -1e300},
+	     {"max", static_cast<double>(MAX_FLOAT)}, {"rounded", 3.4028235e38}, {"tenth", 0.1}, {"infinity", -HUGE_VAL}, {"nan", std::nan("")},
+	     {"nan_text", "NaN"}, {"flag", true}, {"one", uint64_t(1)}, {"zero", uint64_t(0)}, {"two", uint64_t(2)}, {"real", 1.0}, {"no", "False"},
+	     {"bytes", anch::sql::Bytes{std::byte{1}}}, {"null", anch::sql::Value()}};
+  MockConnection conn;
+  conn.queryMapRow("SELECT * FROM t", [](ResultSet& res) {
+    expectValue<double>(res, "integer", -3.);
+    expectValue<float>(res, "integer", -3.f);
+    expectValue<double>(res, "unsigned", 3.);
+    expectValue<float>(res, "unsigned", 3.f);
+    expectValue<double>(res, "large", 1e300);
+    expectValue<double>(res, "large_text", 1e300);
+    // Too large for float: refused as the texts, never read as infinity
+    for(const char* column : {"large", "large_text", "negative"}) {
+      expectRefused<float>(res, column, " into float");
+    }
+    expectValue<float>(res, "max", MAX_FLOAT);
+    expectValue<float>(res, "rounded", MAX_FLOAT); // shortest text of the maximum, read as double
+    expectValue<float>(res, "tenth", 0.1f);
+    expectValue<float>(res, "infinity", -HUGE_VALF);
+    for(const char* column : {"nan", "nan_text"}) {
+      anch::ut::assertTrue(std::isnan(res.get<float>(column).value_or(0.f)) && std::isnan(res.get<double>(column).value_or(0.)), "NaN expected");
+    }
+    expectRefused<double>(res, "flag", "Can not convert '1' (bool) into double");
+    expectRefused<float>(res, "bytes", " (bytes) into float");
+    expectValue<bool>(res, "flag", true);
+    expectValue<bool>(res, "one", true);
+    expectValue<bool>(res, "zero", false);
+    expectValue<bool>(res, "no", false);
+    expectRefused<bool>(res, "two", "Can not convert '2' (uint64_t) into bool");
+    expectRefused<bool>(res, "integer", "Can not convert '-3' (int64_t) into bool");
+    expectRefused<bool>(res, "real", " (double) into bool");
+    expectNull<int64_t, int32_t, int16_t, uint64_t, uint32_t, uint16_t, double, float, bool, std::string, anch::sql::Bytes, anch::date::Date,
+	       anch::date::Time, anch::date::DateTime, std::chrono::sys_seconds>(res, "null");
+#ifdef ANCH_UUID
+    expectNull<anch::UUID>(res, "null");
+#endif
+  });
+  anch::ut::assertTrue(conn.isValid(), "Conversion errors should not invalidate connection");
+  mockRow = {{"a", "1"}};
+}
+
+void
+testDatesAndBytes() {
+  using namespace std::chrono;
+  using anch::date::Date;
+  using anch::date::DateTime;
+  using anch::date::Time;
+  const sys_time<milliseconds> point = sys_days(year(2026) / November / 30) + hours(12) + minutes(34) + seconds(56) + milliseconds(789);
+  const DateTime instant(time_point_cast<system_clock::duration>(point));
+  std::string local;
+  anch::date::DateFormatter("%Y-%m-%d %H:%M:%S.%s").format(instant, local);
+  const anch::sql::Bytes bytes{std::byte{'a'}, std::byte{0}, std::byte{'b'}};
+  const std::string binary("a\0b", 3);
+  mockRow = {{"date", Date(2026, 11, 30)}, {"date_text", "2026-11-30"}, {"bad_date", "2026-02-30"}, {"time", Time(13, 45, 30)},
+	     {"time_text", "13:45:30"}, {"bad_time", "24:00:00"}, {"instant", instant}, {"utc", "2026-11-30T12:34:56.789Z"},
+	     {"offset", "2026-11-30t14:34:56.789+02:00"}, {"local", local},
+	     {"bad_utc", "2026-13-30T12:34:56Z"}, {"infinity", "infinity"}, {"bytes", bytes}, {"text", binary}, {"number", int64_t(3)}};
+  MockConnection conn;
+  conn.queryMapRow("SELECT * FROM t", [&](ResultSet& res) {
+    expectValue<Date>(res, "date", Date(2026, 11, 30));
+    expectValue<Date>(res, "date_text", Date(2026, 11, 30));
+    expectRefused<Date>(res, "bad_date", "Invalid SQL date: ");
+    expectValue<Time>(res, "time", Time(13, 45, 30));
+    expectValue<Time>(res, "time_text", Time(13, 45, 30));
+    expectRefused<Time>(res, "bad_time", "Invalid SQL time: ");
+    expectRefused<Time>(res, "number", "Can not convert '3' (int64_t) into time");
+    for(const char* column : {"instant", "utc", "offset", "local"}) {
+      expectValue<DateTime>(res, column, instant);
+      expectValue<sys_time<milliseconds>>(res, column, point);
+      expectValue<sys_seconds>(res, column, floor<seconds>(point));
+    }
+    // Invalid texts raise SqlException, as the other types
+    for(const char* column : {"bad_utc", "infinity", "date_text"}) {
+      expectRefused<DateTime>(res, column, "Invalid SQL date time: ");
+      expectRefused<sys_seconds>(res, column, "Invalid SQL date time: ");
+    }
+    expectRefused<DateTime>(res, "number", "Can not convert '3' (int64_t) into date time");
+    expectValue<anch::sql::Bytes>(res, "bytes", bytes);
+    expectValue<anch::sql::Bytes>(res, "text", bytes);
+    expectRefused<anch::sql::Bytes>(res, "number", "Can not convert '3' (int64_t) into bytes");
+    expectValue<std::string>(res, "text", binary);
+    expectValue<std::string>(res, "number", "3");
+    expectValue<std::string>(res, "date", "2026-11-30");
+    expectMessage([&res]() { res.get<std::string>(15); }, "try to retrieve index 15 but result set contains 15 fields");
+    expectMessage([&res]() { res.get<int64_t>("other"); }, "Field other does not exist in result set. Available fields are [date,date_text,");
+  });
+  anch::ut::assertTrue(conn.isValid(), "Conversion errors should not invalidate connection");
+  mockRow = {{"a", "1"}};
+}
+
 void
 testRows() {
   static_assert(anch::sql::Row<Pet> && anch::sql::Row<int64_t> && anch::sql::Row<std::optional<std::string>> && anch::sql::Row<std::chrono::sys_seconds>
@@ -943,6 +1134,9 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("time-points", testTimePoints)
     .add("result-types", testResultTypes)
     .add("strict-values", testStrictValues)
+    .add("integers", testIntegers)
+    .add("floatings-and-booleans", testFloatingsAndBooleans)
+    .add("dates-and-bytes", testDatesAndBytes)
     .add("rows", testRows)
     .add("offset-times", testOffsetTimes)
     .add("result-set-errors", testResultSetErrors)

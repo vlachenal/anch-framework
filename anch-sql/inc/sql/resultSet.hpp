@@ -488,7 +488,8 @@ namespace anch::sql {
    *
    * \return \c true if result is \c NULL , \c false otherwise
    *
-   * \throw SqlException index out of range or not a number (non fatal), database error
+   * \throw SqlException index out of range, not a number or too large for \c float (non fatal), database
+   * error
    *
    * \since 0.3
    */
@@ -725,7 +726,8 @@ namespace anch::sql {
    *
    * \return the value, \c std::nullopt if result is \c NULL
    *
-   * \throw SqlException index out of range or not a number (non fatal), database error
+   * \throw SqlException index out of range, not a number or too large for \c float (non fatal), database
+   * error
    *
    * \since 0.3
    */

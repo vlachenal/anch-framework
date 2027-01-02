@@ -556,6 +556,45 @@ testNativeTypes() {
   dbCon->update("DROP TEMPORARY TABLE T_Native");
 }
 
+/*!
+ * Values which are not read in the buffers of the columns, or which can not be anch-date values: same values with
+ * prepared statements and text protocol
+ */
+void
+testLongAndOutOfRange() {
+  const std::string query = "SELECT REPEAT('x', 10000) AS c0, CAST(REPEAT('y', 10000) AS BINARY) AS c1, CAST('-30:00:00' AS TIME) AS c2, "
+    "CAST('100:00:00.5' AS TIME(6)) AS c3, CAST('2300-01-02 03:04:05' AS DATETIME) AS c4, CAST('2300-01-02 03:04:05.25' AS DATETIME(6)) AS c5, "
+    "CAST('9999-12-31' AS DATE) AS c6";
+  auto check = [](anch::sql::ResultSet& res) {
+    anch::ut::assertTrue(res.get<std::string>(0) == std::string(10000, 'x'), "Unexpected long text");
+    anch::ut::assertTrue(res.get<anch::sql::Bytes>(1) == anch::sql::Bytes(10000, std::byte{'y'}), "Unexpected long binary value");
+    const std::vector<std::string> texts{"-30:00:00", "100:00:00.500000", "2300-01-02 03:04:05", "2300-01-02 03:04:05.250000"};
+    for(std::size_t i = 0 ; i < texts.size() ; ++i) {
+      anch::ut::assertThat(res.get<std::string>(i + 2) == texts[i], "Unexpected text '{}' instead of '{}'",
+			   res.get<std::string>(i + 2).value_or("NULL"), texts[i]);
+    }
+    for(std::size_t i : {2u, 3u}) { // durations which are not times of day
+      expectSqlError([&res, i]() { res.get<anch::date::Time>(i); });
+    }
+    for(std::size_t i : {4u, 5u}) { // out of DateTime range
+      expectSqlError([&res, i]() { res.get<anch::date::DateTime>(i); });
+    }
+    anch::ut::assertTrue(res.get<anch::date::Date>(6) == anch::date::Date(9999, 12, 31), "Unexpected date");
+  };
+  dbCon->queryMapRow(query, check);
+  dbCon->queryMapRow(query + " FROM DUAL WHERE :p = 1", check, {{"p", 1}});
+  // Single precision column
+  dbCon->update("CREATE TEMPORARY TABLE T_Float (id INTEGER PRIMARY KEY, number FLOAT, large DOUBLE)");
+  dbCon->update("INSERT INTO T_Float (id, number, large) VALUES (:id, :number, :large)", {{"id", 1}, {"number", 0.1f}, {"large", 1e300}});
+  auto checkFloat = [](anch::sql::ResultSet& res) {
+    anch::ut::assertThat(res.get<float>(0) == 0.1f, "Unexpected float {}", res.get<std::string>(0).value_or("NULL"));
+    expectSqlError([&res]() { res.get<float>(1); });
+  };
+  dbCon->queryMapRow("SELECT number, large FROM T_Float", checkFloat);
+  dbCon->queryMapRow("SELECT number, large FROM T_Float WHERE id = :id", checkFloat, {{"id", 1}});
+  dbCon->update("DROP TEMPORARY TABLE T_Float");
+}
+
 void
 testRows() {
   testStmtRows(*dbCon);
@@ -630,5 +669,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("23-stmt-native-types", testNativeTypes)
     .add("24-stmt-rows", testRows)
     .add("25-stmt-offset-times", testOffsetTimes)
+    .add("26-stmt-long-and-out-of-range", testLongAndOutOfRange)
     ;
 }
