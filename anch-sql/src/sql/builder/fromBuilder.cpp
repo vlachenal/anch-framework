@@ -33,23 +33,31 @@ using anch::sql::ClausesBuilder;
 
 // Constructors +
 FromBuilder::FromBuilder(anch::sql::SelectBuilder& select, const std::string& table): SelectBuilderPart(select) {
-  select._buffer << " FROM " << table;
+  select.from() << table;
 }
 
 FromBuilder::FromBuilder(anch::sql::SelectBuilder& select, const anch::sql::SelectBuilder& subquery): SelectBuilderPart(select) {
-  select._buffer << " FROM (" << anch::sql::detail::mergeParameters(select._parameters, subquery._buffer.str(), subquery._parameters) << ')';
+  select.from() << '('
+    << anch::sql::detail::mergeParameters(select._parameters, subquery._buffer.str(), subquery._parameters)
+    << ')';
 }
 
 FromBuilder::FromBuilder(anch::sql::SelectBuilder& select, const anch::sql::SQLQuery& subquery): SelectBuilderPart(select) {
-  select._buffer << " FROM (" << anch::sql::detail::mergeParameters(select._parameters, subquery.getQuery(), subquery.getParameters()) << ')';
+  select.from() << '('
+    << anch::sql::detail::mergeParameters(select._parameters, subquery.getQuery(), subquery.getParameters())
+    << ')';
 }
 
 FromBuilder::FromBuilder(anch::sql::SelectBuilder& select, const anch::sql::SelectBuilder& subquery, const std::string& alias): SelectBuilderPart(select) {
-  select._buffer << " FROM (" << anch::sql::detail::mergeParameters(select._parameters, subquery._buffer.str(), subquery._parameters) << ") " << alias;
+  select.from() << '('
+    << anch::sql::detail::mergeParameters(select._parameters, subquery._buffer.str(), subquery._parameters)
+    << ") " << alias;
 }
 
 FromBuilder::FromBuilder(anch::sql::SelectBuilder& select, const anch::sql::SQLQuery& subquery, const std::string& alias): SelectBuilderPart(select) {
-  select._buffer << " FROM (" << anch::sql::detail::mergeParameters(select._parameters, subquery.getQuery(), subquery.getParameters()) << ") " << alias;
+  select.from() << '('
+    << anch::sql::detail::mergeParameters(select._parameters, subquery.getQuery(), subquery.getParameters())
+    << ") " << alias;
 }
 // Constructors -
 

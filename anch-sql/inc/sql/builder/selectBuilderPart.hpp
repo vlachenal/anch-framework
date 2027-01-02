@@ -143,8 +143,8 @@ namespace anch::sql {
      * \param alias the current query table alias
      * \param rowColumn the row column alias
      * \param order the \c ORDER instruction
-     * \param min the minimum row number value
-     * \param max the maximum row number value
+     * \param min the number of the first row (from 1), 0 to begin with the first one
+     * \param max the number of the row after the last one (excluded), 0 for no limit
      *
      * \return the \ref SelectBuilder
      */
@@ -156,8 +156,8 @@ namespace anch::sql {
      * \param alias the current query table alias
      * \param rowColumn the row column alias
      * \param order the \c ORDER instruction
-     * \param min the minimum row number value
-     * \param max the maximum row number value
+     * \param min the number of the first row (from 1), 0 to begin with the first one
+     * \param max the number of the row after the last one (excluded), 0 for no limit
      *
      * \return the \ref SelectBuilder
      */

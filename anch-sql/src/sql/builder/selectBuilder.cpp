@@ -28,7 +28,7 @@ using anch::sql::SQLQuery;
 
 
 // Constructors +
-SelectBuilder::SelectBuilder(): _buffer(), _parameters() {
+SelectBuilder::SelectBuilder(): _buffer(), _from(), _parameters() {
   _buffer << "SELECT ";
 }
 // Constructors -
@@ -122,6 +122,12 @@ SelectBuilder::build() {
   return SQLQuery(_buffer.str(), _parameters);
 }
 
+std::ostream&
+SelectBuilder::from() {
+  _from = _buffer.view().size();
+  return _buffer << " FROM ";
+}
+
 void
 SelectBuilder::window(const std::string& function,
 		      const std::string& alias,
@@ -129,29 +135,23 @@ SelectBuilder::window(const std::string& function,
 		      const std::string& order,
 		      uint32_t min,
 		      uint32_t max) {
-  std::ostringstream colBuffer;
-  colBuffer << ',' << function << " OVER(ORDER BY " << order << ") AS " << rowColumn;
+  // The function is a column of the query, whose rows can be filtered only from outside
   std::string query = _buffer.str();
-  std::size_t idx = query.find_first_of(" FROM");
-  query.insert(idx, colBuffer.str());
-  query.insert(0, "SELECT * FROM (");
-  _buffer.str(query);
-  _buffer << ") AS " << alias << " WHERE";
-  if(min > 0) {
-    const std::string name = anch::sql::detail::parameterName(_parameters, rowColumn, "_min");
-    _parameters.add(name, min);
-    _buffer << ' ' << rowColumn << " >= :" << name;
-  }
-  if(max > 1) {
-    if(min > 0) {
-      _buffer << " AND ";
-    } else {
-      _buffer << ' ';
+  query.insert(_from.value_or(query.size()), ',' + function + " OVER(ORDER BY " + order + ") AS " + rowColumn);
+  _buffer.str("");
+  _buffer << "SELECT *";
+  from() << '(' << query << ") AS " << alias;
+  std::string_view keyword = " WHERE ";
+  auto filter = [&](std::string_view suffix, std::string_view comparison, uint32_t value) {
+    if(value > 0) {
+      const std::string name = anch::sql::detail::parameterName(_parameters, rowColumn, suffix);
+      _parameters.add(name, value);
+      _buffer << keyword << rowColumn << comparison << name;
+      keyword = " AND ";
     }
-    const std::string name = anch::sql::detail::parameterName(_parameters, rowColumn, "_max");
-    _parameters.add(name, max);
-    _buffer << rowColumn << " < :" << name;
-  }
+  };
+  filter("_min", " >= :", min);
+  filter("_max", " < :", max);
 }
 // Methods -
 

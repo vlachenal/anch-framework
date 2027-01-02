@@ -34,11 +34,15 @@ using anch::sql::ClausesProvider;
 using anch::sql::ValueChecker;
 
 
-ClausesBuilder::ClausesBuilder(): _buffer(), _parameters(), _firstClause(true) {
+ClausesBuilder::ClausesBuilder(): _buffer(), _parameters(), _firstClause(true), _column() {
   // Nothing to do
 }
 
-ClausesBuilder::ClausesBuilder(const ClausesBuilder& other): _buffer(), _parameters(other._parameters), _firstClause(other._firstClause) {
+ClausesBuilder::ClausesBuilder(const ClausesBuilder& other):
+  _buffer(),
+  _parameters(other._parameters),
+  _firstClause(other._firstClause),
+  _column(other._column) {
   _buffer << other._buffer.str();
 }
 
@@ -50,6 +54,7 @@ ClausesBuilder&
 ClausesBuilder::field(const std::string& column) {
   _buffer << column;
   _firstClause = false;
+  _column = column;
   return *this;
 }
 
@@ -87,12 +92,14 @@ ClausesBuilder::equals() {
 ClausesBuilder&
 ClausesBuilder::notExists(const SelectBuilder& query) {
   _buffer << "NOT EXISTS(" << anch::sql::detail::mergeParameters(_parameters, query._buffer.str(), query._parameters) << ')';
+  _firstClause = false;
   return *this;
 }
 
 ClausesBuilder&
 ClausesBuilder::exists(const SelectBuilder& query) {
   _buffer << "EXISTS(" << anch::sql::detail::mergeParameters(_parameters, query._buffer.str(), query._parameters) << ')';
+  _firstClause = false;
   return *this;
 }
 
