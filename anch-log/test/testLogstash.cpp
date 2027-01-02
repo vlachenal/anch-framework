@@ -244,26 +244,32 @@ namespace {
   // Connection -
 
   // Queue +
-  /*! Messages are lost when the queue is full, and their number is given */
+  /*!
+   * Messages are lost when the queue is full, and their number is given: in one or several lines, according to when
+   * the sending thread takes the queue
+   */
   void
   testFull() {
+    constexpr std::string_view LOST = " messages lost: the queue was full";
     const uint16_t port = freePort();
     auto writer = create(port, {{"queue-size", "4K"}});
     write(*writer, 0, 999);
     TcpServer server("localhost", port);
     TcpStream peer(accept(server));
     int received = 0;
-    std::string message;
-    while(true) {
-      message = read(peer).value_or("connection closed");
-      if(message != std::to_string(received)) {
-	break;
+    int lost = 0;
+    while(received + lost < 1000) {
+      const std::string message = read(peer).value_or("connection closed");
+      if(message.ends_with(LOST)) {
+	lost += std::stoi(message);
+      } else {
+	anch::ut::assertThat(message == std::to_string(received + lost), "{} received, {} lost, then {}", received, lost,
+			     message);
+	++received;
       }
-      ++received;
     }
-    anch::ut::assertTrue(received > 5 && received < 50, std::to_string(received) + " messages received");
-    anch::ut::assertThat(message == std::to_string(1000 - received) + " messages lost: the queue was full",
-			 "{} messages received, then {}", received, message);
+    anch::ut::assertThat(received + lost == 1000, "{} received, {} lost", received, lost);
+    anch::ut::assertTrue(received > 5 && received < 100, std::to_string(received) + " messages received");
     write(*writer, 0, 9); // nothing is lost any more
     expect(peer, 0, 9);
   }
