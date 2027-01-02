@@ -92,6 +92,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (anch-log) and `std::ostream_iterator<anch::UUID>` did not compile. They are now in the namespaces of their classes.
 - anch-cli: an RGB color of `Formatter` was ignored when a predefined one had been set before
   (`fgColor(Color::RED).fgColor({1, 2, 3})`). The last color is now used.
+- anch-cli: `ArgHandler::printBanner` printed the file of `App::bannerPath` and the text of `App::banner` when both were
+  set. As documented, the file is now used only when there is no text.
 - anch-ini, anch-cli: two internal functions were in the global namespace (`toNumber`, `setNum`). With the static
   libraries, a function of the application with the same name and parameters could replace them, and values were wrong.
 - anch-sql: `exists` and `notExists` of the `SELECT` builder were ignored when nothing else was in the same clauses:
