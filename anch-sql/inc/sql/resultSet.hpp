@@ -337,7 +337,34 @@ namespace anch::sql {
      */
     anch::sql::Value fieldValue(std::size_t idx);
 
+    /*!
+     * Convert value to point in time
+     *
+     * \param value the value (not \c NULL )
+     *
+     * \return the point in time
+     *
+     * \throw SqlException value which is not a point in time (non fatal)
+     */
+    anch::date::DateTime readTimestamp(const anch::sql::Value& value);
+
   protected:
+
+    /*!
+     * Parse the text of a point in time: read by \ref get for the columns that the driver gives as texts.\n
+     * The default implementation reads ISO 8601 texts with an offset ( \c YYYY-MM-DDTHH:MM:SS[.fraction]Z ), and the
+     * other ones with \ref getTimestampFormatter (local time). Drivers override it when their database writes points
+     * in time in another way.
+     *
+     * \param text the text
+     *
+     * \return the point in time
+     *
+     * \throw std::invalid_argument invalid text
+     *
+     * \since 0.6
+     */
+    virtual anch::date::DateTime parseTimestamp(const std::string& text);
 
     /*!
      * Retrieve SQL timestamp formatter
@@ -563,7 +590,9 @@ namespace anch::sql {
   ResultSet::get<anch::date::OffsetTime>(std::size_t idx, anch::date::OffsetTime& out);
 
   /*!
-   * Get field value by index as point in time ( \c YYYY-MM-DD HH:MM:SS.mmm , local time).\n
+   * Get field value by index as point in time: date and time columns, or ISO 8601 texts with an offset. Texts without
+   * offset are in UTC with SQLite ( \c YYYY-MM-DD HH:MM:SS[.fraction] ), and in local time with the other databases
+   * ( \c YYYY-MM-DD HH:MM:SS.mmm ).\n
    * The output parameter is set only if SQL result is not \c NULL.
    *
    * \param idx the index
@@ -793,7 +822,9 @@ namespace anch::sql {
   ResultSet::get<anch::date::OffsetTime>(std::size_t idx);
 
   /*!
-   * Get field value by index as point in time ( \c YYYY-MM-DD HH:MM:SS.mmm , local time).
+   * Get field value by index as point in time: date and time columns, or ISO 8601 texts with an offset. Texts without
+   * offset are in UTC with SQLite ( \c YYYY-MM-DD HH:MM:SS[.fraction] ), and in local time with the other databases
+   * ( \c YYYY-MM-DD HH:MM:SS.mmm ).
    *
    * \param idx the index
    *

@@ -420,33 +420,6 @@ namespace {
 
 }
 
-namespace {
-
-  /*!
-   * Parse a point in time: ISO 8601 with an offset ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ , written by drivers without
-   * date type) or text of the timestamp formatter (local time)
-   *
-   * \param text the text
-   * \param formatter the timestamp formatter
-   *
-   * \return the point in time
-   *
-   * \throw anch::sql::SqlException invalid text (non fatal)
-   */
-  anch::date::DateTime
-  parseDateTime(const std::string& text, const anch::date::DateFormatter& formatter) {
-    try {
-      if(text.size() > 10 && (text[10] == 'T' || text[10] == 't')) {
-	return anch::date::rfc3339::parseDateTime(text);
-      }
-      return formatter.parse(text);
-    } catch(const std::invalid_argument& error) {
-      throw anch::sql::SqlException(std::string("Invalid SQL date time: ") + error.what(), true);
-    }
-  }
-
-}
-
 // SQL field conversion specializations +
 void
 ResultSet::checkIndex(std::size_t idx) const {
@@ -490,6 +463,25 @@ ResultSet::readString(std::size_t idx, std::string& out) {
   }
   out = toString(std::move(value));
   return false;
+}
+
+anch::date::DateTime
+ResultSet::parseTimestamp(const std::string& text) {
+  if(text.size() > 10 && (text[10] == 'T' || text[10] == 't')) {
+    return anch::date::rfc3339::parseDateTime(text);
+  }
+  return getTimestampFormatter().parse(text);
+}
+
+anch::date::DateTime
+ResultSet::readTimestamp(const anch::sql::Value& value) {
+  return toParsed<anch::date::DateTime>(value, [this](const std::string& text) {
+    try {
+      return parseTimestamp(text);
+    } catch(const std::invalid_argument& error) {
+      throw SqlException(std::string("Invalid SQL date time: ") + error.what(), true);
+    }
+  }, "date time");
 }
 
 namespace anch::sql {
@@ -771,9 +763,7 @@ namespace anch::sql {
     if(anch::sql::isNull(value)) {
       return true;
     }
-    out = toParsed<anch::date::DateTime>(value, [this](const std::string& text) {
-      return parseDateTime(text, getTimestampFormatter());
-    }, "date time");
+    out = readTimestamp(value);
     return false;
   }
 
@@ -784,9 +774,7 @@ namespace anch::sql {
     if(anch::sql::isNull(value)) {
       return std::nullopt;
     }
-    return toParsed<anch::date::DateTime>(value, [this](const std::string& text) {
-      return parseDateTime(text, getTimestampFormatter());
-    }, "date time");
+    return readTimestamp(value);
   }
 
   template<>

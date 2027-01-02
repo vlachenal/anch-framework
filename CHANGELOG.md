@@ -25,6 +25,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-sql: the entry points of the driver libraries, loaded with `dlsym`, have the prefix `anch_sql_`:
   `anch_sql_create_connection`, `anch_sql_create_shared_connection` and `anch_sql_delete_connection`. This only concerns
   the drivers which are not in the framework.
+- anch-sql: with SQLite, the points in time written as `YYYY-MM-DD HH:MM:SS.mmm` are read in UTC, as SQLite does,
+  instead of local time. Texts which were written in local time have to be converted
+  (`strftime('%Y-%m-%d %H:%M:%f', column, 'utc')`) or written with their offset.
 - anch-json: `json/impl/numericsMapper.hpp` is deleted: nothing used it, and it did not compile alone.
 - anch-crypto (experimental): `crypto/experimental/cipher/aes.hpp` does not define the macro `ALIGN16` any more.
 - anch-val: `anch::val::pattern` uses `anch::val::Regex` by default, instead of `std::regex`. As before,
@@ -114,6 +117,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   - the texts of these values, and of the years BC, are now the ones of PostgreSQL (`0044-03-15 00:00:00 BC` instead of
     `-0043-03-15 00:00:00.000000`).
 - anch-sql: a number too large for a PostgreSQL `float4` was written as infinity. The server now refuses it.
+- anch-sql: with SQLite, `ResultSet::get<anch::date::DateTime>` refused the texts without milliseconds, as the ones of
+  `CURRENT_TIMESTAMP` and `datetime()`. They are read in UTC.
 - anch-sql: the MySQL driver did not compile with the client library of MySQL (libmysqlclient), only with the one of
   MariaDB.
 - anch-msg-rabbitmq: the build failed with the versions of librabbitmq-c before 0.14, as the one of Ubuntu 24.04 (0.11).

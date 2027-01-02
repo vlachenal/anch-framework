@@ -21,6 +21,7 @@
 
 #include "sql/detail/sqlite3ResultSet.hpp"
 #include "sql/sqlite3Connection.hpp"
+#include "date/rfc3339.hpp"
 
 #include "sqlite3.h"
 
@@ -117,6 +118,23 @@ SQLite3ResultSet::fetchNext() {
     }
   }
   return hasMore;
+}
+
+anch::date::DateTime
+SQLite3ResultSet::parseTimestamp(const std::string& text) {
+  const bool space = text.size() > 10 && text[10] == ' ';
+  const bool utc = text.size() >= 19 && text.find_first_not_of("0123456789.", 19) == std::string::npos; // no offset
+  if(!space && !utc) {
+    return anch::date::rfc3339::parseDateTime(text);
+  }
+  std::string iso(text);
+  if(space) {
+    iso[10] = 'T';
+  }
+  if(utc) {
+    iso += 'Z';
+  }
+  return anch::date::rfc3339::parseDateTime(iso);
 }
 
 const anch::date::DateFormatter&
