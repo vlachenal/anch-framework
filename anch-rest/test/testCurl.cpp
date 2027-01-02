@@ -351,6 +351,42 @@ testSecurity() {
   anch::ut::assertThat(relayed == "service", "Token of the caller has to be propagated: '{}'", relayed);
 }
 
+// Streamed bodies are sent again with a new token after a 401
+void
+testRenewableToken() {
+  class Token: public anch::rest::RenewableToken {
+  public:
+    bool renewed = false;
+
+    virtual std::string get() override {
+      return renewed ? "new" : "old";
+    }
+
+    virtual void invalidate(std::string_view) override {
+      renewed = true;
+    }
+  };
+  Api secured;
+  secured.security({.authenticators = {std::make_shared<const anch::rest::BearerAuthenticator>("pets", [](std::string_view token) {
+    return token == "new" ? std::optional(anch::rest::Principal{.name = "service"}) : std::nullopt;
+  })}});
+  secured.post("/upload", [](Body<anch::rest::Form> form) {
+    return std::to_string(form->part("file")->size());
+  }).consumes<anch::rest::Multipart>().produces<Text>();
+  secured.validate();
+  HttpTestServer securedServer(secured);
+  Client client(std::make_unique<CurlTransport>(TransportConfig()), securedServer.url());
+  client.filter(anch::rest::bearerAuth(std::make_shared<Token>()));
+  const std::filesystem::path path = std::filesystem::current_path() / "curl-replay.bin";
+  std::ofstream(path, std::ios::binary) << std::string(200000, 'z');
+  anch::rest::Form form;
+  form.add(anch::rest::Part::fromFile("file", path, anch::codec::MediaType("image", "png")));
+  const Response response = client.post("/upload").body<anch::rest::Multipart>(form).accept<Text>().send();
+  std::filesystem::remove(path);
+  anch::ut::assertThat(response.getStatus() == Status::OK && response.content() == "200000", "File expected: {} '{}'",
+		       anch::rest::code(response.getStatus()), response.content());
+}
+
 // R3: streamed body (with Content-Length) is rewound to follow a 307 redirection
 void
 testRedirectStream() {
@@ -364,6 +400,12 @@ testRedirectStream() {
   Response response = client.post("/redirect").body(std::make_unique<std::istringstream>(content), "text/plain", content.size()).send();
   anch::ut::assertThat(response.getStatus() == Status::OK && response.content() == content, "Redirected body expected ({} {} bytes)",
 		       anch::rest::code(response.getStatus()), response.content().size());
+  // Body which does not start at the beginning of its stream
+  auto input = std::make_unique<std::istringstream>("skipped " + content);
+  input->ignore(8);
+  response = client.post("/redirect").body(std::move(input), "text/plain", content.size()).send();
+  anch::ut::assertThat(response.getStatus() == Status::OK && response.content() == content, "Body inside a stream expected ({} '{}...')",
+		       anch::rest::code(response.getStatus()), response.content().substr(0, 20));
 }
 
 // R3: header injection is refused
@@ -450,6 +492,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("head", testHead)
     .add("security", testSecurity)
     .add("auth", testAuth)
+    .add("renewable-token", testRenewableToken)
     .add("redirect-stream", testRedirectStream)
     .add("invalid-header", testInvalidHeader)
     .add("response-too-large", testResponseTooLarge)

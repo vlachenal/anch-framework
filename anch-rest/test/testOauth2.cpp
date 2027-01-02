@@ -256,54 +256,100 @@ testProvider() {
     return json("{\"access_token\":\"t" + std::to_string(count) + "\",\"token_type\":\"Bearer\"" + lifetime + '}');
   }), "https://idp.example.com/token", {.id = "app", .secret = "s"});
   TokenProviderOptions options{.scopes = "read", .clock = [&time]() { return time; }};
-  const anch::rest::TokenProvider token = anch::rest::oauth2::clientCredentialsProvider(client, options);
+  const std::shared_ptr<anch::rest::RenewableToken> token = anch::rest::oauth2::clientCredentialsProvider(client, options);
   const auto advance = [&time](int seconds) { time += std::chrono::seconds(seconds); };
-  expectEquals(token(), "t1", "First token");
+  expectEquals(token->get(), "t1", "First token");
   advance(69);
-  expectEquals(token(), "t1", "Cached");
+  expectEquals(token->get(), "t1", "Cached");
   advance(1);
-  expectEquals(token(), "t2", "Renewed before its expiration");
+  expectEquals(token->get(), "t2", "Renewed before its expiration");
   // Server unavailable: current token until its expiration, attempts are spaced
   available = false;
   advance(70);
-  expectEquals(token(), "t2", "Renewal failed");
+  expectEquals(token->get(), "t2", "Renewal failed");
   advance(4);
-  expectEquals(token(), "t2", "No attempt");
+  expectEquals(token->get(), "t2", "No attempt");
   anch::ut::assertThat(count == 3, "3 requests are expected, found {}", count);
   advance(1);
-  expectEquals(token(), "t2", "Second attempt");
+  expectEquals(token->get(), "t2", "Second attempt");
   anch::ut::assertThat(count == 4, "4 requests are expected, found {}", count);
   advance(25);
-  expectError<OAuth2Error>([&token]() { token(); }, "Expired token");
-  expectError<OAuth2Error>([&token]() { token(); }, "Same error");
+  expectError<OAuth2Error>([&token]() { token->get(); }, "Expired token");
+  expectError<OAuth2Error>([&token]() { token->get(); }, "Same error");
   anch::ut::assertThat(count == 5, "5 requests are expected, found {}", count);
   available = true;
   advance(5);
-  expectEquals(token(), "t6", "Server is back");
+  expectEquals(token->get(), "t6", "Server is back");
   // Short lifetime: renewed at half of it
   lifetime = ",\"expires_in\":10";
   advance(100);
-  expectEquals(token(), "t7", "Short token");
+  expectEquals(token->get(), "t7", "Short token");
   advance(4);
-  expectEquals(token(), "t7", "Short token is cached");
+  expectEquals(token->get(), "t7", "Short token is cached");
   advance(1);
-  expectEquals(token(), "t8", "Short token is renewed");
+  expectEquals(token->get(), "t8", "Short token is renewed");
   // No lifetime: default one ; huge and negative ones
   lifetime = "";
   advance(10);
-  expectEquals(token(), "t9", "Default lifetime");
+  expectEquals(token->get(), "t9", "Default lifetime");
   advance(269);
-  expectEquals(token(), "t9", "Default lifetime is 5 minutes");
+  expectEquals(token->get(), "t9", "Default lifetime is 5 minutes");
   lifetime = ",\"expires_in\":9223372036854775807";
   advance(1);
-  expectEquals(token(), "t10", "Huge lifetime");
-  expectEquals(token(), "t10", "Huge lifetime is cached");
+  expectEquals(token->get(), "t10", "Huge lifetime");
+  expectEquals(token->get(), "t10", "Huge lifetime is cached");
   lifetime = ",\"expires_in\":-1";
-  const anch::rest::TokenProvider other = anch::rest::oauth2::clientCredentialsProvider(client, options);
-  expectEquals(other(), "t11", "Negative lifetime");
-  expectEquals(other(), "t12", "Negative lifetime is not cached");
+  const std::shared_ptr<anch::rest::RenewableToken> other = anch::rest::oauth2::clientCredentialsProvider(client, options);
+  expectEquals(other->get(), "t11", "Negative lifetime");
+  expectEquals(other->get(), "t12", "Negative lifetime is not cached");
   options.margin = std::chrono::seconds(-1);
   expectError<std::invalid_argument>([&]() { anch::rest::oauth2::clientCredentialsProvider(client, options); }, "Negative margin");
+}
+
+void
+testProviderRefused() {
+  std::chrono::steady_clock::time_point time{std::chrono::hours(1)};
+  int count = 0;
+  bool available = true;
+  std::function<void()> during;
+  const TokenClient client(factory([&](const Received&) {
+    ++count;
+    if(during) {
+      during();
+    }
+    return available ? json("{\"access_token\":\"t" + std::to_string(count) + "\",\"token_type\":\"Bearer\",\"expires_in\":100}")
+      : json("", Status::BAD_GATEWAY);
+  }), "https://idp.example.com/token", {.id = "app", .secret = "s"});
+  const std::shared_ptr<anch::rest::RenewableToken> token =
+    anch::rest::oauth2::clientCredentialsProvider(client, {.clock = [&time]() { return time; }});
+  const auto advance = [&time](int seconds) { time += std::chrono::seconds(seconds); };
+  token->invalidate("");
+  expectEquals(token->get(), "t1", "First token");
+  // Just requested: a service which refuses every token does not make each call request another one
+  advance(4);
+  token->invalidate("t1");
+  expectEquals(token->get(), "t1", "Refused too early");
+  advance(1);
+  token->invalidate("t1");
+  expectEquals(token->get(), "t2", "Refused token is renewed");
+  // Already renewed by another thread
+  advance(5);
+  token->invalidate("t1");
+  expectEquals(token->get(), "t2", "Previous token");
+  // Server unavailable: the refused token is not used any more, attempts are spaced
+  available = false;
+  token->invalidate("t2");
+  expectError<OAuth2Error>([&token]() { token->get(); }, "No token");
+  expectError<OAuth2Error>([&token]() { token->get(); }, "Same error");
+  anch::ut::assertThat(count == 3, "3 requests are expected, found {}", count);
+  available = true;
+  advance(5);
+  expectEquals(token->get(), "t4", "Server is back");
+  // Refused while its early renewal fails
+  advance(75);
+  available = false;
+  during = [&token]() { token->invalidate("t4"); };
+  expectError<OAuth2Error>([&token]() { token->get(); }, "Refused during its renewal");
 }
 
 void
@@ -318,7 +364,7 @@ testProviderThreads() {
     ++count;
     return available ? json(R"({"access_token":"t","token_type":"Bearer","expires_in":300})") : json("", Status::BAD_GATEWAY);
   }), "https://idp.example.com/token", {.id = "app", .secret = "s"});
-  const anch::rest::TokenProvider token = anch::rest::oauth2::clientCredentialsProvider(client, {.retryInterval = std::chrono::seconds(1)});
+  const std::shared_ptr<anch::rest::RenewableToken> token = anch::rest::oauth2::clientCredentialsProvider(client, {.retryInterval = std::chrono::seconds(1)});
   const auto run = [&token](bool expected) {
     anch::ut::ThreadErrors errors;
     std::vector<std::thread> threads;
@@ -327,7 +373,7 @@ testProviderThreads() {
 	for(int call = 0; call < 20; ++call) {
 	  bool found = true;
 	  try {
-	    found = token() == "t";
+	    found = token->get() == "t";
 	  } catch(const OAuth2Error&) {
 	    found = false;
 	  }
@@ -358,5 +404,6 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("token-requests", testTokenRequests)
     .add("token-errors", testTokenErrors)
     .add("provider", testProvider)
+    .add("provider-refused", testProviderRefused)
     .add("provider-threads", testProviderThreads);
 }

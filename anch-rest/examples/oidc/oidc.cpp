@@ -58,7 +58,7 @@ main() {
 
   anch::rest::Client petsClient(std::make_unique<ApiTransport>(*provider), "https://pets.example.com/oidc");
   //! [provider]
-  // Every request has a valid token: it is requested once, then renewed before its expiration
+  // Every request has a valid token: it is requested once, then renewed before its expiration or after a 401
   petsClient.filter(anch::rest::bearerAuth(anch::rest::oauth2::clientCredentialsProvider(tokens, {.scopes = "read:pets"})));
   //! [provider]
   // 403: this token is valid, but /userinfo needs the token of a user

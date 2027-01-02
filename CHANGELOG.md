@@ -30,6 +30,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (`strftime('%Y-%m-%d %H:%M:%f', column, 'utc')`) or written with their offset.
 - anch-json: `json/impl/numericsMapper.hpp` is deleted: nothing used it, and it did not compile alone.
 - anch-crypto (experimental): `crypto/experimental/cipher/aes.hpp` does not define the macro `ALIGN16` any more.
+- anch-rest-oauth2: `clientCredentialsProvider` returns a `std::shared_ptr<anch::rest::RenewableToken>` instead of an
+  `anch::rest::TokenProvider`. Nothing changes when it is given to `bearerAuth` or `propagateAuth`; otherwise the token
+  is given by its method `get`.
 - anch-val: `anch::val::pattern` uses `anch::val::Regex` by default, instead of `std::regex`. As before,
   `anch::val::setPatternCompiler` plugs another engine.
   - Patterns and values are made of characters, not of bytes: `^.$` matches `é`, `[à-ý]` is a range of characters, and
@@ -71,6 +74,11 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (`anch::log::LogstashWriter`, library `anch-log-logstash`, loaded when it is configured). Logging never waits for the
   network: a dedicated thread sends the messages, which are kept in a bounded queue when Logstash is not available.
 - anch-log: writer modules can be in their own library, `libanch-log-<module>.so` (`WriterRegistry::load`).
+- anch-rest-client: `anch::rest::RenewableToken`, a bearer token renewed when a server refuses it. With it,
+  `bearerAuth` and `propagateAuth` send a request answered with `401` again, once, with a new token. The tokens of
+  `anch::rest::oauth2::clientCredentialsProvider` are renewed in this way.
+- anch-rest: the streamed multipart bodies can be read again from their start, to follow a `307` or `308` redirection
+  or to be sent with a new token.
 - anch-network: `Socket::connect` accepts a maximum duration.
 - anch-json: `anch::json::writeString` (`json/writeString.hpp`) appends any text to a `std::string` as a JSON string.
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
@@ -102,6 +110,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-oas: the models generated for an `enum` of numbers did not compile with Clang when `float` or `double` can not
   hold one of them exactly (`16777217` for a `float`). The values are now literals of the type of the property, and an
   `enum` with a number outside the range of `float` is ignored with a warning.
+- anch-rest-curl: a streamed body which did not start at the beginning of its stream was sent again from the beginning
+  of the stream after a `307` or `308` redirection.
 - anch-oas: the XML warnings about the properties of a schema used in `allOf` were written several times.
 - anch-sql: `exists` and `notExists` of the `SELECT` builder were ignored when nothing else was in the same clauses:
   `where(clauses().exists(query))` selected every row, without error.

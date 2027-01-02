@@ -17,7 +17,7 @@ Existant
 - Codec FormUrlEncoded des deux côtés. Pas d'aide pour écrire ou lire les cookies (seulement header::COOKIE).
 - Une Api anch-rest n'est servie que par nginx ; HttpTestServer (une connexion à la fois) est réservé aux tests.
 
-Découpage (O1 à O3 dans la PR #83, O4 plus tard)
+Découpage (O1 à O3 dans la PR #83, O4 ensuite)
 ------------------------------------------------
 O1. anch-rest-oauth2 : client OAuth 2.0 (découverte, jetons, TokenProvider)
 O2. mini fournisseur OpenID Connect d'exemple (squelette), utilisé par les tests de O1 et O3
@@ -113,8 +113,16 @@ Bibliothèque anch-rest-oidc (anch-rest/oidc), construite quand anch-rest-jwt l'
   Besoin annexe : cookies dans anch-rest-common (Q4). Fait : Request::getCookie, Response::cookie(SetCookie),
   SetCookie::expired ; utilisés par ApiKeyAuthenticator et le mini fournisseur.
 
-O4. Rejeu après un 401
-----------------------
+O4. Rejeu après un 401 (fait)
+-----------------------------
+Réalisé : anch::rest::RenewableToken, surcharges de bearerAuth et de propagateAuth (seul le jeton du service est
+renouvelé, jamais celui de l'appelant) ; clientCredentialsProvider rend un RenewableToken. En plus de la conception :
+- un jeton refusé moins de retryInterval après sa demande est gardé : un service qui refuse tous les jetons (audience
+  fausse, ...) ne provoque pas une demande de jeton par appel ;
+- erreur du renouvellement : le 401 est rendu, l'appel suivant lève l'erreur ;
+- pas de rejeu si un filtre suivant a remplacé le corps (il serait transformé deux fois) ;
+- corps multipart relisibles depuis leur début (fichiers rouverts), pour ce rejeu et les redirections 307 / 308.
+Conception :
   Interface RenewableToken { get(), invalidate(token) } et bearerAuth(shared_ptr<RenewableToken>) : sur un 401, le
   jeton refusé est invalidé (sans effet si un autre thread l'a déjà remplacé), puis la requête est renvoyée une
   seule fois.

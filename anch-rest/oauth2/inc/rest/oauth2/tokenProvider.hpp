@@ -23,6 +23,7 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "rest/auth.hpp"
@@ -51,7 +52,8 @@ namespace anch::rest::oauth2 {
     std::chrono::seconds defaultLifetime = std::chrono::minutes(5);
 
     /*! Duration between an attempt which failed and the next one: the calls which have no valid token raise the same
-     *  error meanwhile, the server is not called */
+     *  error meanwhile, the server is not called. A token refused by a service less than this duration after its
+     *  request is kept: a service which refuses every token does not make each call request another one. */
     std::chrono::seconds retryInterval = std::chrono::seconds(5);
 
     /*! Clock (tests), \c std::chrono::steady_clock by default */
@@ -64,20 +66,21 @@ namespace anch::rest::oauth2 {
    *
    * The token is kept in memory and renewed before its expiration. The provider can be shared between threads: the
    * token is requested by one thread at a time ; during an early renewal, the other threads use the current token. When
-   * the renewal fails, the current token is used until its expiration.
+   * the renewal fails, the current token is used until its expiration. A token refused by a service ( \c 401 ) is
+   * renewed, and the filters send the request again (since 0.6).
    * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp provider
    *
    * \param client the token client
    * \param options the options
    *
-   * \return the provider (its copies share the token). It throws \ref OAuth2Error or the errors of the transport when
-   *         there is no valid token.
+   * \return the provider. Its method \c get throws \ref OAuth2Error or the errors of the transport when there is no
+   *         valid token.
    *
    * \throw std::invalid_argument negative duration, or no default lifetime
    *
    * \since 0.5
    */
-  ANCH_REST_OAUTH2_EXPORT anch::rest::TokenProvider clientCredentialsProvider(TokenClient client,
-									      TokenProviderOptions options = {});
+  ANCH_REST_OAUTH2_EXPORT std::shared_ptr<anch::rest::RenewableToken>
+  clientCredentialsProvider(TokenClient client, TokenProviderOptions options = {});
 
 }  // anch::rest::oauth2
