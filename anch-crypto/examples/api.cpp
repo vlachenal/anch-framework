@@ -23,6 +23,7 @@
 #include "crypto/digest.hpp"
 #include "crypto/kdf.hpp"
 #include "crypto/keys.hpp"
+#include "crypto/keyWrap.hpp"
 #include "crypto/mac.hpp"
 #include "crypto/secretKey.hpp"
 #include "crypto/signature.hpp"
@@ -69,6 +70,18 @@ main() {
   std::cout << (aead.open(sealed, asBytes("message 42")).error() == anch::crypto::AeadError::AUTHENTICATION)
 	    << std::endl;
   //! [aead]
+
+  //! [key-wrap]
+  // A data key is stored encrypted with a wrapping key
+  anch::crypto::KeyWrap<anch::crypto::Aes256Kw> keyWrap(anch::crypto::SecretKey::generate(32));
+  anch::crypto::SecretKey dataKey = anch::crypto::SecretKey::generate(32);
+  std::vector<std::byte> wrapped = keyWrap.wrap(dataKey);
+  auto unwrapped = keyWrap.unwrap(wrapped);
+  std::cout << (unwrapped && *unwrapped == dataKey) << std::endl;
+  // A modified value is refused
+  wrapped.back() ^= std::byte{0x01};
+  std::cout << (keyWrap.unwrap(wrapped).error() == anch::crypto::KeyWrapError::INTEGRITY) << std::endl;
+  //! [key-wrap]
 
   //! [kdf]
   // Independent keys derived from one secret, one per usage

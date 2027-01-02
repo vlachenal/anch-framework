@@ -59,6 +59,18 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * nonce must never be used twice with the same key.
  * \snippet{trimleft} anch-crypto/examples/api.cpp aead
  *
+ * \subsection crypto_api_key_wrap_sec Key wrap
+ *
+ * \ref anch::crypto::KeyWrap encrypts a key with another key, to store it or to send it. \c unwrap returns the key or
+ * the reason why it is refused ( \ref anch::crypto::KeyWrapError ): a modified value is never accepted. Two standards,
+ * which are not compatible:
+ * - RFC 3394 ( \ref anch::crypto::Aes128Kw , \ref anch::crypto::Aes192Kw , \ref anch::crypto::Aes256Kw ): keys of at
+ *   least 16 bytes, whose size is a multiple of 8 ;
+ * - RFC 5649, with padding ( \ref anch::crypto::Aes128Kwp , \ref anch::crypto::Aes192Kwp ,
+ *   \ref anch::crypto::Aes256Kwp ): keys of any size.
+ *
+ * \snippet{trimleft} anch-crypto/examples/api.cpp key-wrap
+ *
  * \subsection crypto_api_kdf_sec Key derivation
  *
  * \ref anch::crypto::Kdf derives keys from a secret ( \ref anch::crypto::Hkdf ): never from a password.
@@ -77,10 +89,11 @@ target_link_libraries(my-app PRIVATE anch::crypto)
  * \subsection crypto_api_backend_sec Backends
  *
  * A backend is a type which provides the implementations of the algorithms it supports: \c Digest<A> ,
- * \c Mac<A> , \c Aead<A> , \c Kdf<A> , \c random , \c PublicKey , \c PrivateKey and \c Signature<A> (see the
- * concepts \ref anch::crypto::DigestBackend , \ref anch::crypto::MacBackend , \ref anch::crypto::AeadBackend ,
- * \ref anch::crypto::KdfBackend , \ref anch::crypto::RandomBackend , \ref anch::crypto::KeyBackend and
- * \ref anch::crypto::SignatureBackend ). An algorithm which a backend does not provide is refused at compile time.
+ * \c Mac<A> , \c Aead<A> , \c KeyWrap<A> , \c Kdf<A> , \c random , \c PublicKey , \c PrivateKey and
+ * \c Signature<A> (see the concepts \ref anch::crypto::DigestBackend , \ref anch::crypto::MacBackend ,
+ * \ref anch::crypto::AeadBackend , \ref anch::crypto::KeyWrapBackend , \ref anch::crypto::KdfBackend ,
+ * \ref anch::crypto::RandomBackend , \ref anch::crypto::KeyBackend and \ref anch::crypto::SignatureBackend ). An
+ * algorithm which a backend does not provide is refused at compile time.
  * \snippet{trimleft} anch-crypto/examples/api.cpp backend
  *
  * Backend failures throw \ref anch::crypto::CryptoError .

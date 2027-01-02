@@ -21,6 +21,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -41,8 +42,8 @@ namespace anch::crypto {
   struct OpenSSL;
 
   /*!
-   * \brief Default backend of \ref Digest , \ref Mac , \ref Aead , \ref Kdf , \ref randomBytes , \ref PublicKey ,
-   * \ref PrivateKey and \ref Signature
+   * \brief Default backend of \ref Digest , \ref Mac , \ref Aead , \ref KeyWrap , \ref Kdf , \ref randomBytes ,
+   * \ref PublicKey , \ref PrivateKey and \ref Signature
    *
    * \since 0.3
    */
@@ -99,6 +100,25 @@ namespace anch::crypto {
     && requires(typename B::template Aead<A>& impl, std::span<const std::byte> input, std::span<std::byte> output) {
       impl.seal(input, input, input, output, output);
       { impl.open(input, input, input, input, output) } -> std::same_as<bool>;
+    };
+
+  /*!
+   * \brief Backend which wraps keys with a key wrap algorithm
+   *
+   * \c B::KeyWrap<A> is constructed with the bytes of the wrapping key ( \c A::keySize ). \c wrap(key,wrapped) writes
+   * the wrapped key ; \c unwrap(wrapped,key) writes the key at the beginning of a buffer of the size of the wrapped
+   * key (larger than the key: backends can use all of it) and returns the size of the key, or nothing when the
+   * integrity check fails. Sizes are checked by the caller, which erases the buffer.
+   *
+   * \since 0.6
+   */
+  template<typename B, typename A>
+  concept KeyWrapBackend = KeyWrapAlgorithm<A>
+    && requires { typename B::template KeyWrap<A>; }
+    && std::constructible_from<typename B::template KeyWrap<A>, std::span<const std::byte>>
+    && requires(typename B::template KeyWrap<A>& impl, std::span<const std::byte> input, std::span<std::byte> output) {
+      impl.wrap(input, output);
+      { impl.unwrap(input, output) } -> std::same_as<std::optional<std::size_t>>;
     };
 
   /*!
