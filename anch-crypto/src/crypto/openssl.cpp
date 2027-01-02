@@ -40,6 +40,7 @@ using anch::crypto::CryptoError;
 using anch::crypto::openssl::DigestContext;
 using anch::crypto::openssl::HmacContext;
 using anch::crypto::openssl::AeadContext;
+using anch::crypto::openssl::KeyWrapContext;
 using anch::crypto::openssl::detail::check;
 using anch::crypto::openssl::detail::fail;
 using anch::crypto::openssl::detail::uchars;
@@ -361,6 +362,81 @@ AeadContext::open(std::span<const std::byte> nonce,
   return true;
 }
 // AEAD -
+
+
+// Key wrap +
+KeyWrapContext::KeyWrapContext(const char* cipher, std::span<const std::byte> key): _wrap(nullptr), _unwrap(nullptr) {
+  EVP_CIPHER* algorithm = fetch<EVP_CIPHER, EVP_CIPHER_fetch>(cipher);
+  if(EVP_CIPHER_get_key_length(algorithm) != static_cast<int>(key.size())) {
+    throw CryptoError(std::format("OpenSSL cipher {} key size is {} instead of {}",
+				  cipher, EVP_CIPHER_get_key_length(algorithm), key.size()));
+  }
+  _wrap = EVP_CIPHER_CTX_new();
+  _unwrap = EVP_CIPHER_CTX_new();
+  // No initialization vector: OpenSSL uses the one of the RFC
+  if(_wrap == nullptr || _unwrap == nullptr
+     || EVP_EncryptInit_ex2(_wrap, algorithm, uchars(key), nullptr, nullptr) != 1
+     || EVP_DecryptInit_ex2(_unwrap, algorithm, uchars(key), nullptr, nullptr) != 1) {
+    EVP_CIPHER_CTX_free(_wrap);
+    EVP_CIPHER_CTX_free(_unwrap);
+    fail(std::format("Key wrap initialization ({})", cipher));
+  }
+}
+
+KeyWrapContext::KeyWrapContext(KeyWrapContext&& other) noexcept:
+  _wrap(std::exchange(other._wrap, nullptr)),
+  _unwrap(std::exchange(other._unwrap, nullptr)) {
+  // Nothing to do
+}
+
+KeyWrapContext::~KeyWrapContext() noexcept {
+  EVP_CIPHER_CTX_free(_wrap);
+  EVP_CIPHER_CTX_free(_unwrap);
+}
+
+KeyWrapContext&
+KeyWrapContext::operator=(KeyWrapContext&& other) noexcept {
+  if(this != &other) {
+    EVP_CIPHER_CTX_free(_wrap);
+    EVP_CIPHER_CTX_free(_unwrap);
+    _wrap = std::exchange(other._wrap, nullptr);
+    _unwrap = std::exchange(other._unwrap, nullptr);
+  }
+  return *this;
+}
+
+void
+KeyWrapContext::wrap(std::span<const std::byte> key, std::span<std::byte> wrapped) {
+  if(key.size() > MAX_CHUNK) { // The whole key is given at once
+    throw CryptoError("Key too large to be wrapped");
+  }
+  // The key is kept: a context only does one operation between two initializations
+  check(EVP_EncryptInit_ex2(_wrap, nullptr, nullptr, nullptr, nullptr), "EVP_EncryptInit_ex2");
+  int size = 0;
+  check(EVP_EncryptUpdate(_wrap, uchars(wrapped), &size, uchars(key), static_cast<int>(key.size())), "Key wrap");
+  if(static_cast<std::size_t>(size) != wrapped.size()) {
+    throw CryptoError("Wrapped key size");
+  }
+}
+
+std::optional<std::size_t>
+KeyWrapContext::unwrap(std::span<const std::byte> wrapped, std::span<std::byte> key) {
+  if(wrapped.size() > MAX_CHUNK) {
+    throw CryptoError("Key too large to be unwrapped");
+  }
+  if(key.size() < wrapped.size()) { // OpenSSL 3.0 erases the size of the input when the check of KWP fails
+    throw CryptoError("Buffer too small to unwrap a key");
+  }
+  check(EVP_DecryptInit_ex2(_unwrap, nullptr, nullptr, nullptr, nullptr), "EVP_DecryptInit_ex2");
+  int size = 0;
+  if(EVP_DecryptUpdate(_unwrap, uchars(key), &size, uchars(wrapped), static_cast<int>(wrapped.size())) != 1
+     || size <= 0) {
+    ERR_clear_error();
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(size);
+}
+// Key wrap -
 
 
 // HKDF +

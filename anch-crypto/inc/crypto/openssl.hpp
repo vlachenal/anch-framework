@@ -23,6 +23,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -122,6 +123,48 @@ namespace anch::crypto::openssl {
   struct Name<anch::crypto::ChaCha20Poly1305> {
     /*! OpenSSL name */
     static constexpr const char* value = "ChaCha20-Poly1305";
+  };
+
+  /*! \c AES-128-WRAP */
+  template<>
+  struct Name<anch::crypto::Aes128Kw> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-128-WRAP";
+  };
+
+  /*! \c AES-192-WRAP */
+  template<>
+  struct Name<anch::crypto::Aes192Kw> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-192-WRAP";
+  };
+
+  /*! \c AES-256-WRAP */
+  template<>
+  struct Name<anch::crypto::Aes256Kw> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-256-WRAP";
+  };
+
+  /*! \c AES-128-WRAP-PAD */
+  template<>
+  struct Name<anch::crypto::Aes128Kwp> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-128-WRAP-PAD";
+  };
+
+  /*! \c AES-192-WRAP-PAD */
+  template<>
+  struct Name<anch::crypto::Aes192Kwp> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-192-WRAP-PAD";
+  };
+
+  /*! \c AES-256-WRAP-PAD */
+  template<>
+  struct Name<anch::crypto::Aes256Kwp> {
+    /*! OpenSSL name */
+    static constexpr const char* value = "AES-256-WRAP-PAD";
   };
 
   /*!
@@ -393,6 +436,95 @@ namespace anch::crypto::openssl {
   };
 
   /*!
+   * \brief OpenSSL key wrap cipher ( \c EVP_CIPHER )
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  class ANCH_CRYPTO_EXPORT KeyWrapContext {
+
+    // Attributes +
+  private:
+    /*! Wrapping context (key set) */
+    ::evp_cipher_ctx_st* _wrap;
+
+    /*! Unwrapping context (key set) */
+    ::evp_cipher_ctx_st* _unwrap;
+    // Attributes -
+
+    // Constructors +
+  public:
+    /*!
+     * \ref KeyWrapContext constructor
+     *
+     * \param cipher the OpenSSL cipher name
+     * \param key the wrapping key
+     *
+     * \throw CryptoError unknown cipher, unexpected key size, or OpenSSL failure
+     */
+    KeyWrapContext(const char* cipher, std::span<const std::byte> key);
+
+    /*!
+     * \ref KeyWrapContext move constructor: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     */
+    KeyWrapContext(KeyWrapContext&& other) noexcept;
+
+    /*! Not copyable */
+    KeyWrapContext(const KeyWrapContext&) = delete;
+    // Constructors -
+
+    // Destructor +
+  public:
+    /*!
+     * \ref KeyWrapContext destructor
+     */
+    ~KeyWrapContext() noexcept;
+    // Destructor -
+
+    // Methods +
+  public:
+    /*!
+     * Move assignment: the moved object can only be destroyed or assigned
+     *
+     * \param other the object to move
+     *
+     * \return \c this
+     */
+    KeyWrapContext& operator=(KeyWrapContext&& other) noexcept;
+
+    /*! Not copyable */
+    KeyWrapContext& operator=(const KeyWrapContext&) = delete;
+
+    /*!
+     * Wrap a key
+     *
+     * \param key the key to wrap
+     * \param wrapped the wrapped key (size of the key, rounded up to a multiple of 8, and 8 bytes)
+     *
+     * \throw CryptoError OpenSSL failure
+     */
+    void wrap(std::span<const std::byte> key, std::span<std::byte> wrapped);
+
+    /*!
+     * Check and unwrap a key
+     *
+     * \param wrapped the wrapped key
+     * \param key the buffer where the key is written (at least the size of the wrapped key: OpenSSL can erase as many
+     *            bytes when the integrity check fails)
+     *
+     * \return the size of the key, nothing when the integrity check fails
+     *
+     * \throw CryptoError buffer too small, or OpenSSL failure
+     */
+    std::optional<std::size_t> unwrap(std::span<const std::byte> wrapped, std::span<std::byte> key);
+    // Methods -
+
+  };
+
+  /*!
    * HKDF ( \c EVP_KDF )
    *
    * \param digest the OpenSSL hash function name
@@ -467,6 +599,23 @@ namespace anch::crypto::openssl {
      * \param key the key
      */
     explicit AeadOf(std::span<const std::byte> key): AeadContext(Name<A>::value, A::nonceSize, key) {}
+  };
+
+  /*!
+   * \brief Key wrap cipher
+   *
+   * \since 0.6
+   */
+  template<typename A>
+  requires Named<A> && anch::crypto::KeyWrapAlgorithm<A>
+  class KeyWrapOf: public KeyWrapContext {
+  public:
+    /*!
+     * \ref KeyWrapOf constructor
+     *
+     * \param key the wrapping key
+     */
+    explicit KeyWrapOf(std::span<const std::byte> key): KeyWrapContext(Name<A>::value, key) {}
   };
 
   /*!
@@ -606,6 +755,11 @@ namespace anch::crypto {
     template<typename A>
     requires openssl::Named<A> && AeadAlgorithm<A>
     using Aead = openssl::AeadOf<A>;
+
+    /*! Key wrap */
+    template<typename A>
+    requires openssl::Named<A> && KeyWrapAlgorithm<A>
+    using KeyWrap = openssl::KeyWrapOf<A>;
 
     /*! Key derivation */
     template<typename A>

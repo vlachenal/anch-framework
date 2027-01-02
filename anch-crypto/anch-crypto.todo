@@ -36,6 +36,13 @@ Principes
    complets repris dans test/testApi.cpp (les deux backends). Exemples anch-uuid, test d'installation et benchmark
    migrés.
 
+6. [fait] Enveloppement de clé (2027-01-02) : KeyWrap<A> (crypto/keyWrap.hpp), AES-KW (RFC 3394) et AES-KWP (RFC 5649,
+   avec remplissage) en 128, 192 et 256 bits. Classe à part et non un algorithme d'Aead : ni nonce ni données
+   associées, résultat déterministe, unwrap rend une SecretKey. Backend OpenSSL seulement, comme les signatures.
+   OpenSSL accepte une clé vide (refusée par l'API) et refuse deux opérations de suite sur un contexte (« update call
+   out of order ») : contexte réinitialisé à chaque opération, la clé est gardée. Si le contrôle d'un KWP échoue,
+   OpenSSL 3.0 efface dans la sortie la taille de l'entrée (8 octets de plus que la clé) : le tampon a cette taille.
+
 Questions ouvertes
 - base64 : reste dans anch-crypto pour l'instant (décision du 2026-12-02).
 - Signatures (2026-12-14, étape S1 de anch-rest/security.todo) : PublicKey, PrivateKey, Signature (RSA PKCS#1 et PSS,

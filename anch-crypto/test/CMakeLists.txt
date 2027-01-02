@@ -60,6 +60,13 @@ foreach(test verify-openssl ed25519-rfc8032 round-trip wrong-key-type pem-der co
 endforeach()
 # Asymmetric keys and signatures (OpenSSL backend) -
 
+# Key wrap (OpenSSL backend) +
+anch_add_executable(anch-crypto-key-wrap-test SOURCES testKeyWrap.cpp LIBS anch::crypto anch::ut)
+foreach(test rfc3394 rfc5649 round-trip sizes incompatible bounds move)
+  add_test(NAME crypto-key-wrap-${test} COMMAND anch-crypto-key-wrap-test -t ${test})
+endforeach()
+# Key wrap (OpenSSL backend) -
+
 # API with each backend (same tests: algorithms which a backend does not provide are skipped) +
 anch_add_executable(anch-crypto-api-openssl-test SOURCES testApi.cpp LIBS anch::crypto anch::ut)
 add_test(NAME openssl-digest-vectors COMMAND anch-crypto-api-openssl-test -t digest-vectors)

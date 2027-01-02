@@ -278,6 +278,115 @@ namespace anch::crypto {
   };
   // Authenticated encryption -
 
+  // Key wrap +
+  /*!
+   * \brief AES-128 key wrap (KW, RFC 3394)
+   *
+   * Wraps keys of at least 16 bytes, whose size is a multiple of 8.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct Aes128Kw {
+    /*! Size in bytes of the key which wraps the other ones */
+    static constexpr std::size_t keySize = 16;
+    /*! Padding: none */
+    static constexpr bool padded = false;
+  };
+
+  /*!
+   * \brief AES-192 key wrap (KW, RFC 3394)
+   *
+   * Wraps keys of at least 16 bytes, whose size is a multiple of 8.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct Aes192Kw {
+    /*! Size in bytes of the key which wraps the other ones */
+    static constexpr std::size_t keySize = 24;
+    /*! Padding: none */
+    static constexpr bool padded = false;
+  };
+
+  /*!
+   * \brief AES-256 key wrap (KW, RFC 3394)
+   *
+   * Wraps keys of at least 16 bytes, whose size is a multiple of 8.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct Aes256Kw {
+    /*! Size in bytes of the key which wraps the other ones */
+    static constexpr std::size_t keySize = 32;
+    /*! Padding: none */
+    static constexpr bool padded = false;
+  };
+
+  /*!
+   * \brief AES-128 key wrap with padding (KWP, RFC 5649)
+   *
+   * Wraps keys of any size but 0.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct Aes128Kwp {
+    /*! Size in bytes of the key which wraps the other ones */
+    static constexpr std::size_t keySize = 16;
+    /*! Padding: keys of any size */
+    static constexpr bool padded = true;
+  };
+
+  /*!
+   * \brief AES-192 key wrap with padding (KWP, RFC 5649)
+   *
+   * Wraps keys of any size but 0.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct Aes192Kwp {
+    /*! Size in bytes of the key which wraps the other ones */
+    static constexpr std::size_t keySize = 24;
+    /*! Padding: keys of any size */
+    static constexpr bool padded = true;
+  };
+
+  /*!
+   * \brief AES-256 key wrap with padding (KWP, RFC 5649)
+   *
+   * Wraps keys of any size but 0.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  struct Aes256Kwp {
+    /*! Size in bytes of the key which wraps the other ones */
+    static constexpr std::size_t keySize = 32;
+    /*! Padding: keys of any size */
+    static constexpr bool padded = true;
+  };
+
+  /*!
+   * \brief Key wrap algorithm: size of the wrapping key, and padding
+   *
+   * \since 0.6
+   */
+  template<typename A>
+  concept KeyWrapAlgorithm = requires {
+    { A::keySize } -> std::convertible_to<std::size_t>;
+    { A::padded } -> std::convertible_to<bool>;
+  };
+  // Key wrap -
+
   // Signatures +
   /*!
    * \brief Type of an asymmetric key: RSA, elliptic curve (NIST P-256, P-384, P-521) or Ed25519

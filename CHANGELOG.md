@@ -59,6 +59,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-json: `MappingOptions::deserialize_replace_lone_surrogates` replaces the lone UTF-16 surrogates of the escape
   sequences (`\ud83d` without the other half of its pair), which JavaScript applications can send, by U+FFFD instead of
   refusing the document (default).
+- anch-crypto: `anch::crypto::KeyWrap` (`crypto/keyWrap.hpp`) encrypts a key with another key: AES key wrap (RFC 3394,
+  `Aes128Kw`, `Aes192Kw`, `Aes256Kw`) and AES key wrap with padding (RFC 5649, `Aes128Kwp`, `Aes192Kwp`, `Aes256Kwp`).
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
 
 ### Changed
