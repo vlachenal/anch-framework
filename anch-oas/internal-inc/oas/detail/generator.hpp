@@ -161,6 +161,13 @@ namespace anch::oas::detail {
     void constraintWarning(const std::string& path, const std::string& reason);
 
     /*!
+     * Add a warning, once: the properties of a composed schema ( \c allOf ) are generated in several models
+     *
+     * \param warning the warning
+     */
+    void addWarning(std::string warning);
+
+    /*!
      * Check if the document uses XML: \c xml objects in schemas, \c application/xml or \c text/xml bodies
      */
     bool usesXml() const;

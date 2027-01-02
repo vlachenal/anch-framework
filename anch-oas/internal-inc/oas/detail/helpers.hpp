@@ -21,6 +21,7 @@
 
 // Internal header: helpers of the OpenAPI generator (not installed)
 
+#include <optional>
 #include <string>
 
 #include "oas/detail/model.hpp"
@@ -112,6 +113,17 @@ namespace anch::oas::detail {
    * \return the C++ literal
    */
   std::string numberLiteral(const std::string& text);
+
+  /*!
+   * C++ literal of an allowed value: number of the type of the property, as it is in an initializer list (a literal of
+   * another type which is not exactly a value of this type does not compile)
+   *
+   * \param text the JSON number
+   * \param cpp the C++ type ( \c int32_t , \c int64_t , \c float or \c double )
+   *
+   * \return the C++ literal, \c std::nullopt when the number is outside the range of the type
+   */
+  std::optional<std::string> allowedLiteral(const std::string& text, const std::string& cpp);
 
   /*!
    * Check if JSON number is in C++ integer type range

@@ -168,22 +168,21 @@ Generator::valueConstraints(const Schema* schema, const Type& type, const std::s
       if(value.kind == Scalar::Kind::NUL) { // null is allowed by nullable
 	continue;
       }
-      bool valid = false;
-      if(number) {
-	valid = (value.kind == Scalar::Kind::NUMBER) && representable(value.text)
-	  && (!integer || (isIntegerText(value.text) && inRange(value.text, cpp)));
-      } else if(cpp == "bool") {
-	valid = (value.kind == Scalar::Kind::BOOLEAN);
-      } else if(string) {
-	valid = (value.kind == Scalar::Kind::STRING);
+      std::optional<std::string> code;
+      if(number && value.kind == Scalar::Kind::NUMBER) {
+	code = allowedLiteral(value.text, cpp);
+      } else if(cpp == "bool" && value.kind == Scalar::Kind::BOOLEAN) {
+	code = value.text;
+      } else if(string && value.kind == Scalar::Kind::STRING) {
+	code = literal(value.text);
       }
-      if(!valid) {
+      if(!code) {
 	constraintWarning(path, "enum value " + (value.kind == Scalar::Kind::STRING ? literal(value.text) : value.text) + " is not a "
 	     + cpp + " value: enum is not checked");
 	values.clear();
 	break;
       }
-      values.push_back(value.kind == Scalar::Kind::STRING ? literal(value.text) : (number ? numberLiteral(value.text) : value.text));
+      values.push_back(std::move(*code));
       texts.push_back(value.text);
     }
     if(!values.empty()) {
@@ -304,11 +303,11 @@ Generator::xmlOptions(const std::string& json, const Schema& property, Field& fi
       constraintWarning(path, "xml wrapped is ignored for values which are not arrays");
     }
     if(map) {
-      _warnings.push_back(path + ": map is written in XML as entry elements with key and value elements");
+      addWarning(path + ": map is written in XML as entry elements with key and value elements");
     }
   }
   if(prefix) {
-    _warnings.push_back(path + ": xml prefix is ignored (anch-xml chooses the prefixes)");
+    addWarning(path + ": xml prefix is ignored (anch-xml chooses the prefixes)");
   }
   if(name != json) {
     res.push_back("anch::xml::name(" + literal(name) + ")");

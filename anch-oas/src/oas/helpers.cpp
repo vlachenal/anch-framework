@@ -116,6 +116,25 @@ anch::oas::detail::numberLiteral(const std::string& text) {
   return text + ".0";
 }
 
+std::optional<std::string>
+anch::oas::detail::allowedLiteral(const std::string& text, const std::string& cpp) {
+  if(!representable(text)) {
+    return std::nullopt;
+  }
+  if(cpp == "int32_t" || cpp == "int64_t") {
+    return (isIntegerText(text) && inRange(text, cpp)) ? std::optional(numberLiteral(text)) : std::nullopt;
+  }
+  const std::string literal = isIntegerText(text) ? text + ".0" : text;
+  if(cpp != "float") {
+    return literal;
+  }
+  float value = 0.0F;
+  if(std::from_chars(text.data(), text.data() + text.size(), value).ec != std::errc()) {
+    return std::nullopt;
+  }
+  return literal + "F";
+}
+
 bool
 anch::oas::detail::inRange(const std::string& text, const std::string& cpp) {
   long double value = numberValue(text);
