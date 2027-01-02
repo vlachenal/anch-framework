@@ -21,6 +21,7 @@
 
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -223,7 +224,7 @@ namespace anch::sql::postgresql {
    * \param type the expected type identifier
    * \param out the binary value (replaced: its buffer is reused)
    *
-   * \return \c false when the value is sent as text (strings, other types, integers out of the range of the expected
+   * \return \c false when the value is sent as text (strings, other types, numbers out of the range of the expected
    *         type: the server reports the error)
    */
   inline bool
@@ -268,7 +269,11 @@ namespace anch::sql::postgresql {
 	  return true;
 	}
 	if(type == FLOAT4_OID) {
-	  putBigEndian(out, std::bit_cast<uint32_t>(static_cast<float>(val)), 4);
+	  const float number = static_cast<float>(val);
+	  if(std::isinf(number) && !std::isinf(val)) {
+	    return false;
+	  }
+	  putBigEndian(out, std::bit_cast<uint32_t>(number), 4);
 	  return true;
 	}
       } else if constexpr(std::is_same_v<T, anch::sql::Bytes>) {
@@ -316,16 +321,37 @@ namespace anch::sql::postgresql {
   }
 
   /*!
-   * Text of a point in time which can not be an \c anch::date::DateTime (years out of 1678 to 2261)
+   * Text of a day and of a time which can not be anch-date values, as written by PostgreSQL:
+   * \c YYYY-MM-DD[ HH:MM:SS[.ffffff]][ BC] , with more digits for the years after 9999 (up to 5874897: out of
+   * \c std::chrono::year range)
    *
-   * \param micro the microseconds since PostgreSQL epoch
+   * \param day the days since Unix epoch
+   * \param micro the microseconds of the day, \c std::nullopt for a date
    *
    * \return the text
    */
   inline std::string
-  pointInTimeText(int64_t micro) {
+  dayText(int64_t day, std::optional<int64_t> micro = std::nullopt) {
     using namespace std::chrono;
-    return std::format("{:%F %T}", sys_days(days(EPOCH_DAYS)) + microseconds(micro));
+    // Calendar is the same every 400 years (146097 days): month and day are read in the cycle of the epoch
+    constexpr int64_t CYCLE_DAYS = 146097;
+    const int64_t cycle = (day >= 0 ? day : day - (CYCLE_DAYS - 1)) / CYCLE_DAYS;
+    const year_month_day ymd{sys_days(days(day - cycle * CYCLE_DAYS))};
+    const int64_t year = static_cast<int>(ymd.year()) + cycle * 400;
+    std::string text = std::format("{:04}-{:02}-{:02}", year > 0 ? year : 1 - year, static_cast<unsigned>(ymd.month()),
+				   static_cast<unsigned>(ymd.day()));
+    if(micro.has_value()) {
+      const int64_t secs = *micro / 1000000;
+      text += std::format(" {:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
+      if(const int64_t fraction = *micro % 1000000 ; fraction != 0) {
+	text += std::format(".{:06}", fraction);
+	text.erase(text.find_last_not_of('0') + 1);
+      }
+    }
+    if(year <= 0) { // year 0 is 1 BC
+      text += " BC";
+    }
+    return text;
   }
 
   /*!
@@ -344,11 +370,15 @@ namespace anch::sql::postgresql {
     if(micro == std::numeric_limits<int64_t>::min()) {
       return std::string("-infinity");
     }
-    const sys_time<microseconds> point = sys_days(days(EPOCH_DAYS)) + microseconds(micro);
-    const year y = year_month_day(floor<days>(point)).year();
-    if(y < year(1678) || y > year(2261)) {
-      return pointInTimeText(micro);
+    // Bounds are compared as durations: std::chrono::year can not hold every PostgreSQL year
+    constexpr microseconds MIN = sys_days(year(1678) / January / 1) - sys_days(days(EPOCH_DAYS));
+    constexpr microseconds MAX = sys_days(year(2262) / January / 1) - sys_days(days(EPOCH_DAYS));
+    if(micro < MIN.count() || micro >= MAX.count()) {
+      const int64_t rest = micro % DAY_MICROSECONDS; // negative before the epoch: time of the previous day
+      const int64_t day = EPOCH_DAYS + micro / DAY_MICROSECONDS;
+      return rest < 0 ? dayText(day - 1, rest + DAY_MICROSECONDS) : dayText(day, rest);
     }
+    const sys_time<microseconds> point = sys_days(days(EPOCH_DAYS)) + microseconds(micro);
     return anch::date::DateTime(time_point_cast<system_clock::duration>(point));
   }
 
@@ -408,7 +438,12 @@ namespace anch::sql::postgresql {
 	if(days == std::numeric_limits<int32_t>::min()) {
 	  return std::string("-infinity");
 	}
-	return anch::date::Date(sys_days(std::chrono::days(EPOCH_DAYS + days)));
+	const sys_days day{std::chrono::days(EPOCH_DAYS + days)};
+	// Out of anch::date::Date range
+	if(day < sys_days(year(0) / January / 1) || day >= sys_days(year(10000) / January / 1)) {
+	  return dayText(EPOCH_DAYS + days);
+	}
+	return anch::date::Date(day);
       }
     case TIME_OID:
       {

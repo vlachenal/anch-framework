@@ -103,6 +103,17 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-sql: `in` and `notIn` of the `SELECT` builder with a `std::vector` (`field("id").in(ids)`) were declared
   without being defined, and could not be linked. The list is a named parameter ; when it is empty, `in` is false and
   `notIn` is true.
+- anch-sql: `ResultSet::get` raised `std::invalid_argument` for the texts which are not points in time
+  (`anch::date::DateTime`, `std::chrono::sys_time`). It raises a non fatal `SqlException`, as documented and as for the
+  other types.
+- anch-sql: a `double` too large for `float` was read as infinity by `ResultSet::get<float>`. It is now refused, as the
+  same number in a text.
+- anch-sql: PostgreSQL results of queries with parameters:
+  - some `timestamp` of the years after 32767 were read as other points in time, without error ;
+  - a `date` out of the years 0 to 9999 could not be read, even as a string ;
+  - the texts of these values, and of the years BC, are now the ones of PostgreSQL (`0044-03-15 00:00:00 BC` instead of
+    `-0043-03-15 00:00:00.000000`).
+- anch-sql: a number too large for a PostgreSQL `float4` was written as infinity. The server now refuses it.
 - anch-sql: the MySQL driver did not compile with the client library of MySQL (libmysqlclient), only with the one of
   MariaDB.
 - anch-msg-rabbitmq: the build failed with the versions of librabbitmq-c before 0.14, as the one of Ubuntu 24.04 (0.11).

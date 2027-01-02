@@ -296,7 +296,8 @@ namespace {
   }
 
   /*!
-   * Convert value to floating point number: numbers and their texts ( \c NaN , \c Infinity included)
+   * Convert value to floating point number: numbers and their texts ( \c NaN , \c Infinity included), rounded to
+   * the nearest number of the type
    *
    * \tparam F the floating point type
    *
@@ -305,13 +306,17 @@ namespace {
    *
    * \return the number
    *
-   * \throw anch::sql::SqlException value which is not a number (non fatal)
+   * \throw anch::sql::SqlException value which is not a number, or out of the range of the type (non fatal)
    */
   template<std::floating_point F>
   F
   toFloating(const anch::sql::Value& value, const char* type) {
     if(const double* floating = std::get_if<double>(&value) ; floating != nullptr) {
-      return static_cast<F>(*floating);
+      const F res = static_cast<F>(*floating);
+      if(std::isinf(res) && !std::isinf(*floating)) { // too large for float
+	cannotConvert(value, type);
+      }
+      return res;
     }
     if(const int64_t* integer = std::get_if<int64_t>(&value) ; integer != nullptr) {
       return static_cast<F>(*integer);
@@ -426,16 +431,18 @@ namespace {
    *
    * \return the point in time
    *
-   * \throw std::invalid_argument invalid text
+   * \throw anch::sql::SqlException invalid text (non fatal)
    */
   anch::date::DateTime
   parseDateTime(const std::string& text, const anch::date::DateFormatter& formatter) {
-    if(text.size() > 10 && (text[10] == 'T' || text[10] == 't')) {
-      return anch::date::rfc3339::parseDateTime(text);
+    try {
+      if(text.size() > 10 && (text[10] == 'T' || text[10] == 't')) {
+	return anch::date::rfc3339::parseDateTime(text);
+      }
+      return formatter.parse(text);
+    } catch(const std::invalid_argument& error) {
+      throw anch::sql::SqlException(std::string("Invalid SQL date time: ") + error.what(), true);
     }
-    anch::date::DateTime date;
-    formatter.parse(text, date);
-    return date;
   }
 
 }
