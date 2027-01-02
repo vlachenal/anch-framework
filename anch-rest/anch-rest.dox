@@ -174,6 +174,12 @@
  * (it caches and renews the token):
  * \snippet{trimleft} anch-rest/examples/client.cpp bearer
  *
+ * A server can refuse a token before its expiration (revocation, rotation of the keys). With a
+ * \ref anch::rest::RenewableToken "RenewableToken" , \c bearerAuth() renews the refused token and sends the request
+ * again, once. The \c 401 response is returned when the body can not be read twice (stream which can not seek) or when
+ * there is no other token:
+ * \snippet{trimleft} anch-rest/examples/client.cpp renewable
+ *
  * \ref anch::rest::propagateAuth "propagateAuth()" sends the Bearer token of the request being served
  * ( \ref anch::rest::SecurityContext "SecurityContext" ) to keep the identity of the caller when a service calls
  * another one, with the token of a provider when there is no token to propagate ; an \c Authorization header of the
@@ -187,8 +193,8 @@
  * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp discover
  *
  * \ref anch::rest::oauth2::clientCredentialsProvider "clientCredentialsProvider()" provides the token of a service
- * (grant \c client_credentials ): it is cached, shared between threads and renewed before its expiration. It can also
- * be the fallback of \ref anch::rest::propagateAuth "propagateAuth()" :
+ * (grant \c client_credentials ): it is cached, shared between threads, renewed before its expiration and when a
+ * service refuses it ( \ref anch::rest::RenewableToken "RenewableToken" ). It can also be the fallback of \ref anch::rest::propagateAuth "propagateAuth()" :
  * \snippet{trimleft} anch-rest/examples/oidc/oidc.cpp provider
  *
  * \ref anch::rest::oauth2::TokenClient "TokenClient" calls the token endpoint: \c client_credentials ,

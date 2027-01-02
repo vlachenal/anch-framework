@@ -96,13 +96,55 @@ namespace {
     anch::rest::Headers headers;
     std::string body;
     Response response;
+    /*! Token answered with 401 */
+    std::string refused;
+    /*! Authorization and body of each request */
+    std::vector<std::pair<std::string, std::string>> sent;
 
     virtual Response send(const std::string& requestUrl, const Request& request) override {
       url = requestUrl;
       method = request.getMethod();
       headers = request.getHeaders();
       body = request.hasBody() ? std::string(std::istreambuf_iterator<char>(request.getBody()), std::istreambuf_iterator<char>()) : std::string();
+      sent.emplace_back(headers.get("Authorization").value_or("<none>"), body);
+      if(!refused.empty() && headers.get("Authorization") == "Bearer " + refused) {
+	return Response(Status::UNAUTHORIZED).body("refused");
+      }
       return response;
+    }
+  };
+
+  /*! Token renewed when it is refused: token-1, token-2, ... */
+  class CountedToken: public anch::rest::RenewableToken {
+  public:
+    int current = 1;
+    bool renewable = true;
+    bool available = true;
+    std::vector<std::string> invalidated;
+
+    virtual std::string get() override {
+      if(!available) {
+	throw std::runtime_error("No token");
+      }
+      return "token-" + std::to_string(current);
+    }
+
+    virtual void invalidate(std::string_view token) override {
+      invalidated.emplace_back(token);
+      if(renewable && token == "token-" + std::to_string(current)) {
+	++current;
+      }
+    }
+  };
+
+  /*! Stream which can not seek (pipe, socket, ...) */
+  class ForwardInput: private std::streambuf, public std::istream {
+  private:
+    std::string _content;
+
+  public:
+    explicit ForwardInput(std::string content): std::istream(static_cast<std::streambuf*>(this)), _content(std::move(content)) {
+      setg(_content.data(), _content.data(), _content.data() + _content.size());
     }
   };
 
@@ -456,6 +498,108 @@ testAuthFilters() {
 }
 
 void
+testRenewableToken() {
+  using Sent = std::vector<std::pair<std::string, std::string>>;
+  const auto check = [](const Fixture& fixture, const Response& response, Status status, const Sent& sent, std::string_view what) {
+    anch::ut::assertThat(response.getStatus() == status, "{}: status {}", what, anch::rest::code(response.getStatus()));
+    anch::ut::assertThat(fixture.transport->sent == sent, "{}: {} requests, last one '{}' '{}'", what, fixture.transport->sent.size(),
+			 fixture.transport->sent.back().first, fixture.transport->sent.back().second);
+    fixture.transport->sent.clear();
+  };
+  const auto token = std::make_shared<CountedToken>();
+  Fixture fixture;
+  fixture.client.filter(anch::rest::bearerAuth(token));
+  int filtered = 0;
+  fixture.client.filter([&filtered](Request& request, const anch::rest::Next& next) {
+    ++filtered;
+    return next(request);
+  });
+  check(fixture, fixture.client.get("/").send(), Status::OK, {{"Bearer token-1", ""}}, "Accepted token");
+  // Refused token: renewed, request is sent again with its body
+  fixture.transport->refused = "token-1";
+  filtered = 0;
+  check(fixture, fixture.client.post("/").body("content", "text/plain").send(), Status::OK,
+	{{"Bearer token-1", "content"}, {"Bearer token-2", "content"}}, "Body in memory");
+  anch::ut::assertThat(filtered == 2, "Next filters are executed each time: {}", filtered);
+  check(fixture, fixture.client.get("/").send(), Status::OK, {{"Bearer token-2", ""}}, "Renewed token is kept");
+  // Body which does not start at the beginning of its stream
+  fixture.transport->refused = "token-2";
+  auto input = std::make_unique<std::istringstream>("skipped content");
+  input->ignore(8);
+  check(fixture, fixture.client.post("/").body(std::move(input), "text/plain").send(), Status::OK,
+	{{"Bearer token-2", "content"}, {"Bearer token-3", "content"}}, "Body inside a stream");
+  // Empty body
+  fixture.transport->refused = "token-3";
+  check(fixture, fixture.client.post("/").body("", "text/plain").send(), Status::OK,
+	{{"Bearer token-3", ""}, {"Bearer token-4", ""}}, "Empty body");
+  // Multipart body with a file
+  const std::filesystem::path path = std::filesystem::current_path() / "client-replay.bin";
+  std::ofstream(path, std::ios::binary) << std::string(100000, 'z');
+  anch::rest::Form form;
+  form.add("description", "Rex").add(anch::rest::Part::fromFile("photo", path, anch::codec::MediaType("image", "png")));
+  fixture.transport->refused = "token-4";
+  const Response photo = fixture.client.post("/photo").body<anch::rest::Multipart>(form).send();
+  std::filesystem::remove(path);
+  const Sent parts = fixture.transport->sent;
+  anch::ut::assertThat(photo.getStatus() == Status::OK && parts.size() == 2 && parts[0].second == parts[1].second
+		       && parts[0].second.find(std::string(100000, 'z')) != std::string::npos, "Multipart body: {} requests", parts.size());
+  fixture.transport->sent.clear();
+  // Body which can not be read again: 401 is returned, next request uses another token
+  fixture.transport->refused = "token-5";
+  Response response = fixture.client.post("/").body(std::make_unique<ForwardInput>("content"), "text/plain").send();
+  anch::ut::assertThat(response.content() == "refused", "Response of the server expected: '{}'", response.content());
+  check(fixture, response, Status::UNAUTHORIZED, {{"Bearer token-5", "content"}}, "Forward only stream");
+  check(fixture, fixture.client.get("/").send(), Status::OK, {{"Bearer token-6", ""}}, "Next request");
+  // Every token is refused: request is sent twice only
+  fixture.transport->refused.clear();
+  fixture.transport->response = Response(Status::UNAUTHORIZED);
+  check(fixture, fixture.client.get("/").send(), Status::UNAUTHORIZED, {{"Bearer token-6", ""}, {"Bearer token-7", ""}}, "Refused tokens");
+  // No other token: 401 is returned at once
+  token->renewable = false;
+  check(fixture, fixture.client.get("/").send(), Status::UNAUTHORIZED, {{"Bearer token-7", ""}}, "Same token");
+  // Renewal error: 401 is returned, the next request raises the error
+  fixture.client.filter([&token](Request& request, const anch::rest::Next& next) {
+    token->available = false;
+    return next(request);
+  });
+  check(fixture, fixture.client.get("/").send(), Status::UNAUTHORIZED, {{"Bearer token-7", ""}}, "Renewal error");
+  anch::ut::assertThat(throws<std::runtime_error>([&fixture]() { fixture.client.get("/").send(); }) && fixture.transport->sent.empty(),
+		       "Error of the token expected");
+  // Body replaced by a next filter: not transformed twice
+  const auto other = std::make_shared<CountedToken>();
+  Fixture transformed;
+  transformed.client.filter(anch::rest::bearerAuth(other)).filter([](Request& request, const anch::rest::Next& next) {
+    std::string content(std::istreambuf_iterator<char>(request.getBody()), std::istreambuf_iterator<char>());
+    request.setBody('<' + content + '>');
+    return next(request);
+  });
+  transformed.transport->refused = "token-1";
+  check(transformed, transformed.client.post("/").body("content", "text/plain").send(), Status::UNAUTHORIZED,
+	{{"Bearer token-1", "<content>"}}, "Transformed body");
+  // Other errors are not authentication errors
+  transformed.transport->response = Response(Status::FORBIDDEN);
+  check(transformed, transformed.client.post("/").body("content", "text/plain").send(), Status::FORBIDDEN,
+	{{"Bearer token-2", "<content>"}}, "Forbidden");
+  // Propagation: token of the service is renewed, token of the caller is not
+  const auto service = std::make_shared<CountedToken>();
+  Fixture propagated;
+  propagated.client.filter(anch::rest::propagateAuth(service));
+  propagated.transport->refused = "token-1";
+  check(propagated, propagated.client.get("/").send(), Status::OK, {{"Bearer token-1", ""}, {"Bearer token-2", ""}}, "Service token");
+  propagated.transport->refused = "alice-token";
+  anch::rest::Principal caller{.name = "alice", .scheme = "Bearer", .token = "alice-token"};
+  {
+    anch::rest::SecurityContext::Scope scope(&caller);
+    check(propagated, propagated.client.get("/").send(), Status::UNAUTHORIZED, {{"Bearer alice-token", ""}}, "Caller token");
+  }
+  anch::ut::assertThat(service->invalidated == std::vector<std::string>{"token-1"}, "Caller token must not be invalidated");
+  // Invalid arguments
+  const std::shared_ptr<anch::rest::RenewableToken> none;
+  anch::ut::assertThat(throws<std::invalid_argument>([&none]() { anch::rest::bearerAuth(none); }), "Null token has to be refused");
+  anch::ut::assertThat(throws<std::invalid_argument>([&none]() { anch::rest::propagateAuth(none); }), "Null fallback has to be refused");
+}
+
+void
 testConstraints() {
   Fixture fixture;
   // Invalid request is not sent
@@ -504,6 +648,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("http-error", testHttpError)
     .add("filters", testFilters)
     .add("auth-filters", testAuthFilters)
+    .add("renewable-token", testRenewableToken)
     .add("propagate-auth", testPropagateAuth)
     .add("basic-auth", testBasicAuth)
     ;

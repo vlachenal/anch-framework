@@ -82,15 +82,22 @@ namespace {
     }
   }
 
+  /*! Request body being sent */
+  struct SentBody {
+    std::istream& input;
+    /*! Position of the body in the stream, -1 when it can not seek */
+    std::istream::pos_type start;
+  };
+
   /*! Read request body stream (errors abort the transfer) */
   std::size_t
   readBody(char* buffer, std::size_t size, std::size_t count, void* userdata) noexcept {
-    std::istream* input = static_cast<std::istream*>(userdata);
-    input->read(buffer, static_cast<std::streamsize>(size * count));
-    if(input->bad()) {
+    std::istream& input = static_cast<SentBody*>(userdata)->input;
+    input.read(buffer, static_cast<std::streamsize>(size * count));
+    if(input.bad()) {
       return CURL_READFUNC_ABORT;
     }
-    return static_cast<std::size_t>(input->gcount());
+    return static_cast<std::size_t>(input.gcount());
   }
 
   /*!
@@ -99,13 +106,13 @@ namespace {
    */
   int
   seekBody(void* userdata, curl_off_t offset, int origin) noexcept {
-    std::istream* input = static_cast<std::istream*>(userdata);
-    if(origin != SEEK_SET) {
+    const SentBody* body = static_cast<SentBody*>(userdata);
+    if(origin != SEEK_SET || body->start == std::istream::pos_type(-1)) {
       return CURL_SEEKFUNC_CANTSEEK;
     }
-    input->clear();
-    input->seekg(static_cast<std::streamoff>(offset), std::ios_base::beg);
-    return input->fail() ? CURL_SEEKFUNC_CANTSEEK : CURL_SEEKFUNC_OK;
+    body->input.clear();
+    body->input.seekg(body->start + static_cast<std::streamoff>(offset));
+    return body->input.fail() ? CURL_SEEKFUNC_CANTSEEK : CURL_SEEKFUNC_OK;
   }
 
   /*! Check that header can be written in request: no CR, LF or NUL (header injection), name without ':' */
@@ -240,13 +247,15 @@ CurlTransport::send(const std::string& url, const Request& request) {
   // Method and body +
   // Body with Content-Length is streamed (large bodies), other bodies are read in memory
   std::string body;
+  std::optional<SentBody> sent;
   const std::optional<curl_off_t> length = request.hasBody() ? contentLength(request) : std::nullopt;
   if(length) {
+    sent.emplace(request.getBody(), request.getBody().tellg());
     check(curl_easy_setopt(curl, CURLOPT_POST, 1L), errors);
     check(curl_easy_setopt(curl, CURLOPT_READFUNCTION, readBody), errors);
-    check(curl_easy_setopt(curl, CURLOPT_READDATA, &request.getBody()), errors);
+    check(curl_easy_setopt(curl, CURLOPT_READDATA, &*sent), errors);
     check(curl_easy_setopt(curl, CURLOPT_SEEKFUNCTION, seekBody), errors);
-    check(curl_easy_setopt(curl, CURLOPT_SEEKDATA, &request.getBody()), errors);
+    check(curl_easy_setopt(curl, CURLOPT_SEEKDATA, &*sent), errors);
     check(curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, *length), errors);
   } else if(request.hasBody()) {
     std::istream& input = request.getBody();

@@ -168,6 +168,14 @@ namespace anch::rest::detail::multipart {
   protected:
     virtual int_type
     underflow() override;
+
+    /*! The body can be read again from its start (the only supported position) */
+    virtual pos_type
+    seekoff(off_type offset, std::ios_base::seekdir direction, std::ios_base::openmode mode) override;
+
+    /*! The body can be read again from its start (the only supported position) */
+    virtual pos_type
+    seekpos(pos_type position, std::ios_base::openmode mode) override;
   };
 
   /*! Input stream which owns its buffer */

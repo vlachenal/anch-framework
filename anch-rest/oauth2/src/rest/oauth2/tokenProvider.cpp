@@ -27,9 +27,10 @@
 #include <memory>
 #include <mutex>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
-using anch::rest::TokenProvider;
+using anch::rest::RenewableToken;
 using anch::rest::oauth2::TokenClient;
 using anch::rest::oauth2::TokenProviderOptions;
 using anch::rest::oauth2::TokenResponse;
@@ -37,9 +38,9 @@ using anch::rest::oauth2::TokenResponse;
 namespace {
 
   /*!
-   * \brief Token shared by the copies of a provider
+   * \brief Token kept in memory
    */
-  class CachedToken {
+  class CachedToken: public RenewableToken {
 
     // Attributes +
   private:
@@ -57,6 +58,9 @@ namespace {
 
     /*! Current token */
     std::string _token;
+
+    /*! Request of the current token */
+    std::chrono::steady_clock::time_point _requested;
 
     /*! Token expiration */
     std::chrono::steady_clock::time_point _expiration;
@@ -82,6 +86,7 @@ namespace {
       _mutex(),
       _done(),
       _token(),
+      _requested(),
       _expiration(),
       _renewal(),
       _requesting(false),
@@ -96,8 +101,8 @@ namespace {
 
     // Methods +
   public:
-    std::string
-    get() {
+    virtual std::string
+    get() override {
       std::unique_lock lock(_mutex);
       while(true) {
 	const auto time = now();
@@ -112,7 +117,15 @@ namespace {
 	if(_error && time < _retry) {
 	  std::rethrow_exception(_error);
 	}
-	return request(lock, valid);
+	return request(lock);
+      }
+    }
+
+    virtual void
+    invalidate(std::string_view token) override {
+      const std::lock_guard lock(_mutex);
+      if(!token.empty() && token == _token && now() - _requested >= _options.retryInterval) {
+	_token.clear();
       }
     }
 
@@ -126,12 +139,11 @@ namespace {
      * Request a token, without the lock
      *
      * \param lock the lock
-     * \param valid the current token is valid: it is returned when the request fails
      *
-     * \return the token
+     * \return the token: the current one when the request fails and it is still valid
      */
     std::string
-    request(std::unique_lock<std::mutex>& lock, bool valid) {
+    request(std::unique_lock<std::mutex>& lock) {
       _requesting = true;
       lock.unlock();
       TokenResponse response;
@@ -149,7 +161,7 @@ namespace {
       _done.notify_all();
       if(error) {
 	_retry = start + _options.retryInterval;
-	if(valid && now() < _expiration) {
+	if(!_token.empty() && now() < _expiration) { // it can have been refused during the request
 	  return _token;
 	}
 	std::rethrow_exception(error);
@@ -158,6 +170,7 @@ namespace {
       const std::chrono::seconds lifetime(std::clamp<std::int64_t>(response.expiresIn.value_or(_options.defaultLifetime.count()),
 								   0, std::numeric_limits<std::int32_t>::max()));
       _token = std::move(response.accessToken);
+      _requested = start;
       _expiration = start + lifetime;
       _renewal = _expiration - std::min<std::chrono::steady_clock::duration>(_options.margin, std::chrono::milliseconds(lifetime) / 2);
       return _token;
@@ -168,9 +181,7 @@ namespace {
 
 }
 
-TokenProvider
+std::shared_ptr<RenewableToken>
 anch::rest::oauth2::clientCredentialsProvider(TokenClient client, TokenProviderOptions options) {
-  return [token = std::make_shared<CachedToken>(std::move(client), std::move(options))]() {
-    return token->get();
-  };
+  return std::make_shared<CachedToken>(std::move(client), std::move(options));
 }

@@ -212,6 +212,25 @@ namespace anch::rest::detail::multipart {
     return traits_type::eof();
   }
 
+  BodyBuffer::pos_type
+  BodyBuffer::seekoff(off_type offset, std::ios_base::seekdir direction, std::ios_base::openmode) {
+    const bool start = direction == std::ios_base::beg
+      || (direction == std::ios_base::cur && _index == 0 && !_started);
+    if(offset != 0 || !start) {
+      return pos_type(off_type(-1));
+    }
+    _index = 0;
+    _started = false;
+    _part.reset();
+    setg(nullptr, nullptr, nullptr);
+    return pos_type(off_type(0));
+  }
+
+  BodyBuffer::pos_type
+  BodyBuffer::seekpos(pos_type position, std::ios_base::openmode mode) {
+    return seekoff(off_type(position), std::ios_base::beg, mode);
+  }
+
   BodyInput::BodyInput(std::unique_ptr<BodyBuffer> body): std::istream(body.get()), _body(std::move(body)) {
   }
 

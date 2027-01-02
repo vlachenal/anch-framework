@@ -25,13 +25,17 @@
 #include "crypto/b2t/base64.hpp"
 
 #include <algorithm>
+#include <exception>
+#include <istream>
 #include <stdexcept>
 #include <utility>
 
 using anch::rest::Filter;
 using anch::rest::Next;
+using anch::rest::RenewableToken;
 using anch::rest::Request;
 using anch::rest::Response;
+using anch::rest::Status;
 using anch::rest::TokenProvider;
 
 namespace {
@@ -71,7 +75,90 @@ namespace {
     }
   }
 
+  /*!
+   * Set \c Authorization header
+   *
+   * \param request the request
+   * \param token the token
+   *
+   * \throw std::invalid_argument invalid token
+   */
+  void
+  setBearer(Request& request, const std::string& token) {
+    checkToken(token);
+    request.getHeaders().set(anch::rest::header::AUTHORIZATION, "Bearer " + token);
+  }
+
+  /*!
+   * Send request with a renewable token, and send it again with another token when this one is refused
+   *
+   * \param request the request
+   * \param next the next filters and the transport
+   * \param provider the token
+   *
+   * \return the response
+   */
+  Response
+  sendRenewable(Request& request, const Next& next, RenewableToken& provider) {
+    const std::string token = provider.get();
+    setBearer(request, token);
+    std::istream* const body = request.hasBody() ? &request.getBody() : nullptr;
+    const std::istream::pos_type start = body == nullptr ? std::istream::pos_type(0) : body->tellg();
+    Response response = next(request);
+    if(response.getStatus() != Status::UNAUTHORIZED) {
+      return response;
+    }
+    provider.invalidate(token);
+    if(body != nullptr) {
+      // Body which can not be read again, or replaced by a next filter (which would transform it twice)
+      if(start == std::istream::pos_type(-1) || !request.hasBody() || &request.getBody() != body) {
+	return response;
+      }
+      body->clear();
+      if(!body->seekg(start)) {
+	return response;
+      }
+    }
+    std::string renewed;
+    try {
+      renewed = provider.get();
+    } catch(const std::exception&) {
+      return response; // answer of the server ; the next request raises the error
+    }
+    if(renewed == token) {
+      return response;
+    }
+    setBearer(request, renewed);
+    return next(request);
+  }
+
+  /*!
+   * Propagate the token of the request being served, unless the request already has an authorization
+   *
+   * \param request the request
+   *
+   * \return \c true when the request has an authorization
+   */
+  bool
+  propagate(Request& request) {
+    if(request.getHeaders().has(anch::rest::header::AUTHORIZATION)) {
+      return true;
+    }
+    const anch::rest::Principal* principal = anch::rest::SecurityContext::current();
+    if(principal == nullptr || principal->token.empty()) {
+      return false;
+    }
+    setBearer(request, principal->token);
+    return true;
+  }
+
 }
+
+// RenewableToken +
+RenewableToken::~RenewableToken() {
+  // Nothing to do
+}
+// RenewableToken -
 
 Filter
 anch::rest::basicAuth(std::string_view user, std::string_view password) {
@@ -96,27 +183,40 @@ anch::rest::bearerAuth(TokenProvider provider) {
     throw std::invalid_argument("Bearer authentication: no token provider");
   }
   return [provider = std::move(provider)](Request& request, const Next& next) -> Response {
-    const std::string token = provider();
-    checkToken(token);
-    request.getHeaders().set(anch::rest::header::AUTHORIZATION, "Bearer " + token);
+    setBearer(request, provider());
     return next(request);
+  };
+}
+
+Filter
+anch::rest::bearerAuth(std::shared_ptr<RenewableToken> token) {
+  if(!token) {
+    throw std::invalid_argument("Bearer authentication: no token");
+  }
+  return [token = std::move(token)](Request& request, const Next& next) -> Response {
+    return sendRenewable(request, next, *token);
   };
 }
 
 Filter
 anch::rest::propagateAuth(TokenProvider fallback) {
   return [fallback = std::move(fallback)](Request& request, const Next& next) -> Response {
-    if(!request.getHeaders().has(anch::rest::header::AUTHORIZATION)) {
-      const anch::rest::Principal* principal = anch::rest::SecurityContext::current();
-      std::string token = principal == nullptr ? std::string() : principal->token;
-      if(token.empty() && fallback) {
-	token = fallback();
-      }
+    if(!propagate(request) && fallback) {
+      const std::string token = fallback();
       if(!token.empty()) {
-	checkToken(token);
-	request.getHeaders().set(anch::rest::header::AUTHORIZATION, "Bearer " + token);
+	setBearer(request, token);
       }
     }
     return next(request);
+  };
+}
+
+Filter
+anch::rest::propagateAuth(std::shared_ptr<RenewableToken> fallback) {
+  if(!fallback) {
+    throw std::invalid_argument("Authentication propagation: no token");
+  }
+  return [fallback = std::move(fallback)](Request& request, const Next& next) -> Response {
+    return propagate(request) ? next(request) : sendRenewable(request, next, *fallback);
   };
 }

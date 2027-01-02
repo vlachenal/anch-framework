@@ -22,6 +22,7 @@
 #include "anch-rest-client-export.hpp"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -82,6 +83,64 @@ namespace anch::rest {
   ANCH_REST_CLIENT_EXPORT anch::rest::Filter bearerAuth(anch::rest::TokenProvider provider);
 
   /*!
+   * \brief Bearer token which can be renewed when a server refuses it
+   *
+   * A token can be refused before its expiration: revocation, rotation of the keys of the issuer, ... It can be used
+   * by several threads at once when the client is shared.
+   *
+   * \author Vincent Lachenal
+   *
+   * \since 0.6
+   */
+  class ANCH_REST_CLIENT_EXPORT RenewableToken {
+
+    // Destructor +
+  public:
+    /*!
+     * \ref RenewableToken destructor
+     */
+    virtual ~RenewableToken();
+    // Destructor -
+
+    // Methods +
+  public:
+    /*!
+     * Get the current token, requested or renewed when needed
+     *
+     * \return the token
+     */
+    virtual std::string get() = 0;
+
+    /*!
+     * A server has refused a token: the next call of \ref get gives another one. Nothing is done when this token is
+     * not the current one (another thread has already renewed it).
+     *
+     * \param token the refused token
+     */
+    virtual void invalidate(std::string_view token) = 0;
+    // Methods -
+
+  };
+
+  /*!
+   * Bearer token authentication filter (RFC 6750) with a renewable token: sets \c Authorization header, and sends the
+   * request again, once, with a new token when the response is \c 401 .
+   *
+   * The \c 401 response is returned when the request can not be sent again: body which can not be read twice
+   * ( \c std::istream which can not seek), no other token, or error of its renewal. The refused token is not used by
+   * the next requests. Filters declared after this one are executed each time the request is sent.
+   *
+   * \param token the token
+   *
+   * \return the filter
+   *
+   * \throw std::invalid_argument null token ; the filter throws \c std::invalid_argument for an invalid token
+   *
+   * \since 0.6
+   */
+  ANCH_REST_CLIENT_EXPORT anch::rest::Filter bearerAuth(std::shared_ptr<anch::rest::RenewableToken> token);
+
+  /*!
    * Authentication propagation filter: sets \c Authorization header with the Bearer token of the request being
    * served ( \ref Principal::token of \ref SecurityContext ), to keep the identity of the caller when a service calls
    * another one (it is sent to the services of the client: they have to trust the issuer and accept the audience of
@@ -100,5 +159,20 @@ namespace anch::rest {
    * \since 0.5
    */
   ANCH_REST_CLIENT_EXPORT anch::rest::Filter propagateAuth(anch::rest::TokenProvider fallback = {});
+
+  /*!
+   * Authentication propagation filter (see above) whose fallback is a renewable token: requests sent with it are sent
+   * again with a new token after a \c 401 , as with \ref bearerAuth . Requests sent with the token of the caller are
+   * not.
+   *
+   * \param fallback the token used without token to propagate
+   *
+   * \return the filter
+   *
+   * \throw std::invalid_argument null token
+   *
+   * \since 0.6
+   */
+  ANCH_REST_CLIENT_EXPORT anch::rest::Filter propagateAuth(std::shared_ptr<anch::rest::RenewableToken> fallback);
 
 }

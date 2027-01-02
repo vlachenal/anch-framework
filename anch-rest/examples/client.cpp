@@ -91,6 +91,37 @@ bearer(anch::rest::Client& client) {
   //! [bearer]
 }
 
+//! [renewable]
+class ServiceToken: public anch::rest::RenewableToken {
+private:
+  std::mutex _mutex;
+  std::string _token;
+
+public:
+  virtual std::string
+  get() override {
+    std::lock_guard lock(_mutex);
+    if(_token.empty()) {
+      _token = fetchAccessToken();
+    }
+    return _token;
+  }
+
+  virtual void
+  invalidate(std::string_view token) override {
+    std::lock_guard lock(_mutex);
+    if(token == _token) { // otherwise another thread has already renewed it
+      _token.clear();
+    }
+  }
+};
+
+void
+renewable(anch::rest::Client& client) {
+  client.filter(anch::rest::bearerAuth(std::make_shared<ServiceToken>()));
+}
+//! [renewable]
+
 void
 propagate(anch::rest::Client& inventory) {
   //! [propagate]
