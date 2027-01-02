@@ -64,11 +64,17 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-log: the `format=logstash` option of the writers writes each message as a JSON object on one line, with the
   field names of Logstash (`@timestamp`, `level`, `logger_name`, `message`, ...) and the entries of the map diagnostic
   context: a collecting agent reads the console or the files without parsing rules.
+- anch-log: the `logstash` module sends these lines to Logstash over a TCP or TLS connection
+  (`anch::log::LogstashWriter`, library `anch-log-logstash`, loaded when it is configured). Logging never waits for the
+  network: a dedicated thread sends the messages, which are kept in a bounded queue when Logstash is not available.
+- anch-log: writer modules can be in their own library, `libanch-log-<module>.so` (`WriterRegistry::load`).
+- anch-network: `Socket::connect` accepts a maximum duration.
 - anch-json: `anch::json::writeString` (`json/writeString.hpp`) appends any text to a `std::string` as a JSON string.
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
 
 ### Changed
 
+- anch-log: an invalid logging configuration gives its reason on the standard error, before the default one is loaded.
 - anch-val: usual patterns are checked 3 to 5 times faster.
 - anch-oas: `anch-oas-gen` checks the patterns with `anch::val::Regex`. Patterns with a lookbehind assertion or a named
   group are now generated ; the ones that it refuses are still ignored with a warning, which gives the reason.

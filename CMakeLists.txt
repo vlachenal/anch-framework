@@ -52,6 +52,7 @@ option(ANCH_JSON_JWT "Build anch-json-jwt (JSON Web Tokens: reading, verificatio
 option(ANCH_CPU_AES "Activate native AES support (anch-crypto experimental backend)" OFF)
 option(ANCH_CPU_DETECTION "Activate CPU features detection (AES-NI of the anch-crypto experimental backend)" ON)
 option(ANCH_CRYPTO_EXPERIMENTAL "Build anch-crypto experimental backend (historical implementations, not audited ; ON in debug presets)" OFF)
+option(ANCH_LOG_LOGSTASH "Build anch-log Logstash module (direct TCP or TLS connection, needs anch-network)" ON)
 option(ANCH_SQL_MYSQL "AnCH MySQL support" ON)
 option(ANCH_SQL_POSTGRESQL "AnCH PostgreSQL support" ON)
 option(ANCH_SQL_SQLITE3 "AnCH SQLite3 support" ON)

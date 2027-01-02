@@ -29,6 +29,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <fcntl.h>
 
@@ -179,6 +180,26 @@ testTcpRefused() {
 }
 
 void
+testTcpConnectTimeout() {
+  TcpServer server("127.0.0.1", 0, 0); // connections are never accepted: the next ones wait when its queue is full
+  const uint16_t port = server.getAddress().getPort();
+  std::vector<Socket> sockets;
+  const auto start = std::chrono::steady_clock::now();
+  try {
+    for(int i = 0 ; i < 20 ; ++i) {
+      sockets.push_back(Socket::connect("127.0.0.1", port, SocketType::TCP, 200ms));
+      anch::ut::assertTrue((::fcntl(sockets.back().getDescriptor(), F_GETFL) & O_NONBLOCK) == 0, "Not blocking");
+    }
+  } catch(const IOException& e) {
+    anch::ut::assertThat(e.code().value() == ETIMEDOUT, "Unexpected error: {}", e.what());
+    anch::ut::assertTrue(!sockets.empty(), "The first connection should be accepted");
+    anch::ut::assertTrue(std::chrono::steady_clock::now() - start < TIMEOUT, "Timeout is ignored");
+    return;
+  }
+  anch::ut::fail("Connection should expire");
+}
+
+void
 testTcpReceiveTimeout() {
   TcpServer server("127.0.0.1", 0);
   TcpStream client("127.0.0.1", server.getAddress().getPort());
@@ -277,6 +298,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("tcp-eof", testTcpEof)
     .add("tcp-ipv6", testTcpIPv6)
     .add("tcp-refused", testTcpRefused)
+    .add("tcp-connect-timeout", testTcpConnectTimeout)
     .add("tcp-receive-timeout", testTcpReceiveTimeout)
     .add("socket-ownership", testSocketOwnership)
     .add("udp", testUdp)

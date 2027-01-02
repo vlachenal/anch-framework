@@ -146,6 +146,25 @@ namespace anch::network {
     static Socket connect(const std::string& host, uint16_t port, anch::network::SocketType type);
 
     /*!
+     * Connect to a remote host, with a maximum duration. Each address of the host is tried until one is connected.
+     * The name resolution is not limited.
+     *
+     * \param host the remote host name or numeric address (empty for loopback)
+     * \param port the remote port
+     * \param type the socket type
+     * \param timeout the maximum duration of the connection to each address (\c 0 for no timeout)
+     *
+     * \return the connected socket
+     *
+     * \throw anch::network::IOException resolution or connection error (error of the last address, \c ETIMEDOUT when
+     *        the timeout has expired)
+     *
+     * \since 0.6
+     */
+    static Socket connect(const std::string& host, uint16_t port, anch::network::SocketType type,
+			  std::chrono::milliseconds timeout);
+
+    /*!
      * Open a socket bound to a local address, with \c SO_REUSEADDR . Every resolved address is tried. An IPv6 socket
      * bound to any address also accepts IPv4 connections.
      *

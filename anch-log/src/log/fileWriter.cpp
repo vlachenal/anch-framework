@@ -19,57 +19,13 @@
 */
 #include "log/fileWriter.hpp"
 
-#include <charconv>
-#include <limits>
-#include <map>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 
+#include "log/detail/size.hpp"
+
 using anch::log::FileWriter;
-
-namespace {
-
-  /*! Size units (powers of 1024) */
-  const std::map<char, std::uint64_t> SIZE_UNITS = {
-    {'K', 1024ull},
-    {'M', 1024ull * 1024},
-    {'G', 1024ull * 1024 * 1024},
-    {'T', 1024ull * 1024 * 1024 * 1024}
-  };
-
-  /*!
-   * Parse file size: number with optional unit (K, M, G or T)
-   *
-   * \param value the value to parse
-   *
-   * \return the size in bytes
-   *
-   * \throw std::invalid_argument invalid size
-   */
-  std::uint64_t
-  parseSize(const std::string& value) {
-    std::uint64_t num = 0;
-    const char* end = value.data() + value.size();
-    auto [ptr, ec] = std::from_chars(value.data(), end, num);
-    if(ec != std::errc() || (end - ptr) > 1) {
-      throw std::invalid_argument("Invalid max size: " + value);
-    }
-    std::uint64_t factor = 1;
-    if(ptr != end) {
-      auto unit = SIZE_UNITS.find(*ptr);
-      if(unit == SIZE_UNITS.end()) {
-	throw std::invalid_argument("Invalid max size unit: " + value);
-      }
-      factor = unit->second;
-    }
-    if(num > std::numeric_limits<std::uint64_t>::max() / factor) {
-      throw std::invalid_argument("Max size is too big: " + value);
-    }
-    return num * factor;
-  }
-
-}
 
 FileWriter::FileWriter(const anch::conf::Section& conf):
   anch::log::Writer(conf),
@@ -96,7 +52,7 @@ FileWriter::FileWriter(const anch::conf::Section& conf):
   // Parse rotation configuration +
   std::optional<std::string> maxSize = conf.getValue<std::string>("max-size");
   if(maxSize.has_value()) {
-    _maxSize = parseSize(maxSize.value());
+    _maxSize = anch::log::detail::parseSize("max size", maxSize.value());
   }
   int maxFiles = conf.getValue<int>("max-rotate-files", 1);
   if(maxFiles < 0) {

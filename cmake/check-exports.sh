@@ -6,9 +6,10 @@
 # AnCH libraries are built with hidden symbols visibility (see anch_add_library in cmake/AnchHelpers.cmake).
 # This script fails when:
 # - a library exports a symbol outside the anch namespace which is not an expected entry point (functions of the SQL
-#   drivers 'anch_sql_create_connection', ..., messaging drivers 'anch_msg_create_connection' and cache drivers
-#   'anch_cache_create_store' loaded with dlsym, nginx application, anch-ut main). Instantiations of the C++ standard
-#   library and of third party libraries templates (default visibility) are ignored;
+#   drivers 'anch_sql_create_connection', ..., messaging drivers 'anch_msg_create_connection', cache drivers
+#   'anch_cache_create_store' and logging modules 'anch_log_create_writer' loaded with dlsym, nginx application, anch-ut
+#   main). Instantiations of the C++ standard library and of third party libraries templates (default visibility) are
+#   ignored;
 # - a library does not export any anch symbol (hidden visibility without export macro).
 #
 # Symbols are classified with their mangled names (Itanium C++ ABI): demangled names of templates are not reliable
@@ -28,7 +29,7 @@ for lib in "${libdir}"/*.so; do
     {
       sym = $3
       # Entry points declared outside the anch namespace
-      if(sym ~ /^(anch_sql_create_connection|anch_sql_create_shared_connection|anch_sql_delete_connection|anch_msg_create_connection|anch_cache_create_store|anch_rest_application|main)$/) next
+      if(sym ~ /^(anch_sql_create_connection|anch_sql_create_shared_connection|anch_sql_delete_connection|anch_msg_create_connection|anch_cache_create_store|anch_log_create_writer|anch_rest_application|main)$/) next
       # AddressSanitizer ODR indicators
       if(sym ~ /^__odr_asan\./) next
       # Global placement new and delete (inline functions emitted without optimization)

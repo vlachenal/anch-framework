@@ -1,7 +1,7 @@
 anch-log : sortie pour Logstash
 ===============================
 
-Demande du 2027-01-02. Conception validée le même jour. Étape 1 faite, étape 2 à faire.
+Demande du 2027-01-02. Conception validée le même jour. Étapes 1 et 2 faites.
 
 Constat : « Logstash » recouvre deux besoins indépendants
 - le format : un objet JSON par ligne, avec des noms de champs convenus (@timestamp, level, ...) ;
@@ -30,18 +30,26 @@ Une ligne (ici coupée pour la lecture) :
 - color est ignoré avec ce format.
 Tests : lignes relues par anch-json, caractères à échapper, MDC, collisions de clés, console, file et low-priority.
 
-Étape 2 : l'envoi TCP
----------------------
-Bibliothèque facultative anch-log-network (option ANCH_LOG_NETWORK) : anch-network dépend d'OpenSSL par anch-crypto, ce
-qu'une application qui n'écrit que dans des fichiers n'a pas à subir. Module logstash du WriterRegistry :
-  module=logstash / host / port / tls (et certificats, comme anch-network) / queue-size / reconnect-delay
+[fait] Étape 2 : l'envoi TCP
+----------------------------
+Bibliothèque facultative anch-log-logstash (option ANCH_LOG_LOGSTASH) : anch-network dépend d'OpenSSL par anch-crypto,
+ce qu'une application qui n'écrit que dans des fichiers n'a pas à subir. Chargée par dlopen quand module=logstash est
+configuré (WriterRegistry::load), comme les pilotes d'anch-sql, anch-msg et anch-cache ; à enregistrer par
+l'application avec des bibliothèques statiques.
 - format logstash imposé, une ligne par message, envoi par un thread dédié : une trace n'attend jamais le réseau ;
-- file bornée (contrairement à LowPriorityWriter) ; pleine : message perdu et compté, le nombre est envoyé dans une
-  ligne WARN à la reconnexion ;
-- Logstash absent au démarrage ou coupé : l'application démarre et continue, nouvelles tentatives espacées ; délai
-  borné pour vider la file à l'arrêt. TCP n'accuse pas réception : les dernières lignes avant une coupure peuvent être
-  perdues.
-Tests : serveur local (TcpServer), coupure et reconnexion, file pleine, arrêt avec file non vide, TLS, TSan.
+- file bornée en octets (queue-size, 8M), lignes en attente et en cours d'envoi comprises ; pleine : message perdu et
+  compté, le nombre est envoyé dans une ligne WARN à sa place dans l'ordre des messages ;
+- connexion fermée par Logstash détectée avant chaque envoi (poll), sans perte ; coupée pendant un envoi : reprise au
+  début de la ligne interrompue, les lignes données au système et non lues sont perdues (TCP n'accuse pas réception) ;
+- délai de connexion ajouté à anch::network::Socket::connect : sans lui, un hôte muet bloque environ deux minutes ;
+- arrêt : file envoyée pendant stop-timeout au plus, puis demi-fermeture et attente de celle de Logstash. Fermer tout
+  de suite détruirait les dernières lignes : TCP coupe (RST) une connexion qui a des données non lues (tickets TLS) ;
+- fin de l'application : les writers sont détruits après le nettoyage d'OpenSSL (atexit). Un objet statique créé après
+  sa première utilisation arrête les envois avant ; sans lui, des messages sont perdus avec OpenSSL 3.0 (test
+  tls-exit).
+Essais avec Logstash 8.17 (2027-01-02) : 1000 messages sur 1000 lus ; 4500 sur 4500, sans doublon, avec un redémarrage
+pendant l'écriture. À travers le proxy de ports de Docker, 1101 messages sur 5000 perdus : il accepte les connexions
+pendant que Logstash est arrêté, ce que le client ne peut pas voir (de même derrière un répartiteur TCP).
 
 Décisions (2027-01-02)
 ----------------------
