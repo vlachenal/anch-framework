@@ -3,6 +3,10 @@ set_property(DIRECTORY PROPERTY LABELS cli)
 anch_add_executable(anch-cli-test SOURCES testCli.cpp LIBS anch::cli)
 anch_add_executable(anch-format-test SOURCES testFormatter.cpp LIBS anch::cli)
 anch_add_executable(anch-cli-utils-test SOURCES testUtils.cpp LIBS anch::cli anch::ut)
+add_dependencies(anch-cli-utils-test anch-format-test) # executed in a terminal by formatter-terminal
+anch_add_executable(anch-cli-handle SOURCES cliHandle.cpp LIBS anch::cli) # executed by anch-cli-args-test
+anch_add_executable(anch-cli-args-test SOURCES testArgs.cpp LIBS anch::cli anch::ut)
+add_dependencies(anch-cli-args-test anch-cli-handle)
 
 # Input stream tests read an existing file: use this file instead of a generator-specific one (Makefile)
 set(input_file ${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt)
@@ -51,4 +55,27 @@ add_test(NAME anch-cli-utils-multi-positional-last COMMAND anch-cli-utils-test -
 add_test(NAME anch-cli-utils-end-of-options COMMAND anch-cli-utils-test -t end-of-options)
 add_test(NAME anch-cli-utils-user-no-term-fmt COMMAND anch-cli-utils-test -t user-no-term-fmt)
 add_test(NAME anch-cli-utils-formatter-no-terminal COMMAND anch-cli-utils-test -t formatter-no-terminal)
+add_test(NAME anch-cli-utils-integers COMMAND anch-cli-utils-test -t integers)
+add_test(NAME anch-cli-utils-texts-and-collections COMMAND anch-cli-utils-test -t texts-and-collections)
+add_test(NAME anch-cli-utils-input-file COMMAND anch-cli-utils-test -t input-file)
+add_test(NAME anch-cli-utils-output-mode COMMAND anch-cli-utils-test -t output-mode)
+add_test(NAME anch-cli-utils-formatter-colors COMMAND anch-cli-utils-test -t formatter-colors)
+add_test(NAME anch-cli-utils-formatter-last-color COMMAND anch-cli-utils-test -t formatter-last-color)
+add_test(NAME anch-cli-utils-formatter-effects COMMAND anch-cli-utils-test -t formatter-effects)
+add_test(NAME anch-cli-utils-formatter-terminal COMMAND anch-cli-utils-test -t formatter-terminal)
+add_test(NAME anch-cli-utils-no-format-variable COMMAND anch-cli-utils-test -t no-format-variable)
 # Binding functions and argument handler -
+
+# Arguments handler: declarations, command lines, help and exit codes +
+add_test(NAME anch-cli-args-registration COMMAND anch-cli-args-test -t registration)
+add_test(NAME anch-cli-args-options COMMAND anch-cli-args-test -t options)
+add_test(NAME anch-cli-args-invalid-options COMMAND anch-cli-args-test -t invalid-options)
+add_test(NAME anch-cli-args-missing COMMAND anch-cli-args-test -t missing)
+add_test(NAME anch-cli-args-standard-streams COMMAND anch-cli-args-test -t standard-streams)
+add_test(NAME anch-cli-args-help COMMAND anch-cli-args-test -t help)
+add_test(NAME anch-cli-args-formatted-help COMMAND anch-cli-args-test -t formatted-help)
+add_test(NAME anch-cli-args-default-options COMMAND anch-cli-args-test -t default-options)
+add_test(NAME anch-cli-args-version COMMAND anch-cli-args-test -t version)
+add_test(NAME anch-cli-args-banner COMMAND anch-cli-args-test -t banner)
+add_test(NAME anch-cli-args-exit-codes COMMAND anch-cli-args-test -t exit-codes)
+# Arguments handler: declarations, command lines, help and exit codes -

@@ -90,6 +90,8 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
 - anch-uuid, anch-crypto (experimental): the `<<` operators of `anch::UUID` and of the hashes were in the global
   namespace. They were not found from a namespace which has other `<<` operators: `logger.info("id: ", uuid)`
   (anch-log) and `std::ostream_iterator<anch::UUID>` did not compile. They are now in the namespaces of their classes.
+- anch-cli: an RGB color of `Formatter` was ignored when a predefined one had been set before
+  (`fgColor(Color::RED).fgColor({1, 2, 3})`). The last color is now used.
 - anch-ini, anch-cli: two internal functions were in the global namespace (`toNumber`, `setNum`). With the static
   libraries, a function of the application with the same name and parameters could replace them, and values were wrong.
 - anch-sql: `exists` and `notExists` of the `SELECT` builder were ignored when nothing else was in the same clauses:

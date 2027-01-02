@@ -107,24 +107,28 @@ Formatter::reset() {
 Formatter&
 Formatter::fgColor(const Color& color) {
   _fg_color = color;
+  _rgb_fg_color.reset();
   return *this;
 }
 
 Formatter&
 Formatter::fgColor(const std::array<uint8_t,3>& color) {
   _rgb_fg_color = color;
+  _fg_color.reset();
   return *this;
 }
 
 Formatter&
 Formatter::bgColor(const Color& color) {
   _bg_color = color;
+  _rgb_bg_color.reset();
   return *this;
 }
 
 Formatter&
 Formatter::bgColor(const std::array<uint8_t,3>& color) {
   _rgb_bg_color = color;
+  _bg_color.reset();
   return *this;
 }
 

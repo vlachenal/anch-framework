@@ -65,7 +65,7 @@ namespace anch::cli {
   ANCH_CLI_EXPORT BindArg bindNum(uint16_t& dest);
 
   /*!
-   * Bind \c uint16_t value utility function
+   * Bind \c uint32_t value utility function
    *
    * \param dest the destination
    *
@@ -75,7 +75,7 @@ namespace anch::cli {
   ANCH_CLI_EXPORT BindArg bindNum(uint32_t& dest);
 
   /*!
-   * Bind \c uint32_t value utility function
+   * Bind \c uint64_t value utility function
    *
    * \param dest the destination
    *
@@ -85,7 +85,7 @@ namespace anch::cli {
   ANCH_CLI_EXPORT BindArg bindNum(uint64_t& dest);
 
   /*!
-   * Bind \c int64_t value utility function
+   * Bind \c int16_t value utility function
    *
    * \param dest the destination
    *
@@ -180,7 +180,7 @@ namespace anch::cli {
   ANCH_CLI_EXPORT BindArg bindCol(std::set<std::string>& dest);
 
   /*!
-   * Bind input file stream
+   * Bind path (the file is neither opened nor checked)
    *
    * \param dest the \c std::filesystem::path to fill
    *

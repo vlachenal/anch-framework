@@ -122,31 +122,35 @@ namespace anch::cli {
     void parse(int argc, char** argv);
 
     /*!
-     * Parse command line arguments
+     * Check that the mandatory arguments have been found. Standard input and output are given to the options which
+     * accept them ( \c pipe and \c cout ) and have not been found.
      *
-     * \throw std::invalid_argument invalid or missing argument
+     * \throw std::invalid_argument missing argument
      */
     void check();
 
     /*!
-     * Parse and check command line arguments
+     * Parse and check command line arguments.\n
+     * The program exits after the help or the version has been printed (code 0). On error, it prints the message and
+     * the help on the error output, and exits: code 1 for an invalid argument, 2 for a missing one, 3 when a handler
+     * raises another exception.
      *
      * \param argc the number of arguments
      * \param argv the arguments' list
      *
-     * \throw std::invalid_argument invalid or missing argument
+     * \throw std::invalid_argument several options with \c pipe have been declared
      */
     void handle(int argc, char** argv);
 
     /*!
-     * Print help and immediatly exit with return code \c 0
+     * Print help
      *
      * \param out the output stream to print in
      */
     void printHelp(std::ostream& out);
 
     /*!
-     * Print help and immediatly exit with return code \c 0
+     * Print version, copyright, licence and author
      *
      * \param out the output stream to print in
      */
