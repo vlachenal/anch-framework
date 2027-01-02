@@ -126,9 +126,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Install dependencies
+        # --no-upgrade: GCC and MySQL of the runner image are kept, their updates are most of the downloads (this step
+        # takes 30 seconds, but more than 30 minutes when the packages mirror is slow)
+        timeout-minutes: 15
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev librabbitmq-dev libmysqlclient-dev tzdata memcached
+          sudo apt-get install -y --no-install-recommends --no-upgrade g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev librabbitmq-dev libmysqlclient-dev tzdata memcached
 
       - uses: actions/checkout@v7
 

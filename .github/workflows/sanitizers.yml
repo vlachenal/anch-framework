@@ -91,8 +91,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache-v2-${{ matrix.preset }}-${{ github.sha }}
-          restore-keys: ccache-v2-${{ matrix.preset }}-
+          # '_' after the preset: 'asan-' is also the beginning of the keys of 'asan-clang' (objects of another compiler)
+          key: ccache-v2-${{ matrix.preset }}_${{ github.sha }}
+          restore-keys: ccache-v2-${{ matrix.preset }}_
 
       - name: Start MariaDB, PostgreSQL, RabbitMQ, Valkey and memcached
         run: sh .github/scripts/start-databases.sh .
