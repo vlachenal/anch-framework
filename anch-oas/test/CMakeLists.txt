@@ -139,20 +139,36 @@ if(TARGET anch::rest-server AND TARGET anch::rest-client AND TARGET anch::codec-
     DEPENDS anch-oas-gen ${CMAKE_CURRENT_SOURCE_DIR}/library.json
     COMMENT "Generating library models")
   add_custom_target(anch-oas-library-models DEPENDS ${models_dir}/library.stamp)
+  set(xml_sources testXml.cpp ${models_dir}/library.cpp
+    ${models_dir}/library-server.cpp ${models_dir}/library-client.cpp ${models_dir}/library-forms.cpp)
   set(xml_libs anch::rest-server anch::rest-client anch::codec-xml anch::ut)
+  # Every type and constraint which has an XML schema (schemas.json)
   if(TARGET anch::xsd)
-    list(APPEND xml_libs anch::xsd)
+    add_custom_command(
+      OUTPUT ${models_dir}/schemas.stamp
+      BYPRODUCTS ${models_dir}/schemas.hpp ${models_dir}/schemas.cpp
+      COMMAND anch-oas-gen -i ${CMAKE_CURRENT_SOURCE_DIR}/schemas.json -o ${models_dir} -n schemas::model -f schemas --xsd
+      COMMAND ${CMAKE_COMMAND} -E touch ${models_dir}/schemas.stamp
+      DEPENDS anch-oas-gen ${CMAKE_CURRENT_SOURCE_DIR}/schemas.json
+      COMMENT "Generating models of every XML schema type")
+    add_custom_target(anch-oas-schemas-models DEPENDS ${models_dir}/schemas.stamp)
+    list(APPEND xml_sources ${models_dir}/schemas.cpp)
+    list(APPEND xml_libs anch::xsd anch::oas)
   endif()
-  anch_add_executable(anch-oas-xml-test SOURCES testXml.cpp ${models_dir}/library.cpp
-    ${models_dir}/library-server.cpp ${models_dir}/library-client.cpp ${models_dir}/library-forms.cpp LIBS ${xml_libs})
+  anch_add_executable(anch-oas-xml-test SOURCES ${xml_sources} LIBS ${xml_libs})
   if(TARGET anch::xsd)
-    target_compile_definitions(anch-oas-xml-test PRIVATE ANCH_OAS_TEST_XSD ANCH_OAS_TEST_MODELS_DIR="${models_dir}")
+    target_compile_definitions(anch-oas-xml-test PRIVATE ANCH_OAS_TEST_XSD ANCH_OAS_TEST_MODELS_DIR="${models_dir}"
+      ANCH_OAS_TEST_SPECS_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_dependencies(anch-oas-xml-test anch-oas-schemas-models)
   endif()
   add_dependencies(anch-oas-xml-test anch-oas-library-models)
   target_include_directories(anch-oas-xml-test PRIVATE ${models_dir})
   foreach(test IN ITEMS xml-models xml-json-names xml-schema xml-generated-schemas xml-server xml-client)
     add_test(NAME oas-${test} COMMAND anch-oas-xml-test -t ${test})
   endforeach()
+  if(TARGET anch::xsd)
+    add_test(NAME oas-xml-schemas-types COMMAND anch-oas-xml-test -t xml-schemas-types)
+  endif()
 endif()
 # XML models and endpoints generated from library.json -
 

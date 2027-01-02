@@ -18,8 +18,10 @@
   along with ANCH Framework.  If not, see <https://www.gnu.org/licenses/>.
 */
 // Models and endpoints generated from library.json (xml objects, application/xml and text/xml bodies)
+#include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -38,6 +40,10 @@
 #include "rest/transport.hpp"
 #include "xml/xml.hpp"
 #ifdef ANCH_OAS_TEST_XSD
+#include "schemas.hpp"
+
+#include "oas/modelGenerator.hpp"
+#include "oas/spec.hpp"
 #include "xsd/generator.hpp"
 #include "xsd/validator.hpp"
 #endif
@@ -189,27 +195,100 @@ testSchema() {
 #endif
 }
 
+#ifdef ANCH_OAS_TEST_XSD
+namespace {
+
+  /*!
+   * Check that the schemas of an OpenAPI document (files written by anch-oas-gen --xsd, and generation in this test) are
+   * the ones that anch::xsd::generate gives for the compiled models (every model is a root, in the declaration order)
+   *
+   * \tparam T the models, in the declaration order
+   *
+   * \param name the name of the document and of the generated files
+   * \param count the expected number of schemas
+   *
+   * \return the schemas
+   */
+  template<typename... T>
+  anch::xsd::Generated
+  checkSchemas(const std::string& name, std::size_t count) {
+    anch::xsd::GenerationOptions options;
+    options.location = [&name](std::string_view uri) {
+      return uri.empty() ? name + ".xsd" : anch::xsd::defaultLocation(uri);
+    };
+    anch::xsd::Generated generated = anch::xsd::generate<T...>(options);
+    std::ifstream document(std::string(ANCH_OAS_TEST_SPECS_DIR) + "/" + name + ".json");
+    anch::oas::ModelOptions generation;
+    generation.name = name;
+    generation.xsd = true;
+    const anch::oas::GeneratedModels models = anch::oas::generateModels(anch::oas::parse(document), generation);
+    const auto& schemas = generated.schemas.schemas();
+    anch::ut::assertThat(schemas.size() == count && models.schemas.size() == count, "{} schemas expected: {} and {}", count,
+			 schemas.size(), models.schemas.size());
+    anch::xml::MappingOptions writing;
+    writing.prettify_nbs = 2;
+    std::size_t index = 0;
+    for(const auto& [uri, schema] : schemas) {
+      std::ifstream input(std::string(ANCH_OAS_TEST_MODELS_DIR) + "/" + schema.location);
+      anch::ut::assertThat(input.good(), "{} not generated", schema.location);
+      const std::string written((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+      const std::string expected = anch::xsd::write(schema, writing);
+      anch::ut::assertThat(written == expected, "{} differs:\n{}\nexpected:\n{}", schema.location, written, expected);
+      const anch::oas::GeneratedSchema& model = models.schemas[index++];
+      anch::ut::assertThat(model.ns == uri && model.location == schema.location && model.content == expected,
+			   "{} ({}) differs:\n{}\nexpected:\n{}", model.location, model.ns, model.content, expected);
+    }
+    // What the schemas do not express is reported in the same way
+    for(const std::string& warning : generated.warnings) {
+      anch::ut::assertThat(std::find(models.warnings.begin(), models.warnings.end(), warning) != models.warnings.end(),
+			   "Warning '{}' expected", warning);
+    }
+    return generated;
+  }
+
+}
+#endif
+
+void
+testSchemasTypes() {
+#ifdef ANCH_OAS_TEST_XSD
+  using namespace schemas::model;
+  const anch::xsd::Validator validator(checkSchemas<Scalars, Collections, Derived, Tree>("schemas", 3).schemas);
+  Scalars scalars;
+  scalars.text = "a";
+  scalars.small = std::numeric_limits<int32_t>::min();
+  scalars.large = std::numeric_limits<int64_t>::max();
+  scalars.floats = 16777216.F; // 16777217 is not a float
+  scalars.doubles = 1e300;
+  scalars.longs = std::numeric_limits<int64_t>::min();
+  scalars.only = false;
+  scalars.day = anch::date::Date(2026, 11, 30);
+  scalars.color = Color::DARK_BLUE;
+  validator.validate(anch::xml::serialize(scalars));
+  Collections collections;
+  collections.integers = {1, 2};
+  collections.days = {anch::date::Date(2026, 11, 30), anch::date::Date(2026, 12, 1)};
+  collections.colors = {Color::RED, Color::GREEN};
+  collections.byName = {{"first", scalars}};
+  collections.counts = {{"a", 0.5}};
+  validator.validate(anch::xml::serialize(collections));
+  // Values refused by the constraints of the document
+  scalars.floats = 2.F;
+  for(const std::string& document : {anch::xml::serialize(scalars), std::string("<Collections/>")}) {
+    try {
+      validator.validate(document);
+      anch::ut::fail("Invalid document accepted: " + document);
+    } catch(const anch::xml::MappingError&) {
+      // Expected
+    }
+  }
+#endif
+}
+
 void
 testGeneratedSchemas() {
 #ifdef ANCH_OAS_TEST_XSD
-  // anch-oas-gen --xsd writes the schemas anch::xsd::generate gives for the compiled models (every model is a root,
-  // in the declaration order)
-  anch::xsd::GenerationOptions options;
-  options.location = [](std::string_view uri) {
-    return uri.empty() ? std::string("library.xsd") : anch::xsd::defaultLocation(uri);
-  };
-  const anch::xsd::Generated generated = anch::xsd::generate<Publisher, Book, library::model::Stock>(options);
-  anch::ut::assertThat(generated.schemas.schemas().size() == 4, "4 schemas expected: {}",
-		       generated.schemas.schemas().size());
-  anch::xml::MappingOptions writing;
-  writing.prettify_nbs = 2;
-  for(const auto& [uri, schema] : generated.schemas.schemas()) {
-    std::ifstream input(std::string(ANCH_OAS_TEST_MODELS_DIR) + "/" + schema.location);
-    anch::ut::assertThat(input.good(), "{} not generated", schema.location);
-    const std::string written((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    const std::string expected = anch::xsd::write(schema, writing);
-    anch::ut::assertThat(written == expected, "{} differs:\n{}\nexpected:\n{}", schema.location, written, expected);
-  }
+  const anch::xsd::Generated generated = checkSchemas<Publisher, Book, library::model::Stock>("library", 4);
   // The schemas validate the documents of the models
   const anch::xsd::Validator validator(generated.schemas);
   library::model::Stock stock;
@@ -275,6 +354,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("xml-json-names", testJsonNames)
     .add("xml-schema", testSchema)
     .add("xml-generated-schemas", testGeneratedSchemas)
+    .add("xml-schemas-types", testSchemasTypes)
     .add("xml-server", testServer)
     .add("xml-client", testClient)
     ;

@@ -21,8 +21,10 @@
 
 #include "oas/detail/generator.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <sstream>
+#include <utility>
 
 using anch::oas::GeneratedModels;
 using anch::oas::GeneratorError;
@@ -179,7 +181,14 @@ Generator::constraintWarning(const std::string& path, const std::string& reason)
   if(_options.strict) {
     throw GeneratorError(path + ": " + reason);
   }
-  _warnings.push_back(path + ": " + reason);
+  addWarning(path + ": " + reason);
+}
+
+void
+Generator::addWarning(std::string warning) {
+  if(std::find(_warnings.begin(), _warnings.end(), warning) == _warnings.end()) {
+    _warnings.push_back(std::move(warning));
+  }
 }
 
 bool

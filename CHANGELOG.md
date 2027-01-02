@@ -99,6 +99,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   set. As documented, the file is now used only when there is no text.
 - anch-ini, anch-cli: two internal functions were in the global namespace (`toNumber`, `setNum`). With the static
   libraries, a function of the application with the same name and parameters could replace them, and values were wrong.
+- anch-oas: the models generated for an `enum` of numbers did not compile with Clang when `float` or `double` can not
+  hold one of them exactly (`16777217` for a `float`). The values are now literals of the type of the property, and an
+  `enum` with a number outside the range of `float` is ignored with a warning.
+- anch-oas: the XML warnings about the properties of a schema used in `allOf` were written several times.
 - anch-sql: `exists` and `notExists` of the `SELECT` builder were ignored when nothing else was in the same clauses:
   `where(clauses().exists(query))` selected every row, without error.
 - anch-sql: `windowByRowNumber` and `windowByRank` of the `SELECT` builder always built invalid queries. The maximum

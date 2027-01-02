@@ -87,10 +87,15 @@ namespace {
       std::from_chars(text.data(), end, value);
       return anch::xml::detail::format(value);
     }
-    if(cpp == "float" || cpp == "double") {
+    if(cpp == "float") {
+      float value = 0.0F;
+      std::from_chars(text.data(), end, value);
+      return anch::xml::detail::format(value);
+    }
+    if(cpp == "double") {
       double value = 0.0;
       std::from_chars(text.data(), end, value);
-      return cpp == "float" ? anch::xml::detail::format(static_cast<float>(value)) : anch::xml::detail::format(value);
+      return anch::xml::detail::format(value);
     }
     return text;
   }

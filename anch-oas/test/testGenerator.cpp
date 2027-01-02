@@ -308,6 +308,23 @@ testConstraints() {
   contains(models.header, ".registerField(\"b\", &::model::A::b, anch::val::allowed<bool>({true}))\n");
   contains(models.header, ".registerField(\"uid\", &::model::A::uid)\n");
   contains(models.header, "bool operator==(const A&) const = default;");
+  // Allowed numbers: literals of the type of the property (other ones are refused in an initializer list when they are
+  // not exactly a value of this type)
+  GeneratedModels allowed = generate(spec(R"({"A":{"type":"object","properties":{
+    "f":{"type":"number","format":"float","enum":[16777217,0.1,-2,1e5]},"d":{"type":"number","enum":[9007199254740993,18446744073709551615,0.5]},
+    "over":{"type":"number","format":"float","enum":[1,1e300]},"under":{"type":"number","format":"float","enum":[1e-300]},
+    "n":{"type":"number","enum":[1,"2"]}}}})"));
+  contains(allowed.header, "anch::val::allowed<float>({16777217.0F, 0.1F, -2.0F, 1e5F}))\n");
+  contains(allowed.header, "anch::val::allowed<double>({9007199254740993.0, 18446744073709551615.0, 0.5}))\n");
+  contains(allowed.header, ".registerField(\"over\", &::model::A::over)\n");
+  const std::vector<std::string> refused{"A.over: enum value 1e300 is not a float value: enum is not checked",
+					 "A.under: enum value 1e-300 is not a float value: enum is not checked",
+					 "A.n: enum value \"2\" is not a double value: enum is not checked"};
+  for(const std::string& warning : refused) {
+    anch::ut::assertThat(std::find(allowed.warnings.begin(), allowed.warnings.end(), warning) != allowed.warnings.end(),
+			 "Warning '{}' expected", warning);
+  }
+  anch::ut::assertThat(allowed.warnings.size() == refused.size(), "{} warnings", allowed.warnings.size());
   // No constraints option
   ModelOptions options;
   options.constraints = false;
@@ -721,6 +738,24 @@ testXsd() {
   anch::ut::assertThat(std::find(models.warnings.begin(), models.warnings.end(),
 				 "/A/x: pattern (ECMAScript) '^a' is not expressed by the schema") != models.warnings.end(),
 		       "Pattern warning expected");
+  // Warnings about inherited properties are written once
+  models = generate(spec(R"({"A":{"type":"object","properties":{"m":{"type":"object","additionalProperties":{"type":"string"}},
+    "l":{"type":"array","xml":{"attribute":true,"prefix":"p"},"items":{"type":"string"}}}},"B":{"allOf":[{"$ref":"#/components/schemas/A"}]},
+    "C":{"allOf":[{"$ref":"#/components/schemas/B"}]}})"), options);
+  anch::ut::assertThat(models.warnings == std::vector<std::string>{
+      "A.m: map is written in XML as entry elements with key and value elements",
+      "A.l: xml attribute is ignored for arrays, maps and objects (XML attributes are scalars)",
+      "A.l: xml prefix is ignored (anch-xml chooses the prefixes)"}, "3 warnings expected: {}", models.warnings.size());
+  // Files of multipart bodies have no XML representation
+  ModelOptions server = options;
+  server.server = true;
+  models = generate(R"({"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{"/up":{"post":{"operationId":"upload",
+    "requestBody":{"content":{"multipart/form-data":{"schema":{"$ref":"#/components/schemas/Upload"}}}},"responses":{"204":{"description":"ok"}}}}},
+    "components":{"schemas":{"Upload":{"type":"object","properties":{"file":{"type":"string","format":"binary"},"title":{"type":"string"}}}}}})",
+		    server);
+  anch::ut::assertThat(models.schemas.size() == 1, "1 schema expected: {}", models.schemas.size());
+  contains(models.schemas[0].content, "<xs:element name=\"title\"");
+  anch::ut::assertThat(models.schemas[0].content.find("\"file\"") == std::string::npos, "Unexpected file:\n{}", models.schemas[0].content);
   // Schemas need XML
   options.xml = false;
   checkError<GeneratorError>([&]() { generate(document, options); }, "XML schemas need the XML representation");
