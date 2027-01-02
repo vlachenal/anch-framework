@@ -196,7 +196,7 @@ namespace anch::sql {
   ANCH_SQL_EXPORT anch::sql::Value toParameter(const anch::date::OffsetTime& value);
 
   /*!
-   * Convert point in time to parameter value ( \c YYYY-MM-DD HH:MM:SS.mmm , local time)
+   * Convert point in time to parameter value (UTC, microseconds ; text: \c YYYY-MM-DDTHH:MM:SS.ffffffZ )
    *
    * \param value the value
    *

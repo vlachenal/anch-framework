@@ -145,7 +145,11 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * a query fails immediately with a \c SQLITE_BUSY error when another connection holds the lock ; with it, the
  * connection waits for the lock until this time has elapsed. A pool of connections on the same file needs it, with
  * WAL journal mode ( \c PRAGMA \c journal_mode \c = \c WAL , stored in the database file) so that readers do not
- * block the writer.
+ * block the writer.\n
+ * SQLite has no date type: points in time are texts, in UTC when they have no offset, as for the SQLite functions.
+ * \c ResultSet::get reads the values of \c CURRENT_TIMESTAMP and of \c datetime ( \c YYYY-MM-DD \c HH:MM:SS ), with
+ * or without fraction, and the ones of the parameters ( \c YYYY-MM-DDTHH:MM:SS.ffffffZ ). In a query, use
+ * \c datetime(column) to compare texts which are not written in the same way.
  *
  * \subsection sql_conception_stmt_cache_sec Prepared statements cache
  *

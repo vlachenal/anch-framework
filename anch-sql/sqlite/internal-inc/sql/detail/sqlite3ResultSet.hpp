@@ -113,6 +113,19 @@ namespace anch::sql {
      * \return the SQL timestamp formatter
      */
     virtual const anch::date::DateFormatter& getTimestampFormatter() override;
+
+    /*!
+     * Parse the text of a point in time: texts without offset are in UTC, as SQLite writes ( \c CURRENT_TIMESTAMP ,
+     * \c datetime , ...) and reads them: <tt>YYYY-MM-DD HH:MM:SS[.fraction][offset]</tt> ( \c T instead of the space
+     * is accepted)
+     *
+     * \param text the text
+     *
+     * \return the point in time
+     *
+     * \throw std::invalid_argument invalid text
+     */
+    virtual anch::date::DateTime parseTimestamp(const std::string& text) override;
     // Methods -
 
   };

@@ -20,6 +20,8 @@
 #include "sql/sqlite3Connection.hpp"
 
 #include <chrono>
+#include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <iostream>
 #include <functional>
@@ -496,6 +498,51 @@ testTimePoints() {
   testStmtTimePoints(*dbCon, ":t", true);
 }
 
+/*!
+ * Points in time written by SQLite, or by other programs: UTC without offset, whatever the local time zone is
+ */
+void
+testTimestamps() {
+  using namespace std::chrono;
+  using anch::date::DateTime;
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); // local time which is not UTC (this test has its own process with CTest)
+  tzset();
+  const sys_seconds instant = sys_days(year(2026) / July / 14) + hours(12) + minutes(34) + seconds(56);
+  const std::vector<std::pair<std::string, sys_time<microseconds>>> values{
+    {"2026-07-14 12:34:56", instant},
+    {"2026-07-14 12:34:56.789", instant + milliseconds(789)},
+    {"2026-07-14 12:34:56.789123", instant + microseconds(789123)},
+    {"2026-07-14T12:34:56", instant},
+    {"2026-07-14T12:34:56.789123Z", instant + microseconds(789123)},
+    {"2026-07-14 12:34:56Z", instant},
+    {"2026-07-14 14:34:56+02:00", instant},
+    {"2026-07-14 07:04:56.5-05:30", instant + milliseconds(500)}};
+  for(const auto& [text, expected] : values) {
+    dbCon->queryMapRow("SELECT :text, strftime('%s', :text)", [&text, &expected](anch::sql::ResultSet& res) {
+      anch::ut::assertThat(res.get<sys_time<microseconds>>(0) == expected, "Unexpected point in time '{}' for '{}'",
+			   anch::sql::toText(anch::sql::toParameter(res.get<DateTime>(0))).value_or("NULL"), text);
+      anch::ut::assertThat(res.get<int64_t>(1) == floor<seconds>(expected).time_since_epoch().count(), "SQLite reads '{}' as another point in time",
+			   text);
+    }, {{"text", text}});
+  }
+  for(const char* text : {"2026-07-14", "2026-07-14 12:34", "2026-07-14 12:34:56 ", "2026-07-14 12:34:56.", "2026-07-14 12:34:56.1.2",
+			  "2026-02-30 12:34:56", "2026-07-14 25:00:00", "2026-07-14-12:34:56", "12:34:56", "now", ""}) {
+    dbCon->queryMapRow("SELECT :text", [](anch::sql::ResultSet& res) { expectSqlError([&res]() { res.get<DateTime>(0); }); }, {{"text", text}});
+  }
+  // Column filled by SQLite, query without and with parameter
+  dbCon->update("CREATE TEMP TABLE T_Created (id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  const sys_seconds before = floor<seconds>(system_clock::now());
+  dbCon->update("INSERT INTO T_Created (id) VALUES (1)");
+  const sys_seconds after = floor<seconds>(system_clock::now());
+  auto check = [&before, &after](anch::sql::ResultSet& res) {
+    const std::optional<sys_seconds> created = res.get<sys_seconds>(0);
+    anch::ut::assertThat(created >= before && created <= after, "Unexpected CURRENT_TIMESTAMP '{}'", res.get<std::string>(0).value_or("NULL"));
+  };
+  dbCon->queryMapRow("SELECT created FROM T_Created", check);
+  dbCon->queryMapRow("SELECT created FROM T_Created WHERE id = :id", check, {{"id", 1}});
+  dbCon->update("DROP TABLE T_Created");
+}
+
 void
 testResultTypes() {
   testStmtResultTypes(*dbCon, "REAL", "CAST(:b AS INTEGER) <> 0");
@@ -659,6 +706,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("stmt-uuids", testUuids)
     .add("stmt-native-types", testNativeTypes)
     .add("stmt-time-points", testTimePoints)
+    .add("stmt-timestamps", testTimestamps)
     .add("stmt-result-types", testResultTypes)
     .add("stmt-rows", testRows)
     .add("stmt-offset-times", testOffsetTimes)
