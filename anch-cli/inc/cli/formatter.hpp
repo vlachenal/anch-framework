@@ -156,7 +156,7 @@ namespace anch::cli {
     Formatter& reset();
 
     /*!
-     * Set text color
+     * Set text color (it replaces the previous one, predefined or RGB)
      *
      * \param color the predefined color to use
      *
@@ -165,7 +165,7 @@ namespace anch::cli {
     Formatter& fgColor(const Color& color);
 
     /*!
-     * Set text color
+     * Set text color (it replaces the previous one, predefined or RGB)
      *
      * \param color the RGB color to use
      *
@@ -174,7 +174,7 @@ namespace anch::cli {
     Formatter& fgColor(const std::array<uint8_t,3>& color);
 
     /*!
-     * Set background color
+     * Set background color (it replaces the previous one, predefined or RGB)
      *
      * \param color the predefined color to use
      *
@@ -183,7 +183,7 @@ namespace anch::cli {
     Formatter& bgColor(const Color& color);
 
     /*!
-     * Set background color
+     * Set background color (it replaces the previous one, predefined or RGB)
      *
      * \param color the RGB color to use
      *

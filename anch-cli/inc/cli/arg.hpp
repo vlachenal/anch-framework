@@ -46,7 +46,7 @@ namespace anch::cli {
     /*! Short option (starts with '-' and have only one character) */
     char sopt = '\0';
 
-    /*! Long option (starts with '--' and use '=' for value) */
+    /*! Long option (starts with '--' ; its value is the next argument) */
     std::optional<std::string> lopt = std::optional<std::string>();
 
     /*! Consume next CLI arguments */
