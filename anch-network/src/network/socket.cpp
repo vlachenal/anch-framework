@@ -19,7 +19,9 @@
 */
 #include "network/socket.hpp"
 
+#include <algorithm>
 #include <cerrno>
+#include <limits>
 #include <utility>
 
 #include <fcntl.h>
@@ -59,29 +61,32 @@ namespace {
   }
 
   /*!
-   * Connect socket (wait for connection when \c connect is interrupted)
+   * Wait for the end of a connection
    *
    * \param fd the file descriptor
-   * \param address the address to connect to
+   * \param timeout the maximum duration (\c 0 for no timeout)
    *
    * \return \c 0 on success, the \c errno value otherwise
    */
   int
-  connectTo(int fd, const Address& address) {
-    if(::connect(fd, address.data(), address.size()) == 0) {
-      return 0;
-    }
-    if(errno != EINTR) {
-      return errno;
-    }
-    // Connection goes on asynchronously: wait for it +
+  waitConnection(int fd, std::chrono::milliseconds timeout) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     pollfd pfd{fd, POLLOUT, 0};
     int res = 0;
     do {
-      res = ::poll(&pfd, 1, -1);
+      int remaining = -1;
+      if(timeout.count() > 0) {
+	const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+	remaining = static_cast<int>(std::clamp<std::chrono::milliseconds::rep>(left.count(), 0,
+										std::numeric_limits<int>::max()));
+      }
+      res = ::poll(&pfd, 1, remaining);
     } while(res < 0 && errno == EINTR);
     if(res < 0) {
       return errno;
+    }
+    if(res == 0) {
+      return ETIMEDOUT;
     }
     int error = 0;
     socklen_t length = sizeof(error);
@@ -89,7 +94,38 @@ namespace {
       return errno;
     }
     return error;
-    // Connection goes on asynchronously: wait for it -
+  }
+
+  /*!
+   * Connect socket (wait for connection when \c connect is interrupted)
+   *
+   * \param fd the file descriptor
+   * \param address the address to connect to
+   * \param timeout the maximum duration (\c 0 for no timeout)
+   *
+   * \return \c 0 on success, the \c errno value otherwise
+   */
+  int
+  connectTo(int fd, const Address& address, std::chrono::milliseconds timeout) {
+    if(timeout.count() <= 0) {
+      if(::connect(fd, address.data(), address.size()) == 0) {
+	return 0;
+      }
+      return errno == EINTR ? waitConnection(fd, timeout) : errno; // it goes on asynchronously when interrupted
+    }
+    // Not blocking during the connection only
+    const int flags = ::fcntl(fd, F_GETFL);
+    if(flags < 0 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) {
+      return errno;
+    }
+    int error = 0;
+    if(::connect(fd, address.data(), address.size()) != 0) {
+      error = (errno == EINPROGRESS || errno == EINTR) ? waitConnection(fd, timeout) : errno;
+    }
+    if(error == 0 && ::fcntl(fd, F_SETFL, flags) != 0) {
+      error = errno;
+    }
+    return error;
   }
 
   /*!
@@ -152,10 +188,15 @@ Socket::operator=(Socket&& other) noexcept {
 // Methods +
 Socket
 Socket::connect(const std::string& host, uint16_t port, SocketType type) {
+  return connect(host, port, type, std::chrono::milliseconds(0));
+}
+
+Socket
+Socket::connect(const std::string& host, uint16_t port, SocketType type, std::chrono::milliseconds timeout) {
   int error = 0;
   for(const Address& address : Address::resolve(host, port, type)) {
     Socket sock(address.getFamily(), type);
-    error = connectTo(sock._fd, address);
+    error = connectTo(sock._fd, address, timeout);
     if(error == 0) {
       return sock;
     }

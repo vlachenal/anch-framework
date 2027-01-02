@@ -63,6 +63,45 @@ if(log_min_level STREQUAL "TRACE")
   add_test(NAME anch-log-stream-min-level-variadic-format-error COMMAND anch-log-stream-min-level-test -t variadic-format-error)
 endif()
 
+# Logstash module: local servers, and an application which loads the module (shared libraries only) +
+if(ANCH_LOG_LOGSTASH)
+  anch_add_executable(anch-log-logstash-test SOURCES testLogstash.cpp
+    LIBS anch::log-logstash anch::json anch::network anch::crypto anch::ut)
+  set(logstash_tests lines absent reconnection threads full stop stop-absent stop-blocked)
+  if(BUILD_SHARED_LIBS)
+    anch_add_executable(anch-log-logstash-exit SOURCES logstashExit.cpp LIBS anch::log anch::conf)
+    add_dependencies(anch-log-logstash-test anch-log-logstash-exit)
+    target_compile_definitions(anch-log-logstash-test PRIVATE
+      ANCH_TEST_LOGSTASH_EXIT="$<TARGET_FILE:anch-log-logstash-exit>")
+    list(APPEND logstash_tests exit)
+  else()
+    target_compile_definitions(anch-log-logstash-test PRIVATE ANCH_TEST_LOGSTASH_EXIT="false")
+  endif()
+  # Certificates created in the test directory by cmake/tls-certificates.sh (fixture, needs the openssl command)
+  find_program(ANCH_OPENSSL_COMMAND openssl)
+  set(logstash_tls_tests)
+  if(ANCH_OPENSSL_COMMAND)
+    add_test(NAME anch-log-logstash-certificates
+      COMMAND sh ${PROJECT_SOURCE_DIR}/cmake/tls-certificates.sh ${CMAKE_CURRENT_BINARY_DIR}/tls)
+    set_tests_properties(anch-log-logstash-certificates PROPERTIES FIXTURES_SETUP log-tls)
+    set(logstash_tls_tests tls tls-refused configuration)
+    if(BUILD_SHARED_LIBS)
+      list(APPEND logstash_tls_tests tls-exit)
+    endif()
+  else()
+    message(STATUS "openssl command not found: anch-log TLS tests are not registered")
+  endif()
+  foreach(test IN LISTS logstash_tests logstash_tls_tests)
+    add_test(NAME anch-log-logstash-${test} COMMAND anch-log-logstash-test -t ${test})
+    set_tests_properties(anch-log-logstash-${test} PROPERTIES
+      ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:anch-log-logstash>" TIMEOUT 120)
+  endforeach()
+  foreach(test IN LISTS logstash_tls_tests)
+    set_tests_properties(anch-log-logstash-${test} PROPERTIES FIXTURES_REQUIRED log-tls)
+  endforeach()
+endif()
+# Logstash module -
+
 # Logger tests share the same log files: never run them in parallel
 get_property(log_tests DIRECTORY PROPERTY TESTS)
 set_tests_properties(${log_tests} PROPERTIES RESOURCE_LOCK anch-logger-files)

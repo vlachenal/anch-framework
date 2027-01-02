@@ -2515,6 +2515,7 @@ PREDEFINED             = ANCH_POSIX \
                          ANCH_REST_OAUTH2_EXPORT= \
                          ANCH_REST_OIDC_EXPORT= \
                          ANCH_LOG_EXPORT= \
+                         ANCH_LOG_LOGSTASH_EXPORT= \
                          ANCH_MSG_EXPORT= \
                          ANCH_MSG_RABBITMQ_EXPORT= \
                          ANCH_MSG_STOMP_EXPORT= \

@@ -19,6 +19,8 @@
 */
 #include "log/writerRegistry.hpp"
 
+#include <dlfcn.h>
+
 #include "log/termWriter.hpp"
 #include "log/fileWriter.hpp"
 #include "log/threadSafeWriter.hpp"
@@ -66,6 +68,28 @@ WriterRegistry::registerWriter(const std::string& name, const anch::log::CreateW
   _registry[name] = writerBuilder;
 }
 
+void
+WriterRegistry::load(const std::string& name) {
+  if(_registry.contains(name)) {
+    return;
+  }
+  const std::string library = "libanch-log-" + name + ".so";
+  void* const handle = dlopen(library.data(), RTLD_NOW); // never closed: the writers use its code
+  if(handle == nullptr) {
+    throw std::invalid_argument("Writer module " + name + " has not been registered and can not be loaded: "
+				+ dlerror());
+  }
+  using Create = anch::log::Writer* (*)(const anch::conf::Section&);
+  const Create create = reinterpret_cast<Create>(dlsym(handle, "anch_log_create_writer"));
+  if(create == nullptr) {
+    dlclose(handle);
+    throw std::invalid_argument(library + " is not an AnCH log module (anch_log_create_writer not found)");
+  }
+  _registry[name] = [create](bool, bool, const anch::conf::Section& section) {
+    return create(section);
+  };
+}
+
 anch::log::Writer*
 WriterRegistry::create(const std::string& name,
 		       bool threadSafe,
@@ -80,11 +104,7 @@ WriterRegistry::create(const std::string& name,
     oss << "Writer module has not been defined in writer " << name << " section";
     throw std::invalid_argument(oss.str());
   }
-  if(!_registry.contains(mod.value())) {
-    std::ostringstream oss;
-    oss << "Writer module " << mod.value() << " has not been registered";
-    throw std::invalid_argument(oss.str());
-  }
+  load(mod.value());
   _writers[name] = _registry[mod.value()](threadSafe, lowPriority, section);
   return _writers[name];
 }

@@ -49,6 +49,10 @@ LoggerFactory::LoggerFactory(): _loggersConfig() {
       initializeLoggers(writers, conf);
     }
 
+  } catch(const std::exception& e) {
+    std::cerr << "Error while loading logger configuration: " << e.what() << ". Load default configuration."
+	      << std::endl;
+    loadDefaultConfiguration();
   } catch(...) {
     std::cerr << "Error while loading logger configuration. Load default configuration." << std::endl;
     loadDefaultConfiguration();
@@ -172,8 +176,10 @@ LoggerFactory::initializeWriters(std::map<std::string, anch::log::Writer*>& writ
       std::cerr << "Writer " << name << " type has not been found" << std::endl;
       continue;
     }
-    if(!WriterRegistry::getInstance().contains(type.value())) {
-      std::cerr << "Unkown writer type (" << type.value() << " has been found for writer " << name << std::endl;
+    try {
+      WriterRegistry::getInstance().load(type.value());
+    } catch(const std::invalid_argument& e) {
+      std::cerr << "Writer " << name << " is ignored: " << e.what() << std::endl;
       continue;
     }
     writers[name] = WriterRegistry::getInstance().create(name, threadSafe, lowPriority, writer);

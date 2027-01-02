@@ -114,7 +114,19 @@ namespace anch::log {
     bool contains(const std::string& name) const;
 
     /*!
-     * Create new writer instance
+     * Load a module which is in its own library ( \c libanch-log-\<name\>.so , \c logstash for example) and register
+     * it. Nothing is done when the module is already registered.
+     *
+     * \param name the module name
+     *
+     * \throw std::invalid_argument the library is not found, or it is not a writer module
+     *
+     * \since 0.6
+     */
+    void load(const std::string& name);
+
+    /*!
+     * Create new writer instance. Its module is loaded when it is not registered (see \ref load ).
      *
      * \param name the writer's name
      * \param threadSafe default thread safe flag
@@ -122,6 +134,8 @@ namespace anch::log {
      * \param section the writer section
      *
      * \return the new writer
+     *
+     * \throw std::invalid_argument unknown module or invalid configuration
      */
     anch::log::Writer* create(const std::string& name,
 			      bool threadSafe,

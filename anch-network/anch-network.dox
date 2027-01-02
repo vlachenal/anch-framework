@@ -27,7 +27,8 @@ target_link_libraries(my-app PRIVATE anch::network)
  *   connections as \ref anch::network::TcpStream "TcpStream".
  * - \ref anch::network::UdpSocket "UdpSocket" sends and receives datagrams.
  * - \ref anch::network::Socket "Socket" is the RAII socket descriptor ; errors are
- *   \ref anch::network::IOException "IOException" (a \c std::system_error with \c errno ).
+ *   \ref anch::network::IOException "IOException" (a \c std::system_error with \c errno ). \c connect accepts a
+ *   maximum duration: without it, a host which does not answer is given up by the system after about two minutes.
  *
  * \c SIGPIPE is never raised: writing on a closed connection raises an exception (or sets the stream bad bit).
  *

@@ -34,8 +34,8 @@ target_link_libraries(my-app PRIVATE anch::log)
  * - levels are types in \ref anch::log::lvl namespace: <tt>LOG << anch::log::lvl::debug << "value=" << value;</tt>
  * - the message is written at the end of the expression ;
  *
- * With both APIs, messages in levels lower than \c ANCH_LOG_MIN_LEVEL CMake option (\c TRACE by default) are removed at
- * compile time. Arguments are always evaluated, even when the level is disabled. Logging never throws.\n
+ * With both APIs, messages in levels lower than \c ANCH_LOG_MIN_LEVEL CMake option (\c TRACE by default) are removed
+ * at compile time. Arguments are always evaluated, even when the level is disabled. Logging never throws.\n
  * \n
  * Writers ( \ref anch::log::Writer ) receive each message with its logger name and its level
  * ( \ref anch::log::Record ) and format it with their pattern: the level and the logger name are not put in the map
@@ -49,7 +49,7 @@ target_link_libraries(my-app PRIVATE anch::log)
  * - \c anch::log.thread-safe : writers are protected against concurrent access (default \c true ).
  * - \c anch::log.low-priority : writers write messages in a dedicated thread (default \c false ).
  * - \c [anch::log.writer.\<name\>] : writer declaration:
- *   - \c module : \c console or \c file ;
+ *   - \c module : \c console , \c file or \c logstash (see \ref log_logstash_tcp_sec ) ;
  *   - \c format : \c pattern (default) or \c logstash (see \ref log_logstash_sec ) ;
  *   - \c pattern : message pattern: \c $c logger name, \c $p level, \c $m message, \c $t thread identifier,
  *     \c $d{strftime format} date, \c $D{anch-date format} high precision date, \c $C{key} MDC value ;
@@ -80,6 +80,31 @@ target_link_libraries(my-app PRIVATE anch::log)
  * \code{.txt}
 {"@timestamp":"2027-01-02T10:35:07.123Z","@version":"1","level":"INFO","level_value":20000,"logger_name":"org::myapp::Main","thread_name":"140213","message":"Order of 3 \"items\" received","requestId":"42","service":"orders"}
 \endcode
+ *
+ * \subsection log_logstash_tcp_sec Connection to Logstash
+ *
+ * Without collecting agent, the \c logstash module sends the same lines to Logstash over a TCP or TLS connection:
+ * \include anch-log/examples/logstash-tcp.ini
+ * Logstash reads them with this input (and its \c ssl_ options for TLS):
+ * \code{.txt}
+input { tcp { port => 5000 codec => json_lines } }
+\endcode
+ * - Messages are sent by a dedicated thread: logging never waits for the network, whatever the \c low-priority option
+ *   is.
+ * - The application starts and goes on without Logstash: messages are kept in a queue ( \c queue-size ) and the
+ *   connection is tried again after \c retry-delay . When the queue is full, messages are lost, and a \c WARN message
+ *   gives their number once the connection is back. The first error of each interruption is written on the standard
+ *   error.
+ * - When the application ends, the queue is sent during \c stop-timeout at most.
+ * - TCP does not tell which messages have been read: the last ones sent before a failure of Logstash can be lost.
+ *   Behind a TCP proxy or a load balancer, this can be every message that it has accepted while Logstash was not
+ *   available. Write files read by a collecting agent when every message matters.
+ *
+ * The options are described in \ref anch::log::LogstashWriter . The module is a library apart
+ * ( \c libanch-log-logstash.so , CMake option \c ANCH_LOG_LOGSTASH ), which is loaded when it is configured: anch-log
+ * does not depend on anch-network. Other modules can be added in the same way
+ * ( \ref anch::log::WriterRegistry::load ), or registered by the application
+ * ( \ref anch::log::WriterRegistry::registerWriter ), which is necessary with static libraries.
  *
  * \section log_example_sec Example
  *
