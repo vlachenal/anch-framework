@@ -19,9 +19,11 @@
 */
 #include "json/writerContext.hpp"
 
+#include <array>
 #include <cstring>
 
 #include "json/constants.hpp"
+#include "json/detail/escape.hpp"
 
 using anch::json::WriterContext;
 
@@ -82,35 +84,7 @@ WriterContext::indent() {
 
 void
 WriterContext::writeEscapeSequence(char c) {
-  switch(c) {
-  case '"':
-    write("\\\"");
-    break;
-  case '\\':
-    write("\\\\");
-    break;
-  case '\b':
-    write("\\b");
-    break;
-  case '\f':
-    write("\\f");
-    break;
-  case '\n':
-    write("\\n");
-    break;
-  case '\r':
-    write("\\r");
-    break;
-  case '\t':
-    write("\\t");
-    break;
-  default: // other control characters
-    {
-      static constexpr char HEX[] = "0123456789abcdef";
-      unsigned char uc = static_cast<unsigned char>(c);
-      char seq[6] = {'\\', 'u', '0', '0', HEX[uc >> 4], HEX[uc & 0x0F]};
-      write(std::string_view(seq, sizeof(seq)));
-    }
-  }
+  std::array<char, 6> buffer;
+  write(anch::json::detail::escapeSequence(c, buffer));
 }
 // Methods -

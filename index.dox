@@ -26,7 +26,7 @@
  * | \ref page_date "anch-date" | Dates, formatting and parsing, RFC 3339 |
  * | \ref page_ini "anch-ini" | INI files parser |
  * | \ref page_res "anch-conf" | Configuration cascade (includes, profiles) of INI and YAML files, and placeholders resolution |
- * | \ref page_logger "anch-log" | Configurable loggers and writers, stream API with compile-time levels |
+ * | \ref page_logger "anch-log" | Configurable loggers and writers, lines for Logstash, stream API with compile-time levels |
  * | \ref page_device "anch-device" | Network interfaces and CPU features |
  * | \ref page_val "anch-val" | Fields constraints and validation, shared by formats (JSON, ...) ; regular expressions |
  * | \ref page_json "anch-json" | JSON serialization and deserialization, values of any structure |

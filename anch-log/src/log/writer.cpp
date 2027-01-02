@@ -19,17 +19,23 @@
 */
 #include "log/writer.hpp"
 
+#include <stdexcept>
+
+#include "log/detail/logstash.hpp"
+
 
 using anch::log::Writer;
 using anch::log::fmt::MessageFormatter;
 
 
-Writer::Writer(const anch::conf::Section& conf): _formatter() {
-  std::optional<std::string> optVal = conf.getValue<std::string>("pattern");
-  if(!optVal.has_value()) {
-    _formatter.parserPattern("$m");
+Writer::Writer(const anch::conf::Section& conf): _formatter(), _logstash(false) {
+  const std::string format = conf.getValue<std::string>("format", "pattern");
+  if(format == "logstash") {
+    _logstash = true;
+  } else if(format == "pattern") {
+    _formatter.parserPattern(conf.getValue<std::string>("pattern", "$m"));
   } else {
-    _formatter.parserPattern(optVal.value());
+    throw std::invalid_argument("Unknown log format: " + format);
   }
 }
 
@@ -39,5 +45,14 @@ Writer::~Writer() {
 
 void
 Writer::format(const anch::log::Record& record, std::string& line) const {
-  _formatter.format(record, line);
+  if(_logstash) {
+    anch::log::detail::appendLogstash(record, line);
+  } else {
+    _formatter.format(record, line);
+  }
+}
+
+bool
+Writer::structured() const noexcept {
+  return _logstash;
 }

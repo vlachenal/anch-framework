@@ -1,7 +1,7 @@
 anch-log : sortie pour Logstash
 ===============================
 
-Demande du 2027-01-02. Conception validée le même jour, rien n'est implémenté.
+Demande du 2027-01-02. Conception validée le même jour. Étape 1 faite, étape 2 à faire.
 
 Constat : « Logstash » recouvre deux besoins indépendants
 - le format : un objet JSON par ligne, avec des noms de champs convenus (@timestamp, level, ...) ;
@@ -10,8 +10,8 @@ Constat : « Logstash » recouvre deux besoins indépendants
 Le format seul suffit quand un agent collecte les fichiers ou la sortie standard (cas des conteneurs). Aujourd'hui un
 motif (pattern) ne peut pas le remplacer : $m n'échappe ni les guillemets ni les fins de ligne.
 
-Étape 1 : le format
--------------------
+[fait] Étape 1 : le format
+--------------------------
 Option de tous les writers, dans la classe Writer (les writers d'une application en profitent aussi) :
   [anch::log.writer.app]
   module=console            ; ou file, avec rotation et low-priority
@@ -23,9 +23,10 @@ Une ligne (ici coupée pour la lecture) :
 - @timestamp en UTC, à la milliseconde ; level_value : 5000, 10000, 20000, 30000, 40000 et 50000 (FATAL) ;
 - thread_name : identifiant de thread du MDC ; les autres clés du MDC à la racine, en chaînes ; un champ standard n'est
   jamais remplacé par une clé du MDC (pas de clé en double) ;
-- échappement par anch-json (dépendance PRIVATE, déjà présente à l'exécution par anch-conf). À vérifier : message qui
-  n'est pas de l'UTF-8 valide (octets remplacés par U+FFFD, sinon Logstash refuse la ligne) ;
-- format garde sa chaîne réutilisée : pas d'allocation par message, à mesurer (bench log, motif contre logstash) ;
+- échappement par anch::json::writeString (dépendance PRIVATE, déjà présente à l'exécution par anch-conf), ajoutée
+  pour ce besoin : WriterContext passe par un flux et un tampon de 8 Ko, trop cher pour une ligne. Les octets qui ne
+  sont pas de l'UTF-8 valide sont remplacés par U+FFFD, sinon Logstash refuse la ligne ;
+- format garde sa chaîne réutilisée : pas d'allocation par message (bench log) ;
 - color est ignoré avec ce format.
 Tests : lignes relues par anch-json, caractères à échapper, MDC, collisions de clés, console, file et low-priority.
 
@@ -48,9 +49,3 @@ Décisions (2027-01-02)
 - Envoi TCP : low-priority=true imposé (thread dédié), quelle que soit la configuration.
 - Champs ci-dessus retenus ; l'utilisateur les enrichit par le MDC, dont les clés sont à la racine. Pour les
   valeurs constantes : MDC_CONST, donc pas de section de champs dans la configuration.
-
-Vu en lisant le code (lecture, à confirmer par un test)
--------------------------------------------------------
-src/log/writerRegistry.cpp : thread-safe et low-priority d'un writer sont combinés par un « ou » avec les valeurs
-globales. La documentation dit qu'elles les remplacent : low-priority=false ne peut pas annuler un low-priority=true
-global, et thread-safe=false n'a d'effet que s'il est aussi dans la configuration globale. À corriger avec l'étape 1.

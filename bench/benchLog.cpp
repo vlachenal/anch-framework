@@ -95,6 +95,13 @@ main(int argc, char** argv) {
       messageLogger.info("Customer ", id, " found in ", 42, " us");
     });
   }
+  {
+    FormatWriter writer(section({{"format", "logstash"}}));
+    Logger logger("anch::bench::customers", Level::INFO, {&writer});
+    runner.run("logger/variadic-logstash", [&logger, &id]() {
+      logger.info("Customer ", id, " found in ", 42, " us");
+    });
+  }
   // Formatting only -
 
   // Files +

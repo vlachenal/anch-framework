@@ -28,7 +28,7 @@ using anch::log::ConsoleWriter;
 
 
 ConsoleWriter::ConsoleWriter(const anch::conf::Section& conf): anch::log::Writer(conf), _mutex(), _line() {
-  _color = conf.getValue<bool>("color", false);
+  _color = conf.getValue<bool>("color", false) && !structured();
 }
 
 ConsoleWriter::~ConsoleWriter() {
