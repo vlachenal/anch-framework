@@ -1,0 +1,92 @@
+Requêtes enchaînées (P3 de performance.todo) : plusieurs requêtes en un aller-retour
+====================================================================================
+
+État : conception validée le 2027-01-02 (Q1 à Q3 : propositions acceptées), réalisée.
+
+Constat
+-------
+Lire un client, son adresse et ses téléphones : 3 requêtes, 3 allers-retours. Le thread attend la base entre chaque.
+Le pipeline de libpq est déjà utilisé par le pilote PostgreSQL (BEGIN avec la première requête, batchUpdate), mais
+l'application ne peut pas y mettre ses propres requêtes.
+
+Mesure (prototype libpq, serveur local, 3 SELECT par clé préparés, 7 passages alternés de 20 000, médianes) :
+                     temps réel    CPU du client
+  l'une après l'autre   72,3 µs         22,4 µs
+  pipeline              34,3 µs          8,4 µs
+Soit -53 % et -62 %. Sur un réseau, le gain est de 2 allers-retours (1 ms avec une latence de 0,5 ms). Ce sont les
+chiffres de libpq seule. Avec anch-sql (bench/, read-3 et read-3-pipeline, lecture des objets comprise) : voir
+Réalisation.
+
+API proposée
+------------
+  auto [customer, addresses, phones] = connection.pipeline(
+    anch::sql::one<Customer>("SELECT ... WHERE id = :id", {{"id", id}}),
+    anch::sql::list<Address>("SELECT ... WHERE customer_id = :id", {{"id", id}}),
+    anch::sql::list<Phone>("SELECT ... WHERE customer_id = :id", {{"id", id}}));
+
+- Nombre et types connus à la compilation ; résultat : std::tuple, dans l'ordre des requêtes.
+    one<T>     -> std::optional<T>   comme queryOne (erreur s'il y a plusieurs lignes)
+    list<T>    -> std::vector<T>     comme queryList
+    execute    -> uint64_t           comme update (lignes affectées)
+  Mêmes T (anch::sql::Row) et mêmes paramètres (aucun, Parameters, FieldsOf) que queryOne, queryList et update.
+- Tous les résultats sont lus avant le retour : pas de ResultSet ouvert, donc pas de connexion occupée.
+- Une requête ne peut pas utiliser le résultat d'une autre (identifiant généré, ...) : il faut deux appels, ou une
+  requête SQL qui fait les deux (WITH ... RETURNING).
+- Pas de forme dynamique (nombre de requêtes connu à l'exécution) : batchUpdate et les listes IN (:ids) couvrent
+  ces cas.
+
+Transactions et erreurs
+-----------------------
+- Première erreur levée (SqlException), les requêtes suivantes ne sont pas exécutées.
+- Dans une transaction de l'application : les requêtes en font partie. Si elle n'a pas encore commencé, son BEGIN
+  part dans le même aller-retour.
+- Hors transaction : si une des requêtes est un execute, le tout a sa transaction, comme batchUpdate : une erreur ne
+  laisse rien, avec les trois bases. S'il y a aussi des lectures, le COMMIT part après elles (un aller-retour de
+  plus) : sinon, une erreur de lecture serait levée alors que les changements sont déjà validés. Avec des lectures
+  seules : pas de transaction.
+  PostgreSQL : chaque lecture voit son propre instantané (READ COMMITTED), comme des appels séparés. Pour un
+  instantané commun : transaction REPEATABLE READ de l'application.
+
+Pilotes
+-------
+- Connection::executePipeline, virtuel protégé. Par défaut (MySQL, SQLite, pilotes externes) : requêtes l'une après
+  l'autre, même résultat, sans gain. Le client MySQL n'a pas de pipeline ; SQLite est local.
+- PostgreSQL :
+  1. préparation de toutes les requêtes et contrôle des paramètres, avant le pipeline (seul le premier appel
+     prépare : 2 allers-retours par requête, comme aujourd'hui) ;
+  2. [BEGIN] + envois + [COMMIT] + synchronisation ;
+  3. lecture des résultats dans l'ordre par PostgreSQLResultSet, qui ne termine plus le pipeline que pour la dernière
+     requête.
+- Requête non préparée (sans paramètre) : préparée aussi, sinon elle ne pourrait pas entrer dans le pipeline.
+- Requête invalidée par un changement de schéma (0A000, 26000) : même traitement que pour une requête seule.
+- Même requête deux fois avec des listes de tailles différentes : sans effet avec PostgreSQL (un tableau, même texte).
+- Erreur de conversion d'une ligne, ou exception du mapping : le reste du pipeline est lu et ignoré, la connexion
+  reste utilisable.
+- Requêtes préparées présentes dans le pipeline : gardées dans le cache pendant l'appel, même s'il est plus petit que
+  le nombre de requêtes.
+
+Étapes (une PR)
+---------------
+1. API, exécution par défaut, tests avec le pilote factice, SQLite et MySQL.
+2. Pilote PostgreSQL, tests (erreur au milieu, BEGIN inclus, conversion refusée, cache de 1 requête, requête
+   invalidée, gros résultats), banc pipeline-3-reads dans bench/, documentation et exemple.
+
+Réalisation
+-----------
+- sql/pipeline.hpp : PipelineQuery (requête, paramètres, lecture du résultat), OneQuery, ListQuery, ExecuteQuery,
+  fabriques one, list, execute ; Connection::pipeline, executePipeline (virtuel), StatementHold et attach pour les
+  pilotes.
+- Même requête plusieurs fois : une seule requête préparée, paramètres liés juste avant chaque envoi. Une liste à la
+  place d'une valeur change le texte, même avec PostgreSQL : une deuxième requête est alors préparée.
+- Connexion perdue pendant le pipeline : libpq ne la voit qu'en lisant la suite ; l'erreur est levée comme fatale une
+  fois le pipeline lu jusqu'au bout.
+- Mesures (bench/, read-3 -> read-3-pipeline, 3 lectures par clé en objets, 3 passages, PostgreSQL local) :
+  76 à 94 µs -> 36 à 40 µs ; CPU du client 25 à 34 µs -> 11 à 13 µs ; 30 -> 34 allocations.
+  SQLite : 3,3 -> 3,5 µs (+0,2 µs : paramètres copiés dans les requêtes, sans aller-retour à gagner).
+
+Questions
+---------
+Q1. Nom : pipeline (proposé : c'est le terme de PostgreSQL et des autres bibliothèques), ou queryAll ?
+Q2. Transaction automatique dès qu'il y a un execute hors transaction (proposé : même règle que batchUpdate), ou
+    erreur si l'application n'a pas ouvert de transaction ?
+Q3. each<T>(requête, fonction) pour traiter les lignes une à une sans vector : proposé pour plus tard, si besoin.

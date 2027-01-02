@@ -150,6 +150,27 @@ namespace {
       });
       anch::bench::keep(rows);
     });
+    // 3 reads by key, one after the other, then in a pipeline (PostgreSQL: one round trip)
+    runner.run(db.prefix + "/read-3", [&pool, &ids, &index]() {
+      anch::PoolableResource<Connection> res = pool.borrowResource();
+      Connection& conn = res.get();
+      const std::string& id = ids[index++ % ids.size()];
+      const auto customer = conn.queryOne<Row>("SELECT id,first_name,last_name,email FROM bench_customer WHERE id = :id", {{"id", id}});
+      const auto email = conn.queryOne<std::string>("SELECT email FROM bench_customer WHERE id = :id", {{"id", id}});
+      const auto names = conn.queryList<std::string>("SELECT last_name FROM bench_customer WHERE id = :id", {{"id", id}});
+      anch::bench::keep(customer);
+      anch::bench::keep(email);
+      anch::bench::keep(names);
+    });
+    runner.run(db.prefix + "/read-3-pipeline", [&pool, &ids, &index]() {
+      anch::PoolableResource<Connection> res = pool.borrowResource();
+      const std::string& id = ids[index++ % ids.size()];
+      const auto result = res.get().pipeline(
+	anch::sql::one<Row>("SELECT id,first_name,last_name,email FROM bench_customer WHERE id = :id", {{"id", id}}),
+	anch::sql::one<std::string>("SELECT email FROM bench_customer WHERE id = :id", {{"id", id}}),
+	anch::sql::list<std::string>("SELECT last_name FROM bench_customer WHERE id = :id", {{"id", id}}));
+      anch::bench::keep(result);
+    });
     // Same rows read as described objects (columns names), in a vector reserved when the driver gives the number of
     // rows (PostgreSQL)
     runner.run(db.prefix + "/query-list-1001-described", [&pool]() {

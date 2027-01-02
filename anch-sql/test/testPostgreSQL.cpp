@@ -486,6 +486,11 @@ testFields() {
 }
 
 void
+testQueriesPipeline() {
+  testStmtPipeline(*dbCon);
+}
+
+void
 testBatches() {
   testStmtBatches(*dbCon);
 }
@@ -694,6 +699,83 @@ testPipeline() {
   dbCon->rollback();
   rows = countRows(*dbCon, count);
   anch::ut::assertThat(rows == 2, "Rolled back transaction should leave 2 rows: {} rows", rows);
+}
+
+/*!
+ * Queries executed in one pipeline: large results, result set which is not read, invalidated statement, error when
+ * the transaction is committed, lost connection
+ */
+void
+testPipelineQueries() {
+  using anch::sql::execute;
+  using anch::sql::list;
+  using anch::sql::one;
+  // Large parameters and results: the server sends them while the queries are being sent
+  const std::string text(4000000, 'x');
+  const auto [first, numbers, second] = dbCon->pipeline(one<std::string>("SELECT :t::text", {{"t", text}}),
+							list<int32_t>("SELECT generate_series(1,200000)"),
+							one<std::string>("SELECT :t::text || 'y'", {{"t", text}}));
+  anch::ut::assertThat(first == text && numbers.size() == 200000 && numbers.back() == 200000 && second == text + 'y',
+		       "Large results: {} rows", numbers.size());
+  // Result set which has not been read until its end
+  ResultSet* res = dbCon->query("SELECT id FROM T_Test WHERE id > :id", {{"id", 0}});
+  res->next();
+  dbCon->begin();
+  ResultSet* begun = NULL;
+  try {
+    delete res;
+    begun = dbCon->query("SELECT id FROM T_Test WHERE id > :id", {{"id", 0}}); // pipeline with START TRANSACTION
+    begun->next();
+    dbCon->pipeline(one<int32_t>("SELECT 1"));
+    delete begun;
+    anch::ut::fail("Connection should be busy");
+  } catch(const SqlException& e) {
+    delete begun;
+    anch::ut::assertThat(std::string(e.what()).find("already in progress") != std::string::npos && dbCon->isValid(), "Error: {}", e.what());
+  }
+  dbCon->rollback();
+  // Error of the COMMIT (deferred constraint): nothing is kept
+  PostgreSQLConnection conn({
+      .driver = "",
+      .database = "anch_test",
+      .hostname = "localhost",
+      .port = 5432,
+      .user = "anch",
+      .password = "anch",
+      .application = "postgresql-pipeline"
+    });
+  conn.update("CREATE TEMPORARY TABLE T_Deferred (a INTEGER UNIQUE DEFERRABLE INITIALLY DEFERRED)");
+  const std::string insert = "INSERT INTO T_Deferred (a) VALUES (:a)";
+  const auto fails = [](std::function<void()> func, bool fatal, const std::string& msg) {
+    try {
+      func();
+    } catch(const SqlException& e) {
+      anch::ut::assertThat(e.isOK() != fatal, "{}: {}", msg, e.what());
+      return;
+    }
+    anch::ut::fail(msg);
+  };
+  fails([&conn, &insert]() { conn.pipeline(execute(insert, {{"a", 1}}), execute(insert, {{"a", 1}})); }, false, "Duplicate value");
+  fails([&conn, &insert]() {
+    conn.pipeline(execute(insert, {{"a", 1}}), execute(insert, {{"a", 1}}), one<int32_t>("SELECT 1"));
+  }, false, "Duplicate value, then a row");
+  anch::ut::assertThat(countRows(conn, "SELECT COUNT(*) FROM T_Deferred") == 0, "Nothing should be kept");
+  const auto [one1, one2] = conn.pipeline(execute(insert, {{"a", 1}}), execute(insert, {{"a", 2}}));
+  anch::ut::assertThat(one1 == 1 && one2 == 1 && countRows(conn, "SELECT COUNT(*) FROM T_Deferred") == 2, "2 rows expected");
+  // Statement invalidated by a schema change: prepared again after one error
+  const std::string select = "SELECT * FROM T_Deferred WHERE a = :a";
+  const auto read = [&conn, &select]() {
+    return conn.pipeline(one<int32_t>("SELECT 1"), one<int32_t>(select, {{"a", 1}}), one<int32_t>("SELECT 2"));
+  };
+  anch::ut::assertThat(std::get<1>(read()) == 1, "Row expected");
+  conn.update("ALTER TABLE T_Deferred ALTER COLUMN a TYPE BIGINT");
+  fails([&read]() { read(); }, false, "Invalidated statement");
+  anch::ut::assertThat(std::get<1>(read()) == 1 && conn.isValid(), "Statement should be prepared again");
+  // Lost connection
+  fails([&conn, &insert]() {
+    conn.pipeline(execute(insert, {{"a", 3}}), execute("SELECT pg_terminate_backend(pg_backend_pid())"), one<int32_t>("SELECT 1"));
+  }, true, "Lost connection");
+  anch::ut::assertFalse(conn.isValid(), "Connection should be invalid");
 }
 
 /*!
@@ -958,6 +1040,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("20-builder-query", testBuilder)
     .add("21-stmt-fields", testFields)
     .add("21-stmt-batches", testBatches)
+    .add("21-stmt-pipeline", testQueriesPipeline)
     .add("22-stmt-lists", testLists)
     .add("23-stmt-dates", testDates)
     .add("24-stmt-uuids", testUuids)
@@ -969,6 +1052,7 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("29-stmt-strings", testStrings)
     .add("30-pipeline", testPipeline)
     .add("31-pipeline-batch", testPipelineBatch)
+    .add("31-pipeline-queries", testPipelineQueries)
     .add("32-stmt-out-of-range", testOutOfRange)
     ;
 }

@@ -34,14 +34,15 @@ using anch::sql::SqlException;
 
 
 // Constructors +
-PostgreSQLResultSet::PostgreSQLResultSet(PGconn* conn) noexcept:
+PostgreSQLResultSet::PostgreSQLResultSet(PGconn* conn, bool last) noexcept:
   ResultSet(),
   _conn(conn),
   _result(NULL),
   _currentRow(-1),
   _nbRows(-1),
   _nbFields(-1),
-  _ended(false) {
+  _ended(false),
+  _last(last) {
   // Nothing to do
 }
 // Constructors -
@@ -55,7 +56,7 @@ PostgreSQLResultSet::~PostgreSQLResultSet() noexcept {
     while((_result = PQgetResult(_conn)) != NULL) {
       PQclear(_result);
     }
-    anch::sql::postgresql::endPipeline(_conn);
+    endPipeline();
   }
 }
 // Destructor -
@@ -100,6 +101,13 @@ PostgreSQLResultSet::readString(std::size_t idx, std::string& out) {
   return ResultSet::readString(idx, out);
 }
 
+void
+PostgreSQLResultSet::endPipeline() noexcept {
+  if(_last) {
+    anch::sql::postgresql::endPipeline(_conn);
+  }
+}
+
 bool
 PostgreSQLResultSet::fetchNext() {
   bool hasMore = false;
@@ -118,7 +126,7 @@ PostgreSQLResultSet::fetchNext() {
     hasMore = (_result != NULL);
     if(!hasMore && !_ended) { // every result has been read
       _ended = true;
-      anch::sql::postgresql::endPipeline(_conn);
+      endPipeline();
     }
     if(hasMore) {
       ExecStatusType status = PQresultStatus(_result);
@@ -130,7 +138,7 @@ PostgreSQLResultSet::fetchNext() {
 	  PQclear(next);
 	}
 	_ended = true;
-	anch::sql::postgresql::endPipeline(_conn);
+	endPipeline();
 	if(anch::sql::postgresql::invalidatesStatement(error)) {
 	  invalidateStatement();
 	}

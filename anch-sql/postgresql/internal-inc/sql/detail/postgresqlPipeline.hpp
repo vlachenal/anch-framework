@@ -119,6 +119,23 @@ namespace anch::sql::postgresql {
     void readCommand(const std::string& context);
 
     /*!
+     * Synchronize and read the results of the next query, except its rows
+     *
+     * \param error set to the error result when the query has failed (to clear), if it was \c NULL
+     *
+     * \return the number of rows affected by the query
+     *
+     * \throw SqlException any error of the synchronization (fatal)
+     */
+    uint64_t readUpdate(PGresult*& error);
+
+    /*!
+     * Leave the results of the next query to a result set, which reads them until their end (the synchronization has
+     * to be sent)
+     */
+    void leaveResults() noexcept;
+
+    /*!
      * Synchronize, read every result and leave the pipeline mode
      *
      * \param error set to the first error result (to clear), \c NULL without error (the queries after it have not

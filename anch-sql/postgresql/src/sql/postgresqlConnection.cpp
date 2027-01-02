@@ -24,6 +24,7 @@
 #include "sql/detail/postgresqlPreparedStatement.hpp"
 #include "sql/detail/postgresqlPipeline.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <sstream>
@@ -34,6 +35,7 @@
 
 
 using anch::sql::Connection;
+using anch::sql::PipelineQuery;
 using anch::sql::SqlException;
 using anch::sql::SqlConnectionConfiguration;
 using anch::sql::PostgreSQLConnection;
@@ -249,6 +251,90 @@ PostgreSQLConnection::executeBatch(PreparedStatement& stmt, const std::function<
     }
   }
   return nbRows;
+}
+
+void
+PostgreSQLConnection::executePipeline(std::span<PipelineQuery* const> queries, bool commit) {
+  anch::sql::postgresql::checkIdle(_conn);
+  // Queries prepared, parameters bound and checked: this can not be done in a pipeline +
+  std::vector<StatementHold> statements;
+  statements.reserve(queries.size());
+  bool shared = false;
+  for(const PipelineQuery* query : queries) {
+    PreparedStatement* stmt = NULL;
+    for(std::size_t i = 0 ; i < statements.size() && stmt == NULL ; ++i) { // same query: same statement
+      if(queries[i]->getQuery() == query->getQuery()) {
+	PostgreSQLPreparedStatement& same = static_cast<PostgreSQLPreparedStatement&>(statements[i].get());
+	query->bind(same);
+	shared = true;
+	stmt = same.reshapes() ? NULL : &same; // a list instead of a value changes the query
+      }
+    }
+    if(stmt == NULL) {
+      stmt = &prepareStatement(query->getQuery());
+      query->bind(*stmt);
+    }
+    statements.emplace_back(*stmt);
+    static_cast<PostgreSQLPreparedStatement*>(stmt)->prepareExecution();
+  }
+  // Queries prepared, parameters bound and checked: this can not be done in a pipeline -
+
+  ensureBegun();
+  const bool updates = std::ranges::all_of(queries, [](const PipelineQuery* query) { return query->isUpdate(); });
+  try {
+    anch::sql::postgresql::Pipeline pipeline(_conn);
+    const bool begins = _beginQueued; // the transaction begins with the pipeline
+    if(begins) {
+      pipeline.command("START TRANSACTION");
+      _beginQueued = false;
+    }
+    for(std::size_t i = 0 ; i < queries.size() ; ++i) {
+      PostgreSQLPreparedStatement& stmt = static_cast<PostgreSQLPreparedStatement&>(statements[i].get());
+      if(shared) { // parameters replaced by the ones of another query
+	queries[i]->bind(stmt);
+      }
+      stmt.bindParamsAndSend();
+      pipeline.sent();
+    }
+    if(commit && updates) {
+      pipeline.command("COMMIT");
+    }
+    pipeline.sync();
+    if(begins) {
+      pipeline.readCommand("Unable to start transaction");
+    }
+    for(std::size_t i = 0 ; i < queries.size() ; ++i) { // after an error, ~Pipeline ignores the other results
+      PostgreSQLPreparedStatement& stmt = static_cast<PostgreSQLPreparedStatement&>(statements[i].get());
+      if(queries[i]->isUpdate()) {
+	PGresult* error = NULL;
+	const uint64_t nbRows = pipeline.readUpdate(error);
+	if(error != NULL) {
+	stmt.raiseError(error);
+	}
+	queries[i]->updated(nbRows);
+      } else {
+	ResultSet* res = new PostgreSQLResultSet(_conn, false);
+	attach(*res, stmt);
+	pipeline.leaveResults();
+	queries[i]->read(res);
+      }
+    }
+    if(commit && updates) {
+      pipeline.readCommand("Unable to commit transaction");
+    }
+    PGresult* error = NULL;
+    pipeline.finish(error); // every result has been read: no error of a query
+    PQclear(error);
+  } catch(const SqlException& e) {
+    // The pipeline has been read until its end: a connection lost by the failing query is only known now
+    if(e.isOK() && PQstatus(_conn) != CONNECTION_OK) {
+      throw SqlException(e.what(), false);
+    }
+    throw;
+  }
+  if(commit && !updates) {
+    sendCommit();
+  }
 }
 
 uint64_t
