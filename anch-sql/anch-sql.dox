@@ -151,7 +151,7 @@ target_link_libraries(my-app PRIVATE anch::sql)
  * Each connection keeps its prepared statements in a bounded cache (\c statement-cache-size key of the connection
  * section, \c 256 by default, \c Connection::setStatementCacheSize ). The least recently used statement is evicted
  * and deallocated on the server side when the cache is full ; a statement is not evicted while one of its result sets
- * is alive. Queries built with literal values (\c IN lists of the builder for example) are distinct cache entries:
+ * is alive. Queries which only differ by their literal values are distinct cache entries:
  * bind values with named parameters whenever possible.
  *
  * \section sql_example_sec Example

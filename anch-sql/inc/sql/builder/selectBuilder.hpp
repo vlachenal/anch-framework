@@ -21,9 +21,12 @@
 
 #include "anch-sql-export.hpp"
 
-#include <sstream>
+#include <cstddef>
+#include <cstdint>
 #include <list>
+#include <optional>
 #include <ostream>
+#include <sstream>
 #include <string>
 
 #include "sql/builder/fieldsBuilder.hpp"
@@ -65,6 +68,9 @@ namespace anch::sql {
   private:
     /*! SQL request string buffer */
     std::ostringstream _buffer;
+
+    /*! Position of the \c FROM of the query in the buffer (not the one of a field), when there is one */
+    std::optional<std::size_t> _from;
 
     /*! Named parameters of the query */
     anch::sql::Parameters _parameters;
@@ -167,26 +173,30 @@ namespace anch::sql {
     SelectBuilder& fetch(uint64_t limit);
 
     /*!
-     * Modify current query to add apply \c row_number window function as define in SQL:2003 standard.
+     * Modify current query to add apply \c row_number window function as define in SQL:2003 standard.\n
+     * The query becomes a subquery, with one more column: what is added afterwards ( \c orderBy , ...) applies to the
+     * filtered rows.
      *
      * \param alias the current query table alias
      * \param rowColumn the row column alias
      * \param order the \c ORDER instruction
-     * \param min the minimum row number value
-     * \param max the maximum row number value
+     * \param min the number of the first row (from 1), 0 to begin with the first one
+     * \param max the number of the row after the last one (excluded), 0 for no limit
      *
      * \return \c this
      */
     SelectBuilder& windowByRowNumber(const std::string& alias, const std::string& rowColumn, const std::string& order, uint32_t min, uint32_t max);
 
     /*!
-     * Modify current query to add apply \c rank window function as define in SQL:2003 standard.
+     * Modify current query to add apply \c rank window function as define in SQL:2003 standard.\n
+     * The query becomes a subquery, with one more column: what is added afterwards ( \c orderBy , ...) applies to the
+     * filtered rows.
      *
      * \param alias the current query table alias
      * \param rowColumn the row column alias
      * \param order the \c ORDER instruction
-     * \param min the minimum row number value
-     * \param max the maximum row number value
+     * \param min the number of the first row (from 1), 0 to begin with the first one
+     * \param max the number of the row after the last one (excluded), 0 for no limit
      *
      * \return \c this
      */
@@ -202,6 +212,13 @@ namespace anch::sql {
     anch::sql::SQLQuery build();
 
   private:
+    /*!
+     * Begin the \c FROM part of the query
+     *
+     * \return the buffer, to add what the rows are selected from
+     */
+    std::ostream& from();
+
     /**
      * Modify current query to add window function as define in SQL:2003 standard.
      *
@@ -209,8 +226,8 @@ namespace anch::sql {
      * \param alias the current query table alias
      * \param rowColumn the row column alias
      * \param order thise \c ORDER instruction
-     * \param min the minimum row number value
-     * \param max the maximum row number value
+     * \param min the number of the first row (from 1), 0 to begin with the first one
+     * \param max the number of the row after the last one (excluded), 0 for no limit
      */
     void window(const std::string& function, const std::string& alias, const std::string& rowColumn, const std::string& order, uint32_t min, uint32_t max);
     // Methods -

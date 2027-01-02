@@ -100,6 +100,9 @@ namespace anch::sql {
 
     /*! At least one clause has been added to this builder */
     bool _firstClause;
+
+    /*! Last column added by \ref field : name of the parameters of the lists */
+    std::string _column;
     // Attributes -
 
 
@@ -255,11 +258,9 @@ namespace anch::sql {
     ClausesBuilder& exists(const anch::sql::SelectBuilder& query);
 
     /*!
-     * Add \c IN clause.\n
-     * Due to many database engine limitation about the maximum number of prepared
-     * statement per connection, \c IN operator will never be treated with place holder
-     * prepared statement values.\n
-     * You can format text values with \c SQL utility methods.
+     * Add \c IN clause with a list of values, bound as one parameter named from the last \ref field
+     * ( <tt>field("t.id").in(ids)</tt> gives <tt>t.id IN (:t_id)</tt> ).\n
+     * The clause is false when the list is empty. Use \c AND or \c OR with \ref anch::sql::in to skip it instead.
      *
      * \tparam T the values' type
      *
@@ -268,22 +269,23 @@ namespace anch::sql {
      * \return \c this
      */
     template<typename T>
-    ClausesBuilder& in(const std::vector<T>& values); // \todo list vector ?
+    requires anch::sql::BindableList<std::vector<T>>
+    ClausesBuilder& in(const std::vector<T>& values);
 
     /*!
-     * Add <tt>NOT IN</tt> clause.\n
-     * Due to many database engine limitation about the maximum number of prepared
-     * statement per connection, <tt>NOT IN</tt> operator will never be treated with place holder
-     * prepared statement values.\n
-     * You can format text values with \c SQL utility methods.
+     * Add <tt>NOT IN</tt> clause with a list of values, bound as one parameter named from the last \ref field
+     * ( <tt>field("t.id").notIn(ids)</tt> gives <tt>t.id NOT IN (:t_id)</tt> ).\n
+     * The clause is true when the list is empty. Use \c AND or \c OR with \ref anch::sql::notIn to skip it instead.
      *
      * \tparam T the values' type
+     *
      * \param values the values
      *
      * \return \c this
      */
     template<typename T>
-    ClausesBuilder& notIn(const std::vector<T>& values); // \todo list vector ?
+    requires anch::sql::BindableList<std::vector<T>>
+    ClausesBuilder& notIn(const std::vector<T>& values);
 
     /*!
      * Add \c IN subquery clause.
@@ -639,6 +641,22 @@ namespace anch::sql {
       }
       return res;
     }
+  }
+
+  template<typename T>
+  requires anch::sql::BindableList<std::vector<T>>
+  ClausesBuilder&
+  ClausesBuilder::in(const std::vector<T>& values) {
+    _buffer << " IN (:" << addParameter(_column, "", anch::sql::toBound(values)) << ')';
+    return *this;
+  }
+
+  template<typename T>
+  requires anch::sql::BindableList<std::vector<T>>
+  ClausesBuilder&
+  ClausesBuilder::notIn(const std::vector<T>& values) {
+    _buffer << " NOT IN (:" << addParameter(_column, "", anch::sql::toBound(values)) << ')';
+    return *this;
   }
 
   template<typename T>

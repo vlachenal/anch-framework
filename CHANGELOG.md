@@ -92,6 +92,13 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   (anch-log) and `std::ostream_iterator<anch::UUID>` did not compile. They are now in the namespaces of their classes.
 - anch-ini, anch-cli: two internal functions were in the global namespace (`toNumber`, `setNum`). With the static
   libraries, a function of the application with the same name and parameters could replace them, and values were wrong.
+- anch-sql: `exists` and `notExists` of the `SELECT` builder were ignored when nothing else was in the same clauses:
+  `where(clauses().exists(query))` selected every row, without error.
+- anch-sql: `windowByRowNumber` and `windowByRank` of the `SELECT` builder always built invalid queries. The maximum
+  row number is excluded, and 0 means no limit.
+- anch-sql: `in` and `notIn` of the `SELECT` builder with a `std::vector` (`field("id").in(ids)`) were declared
+  without being defined, and could not be linked. The list is a named parameter ; when it is empty, `in` is false and
+  `notIn` is true.
 - anch-sql: the MySQL driver did not compile with the client library of MySQL (libmysqlclient), only with the one of
   MariaDB.
 - anch-msg-rabbitmq: the build failed with the versions of librabbitmq-c before 0.14, as the one of Ubuntu 24.04 (0.11).

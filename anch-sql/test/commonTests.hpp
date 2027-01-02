@@ -164,6 +164,55 @@ testBuilderQuery(anch::sql::Connection& conn) {
     .build();
   int64_t count = countRows(conn, query.getQuery(), query.getParameters());
   anch::ut::assertThat(count == 4, "Found {} rows instead of 4 with query '{}'", count, query.getQuery());
+  // Identifiers of the 4 first rows, which are selected by other queries
+  using anch::sql::clauses;
+  using anch::sql::select;
+  auto expectIds = [&conn](const anch::sql::SQLQuery& selection, const std::vector<int64_t>& expected) {
+    const std::vector<int64_t> ids = conn.queryList<int64_t>(selection.getQuery(), selection.getParameters());
+    std::string text;
+    for(const int64_t id : ids) {
+      text += std::to_string(id) + ' ';
+    }
+    anch::ut::assertThat(ids == expected, "Found rows {}with query '{}'", text, selection.getQuery());
+  };
+  auto byId = [](anch::sql::SelectBuilder& selection, int64_t id) -> anch::sql::SelectBuilder& {
+    return selection.field("id").from("T_Test").where(clauses().AND("id", anch::sql::equals, id));
+  };
+  auto where = [](anch::sql::SelectBuilder&& selection, const anch::sql::ClausesBuilder& filter)
+    -> anch::sql::SelectBuilder& {
+    return selection.field("t.id").from("T_Test t").where(filter);
+  };
+  auto first = [] { return clauses().AND("t.id", anch::sql::between, 1, 4); };
+  anch::sql::SelectBuilder secondBuilder = select();
+  anch::sql::SelectBuilder& second = byId(secondBuilder, 2);
+  anch::sql::SelectBuilder noneBuilder = select();
+  anch::sql::SelectBuilder& none = byId(noneBuilder, -1);
+  expectIds(where(select(), clauses().exists(none)).build(), {});
+  expectIds(where(select(), clauses().notExists(none).AND("t.id", anch::sql::lesser, 3))
+	    .orderBy("t.id").build(), {1, 2});
+  expectIds(where(select(), clauses().field("t.id").in(second)).build(), {2});
+  expectIds(where(select(), first().AND().field("t.id").notIn(second)).orderBy("t.id").desc().build(), {4, 3, 1});
+  expectIds(where(select(), clauses().AND("t.id", anch::sql::equals, 2)).unionOnce(second).build(), {2});
+  // Lists: when they are empty, IN is false and NOT IN is true
+  const std::vector<int64_t> list{1, 3, -1};
+  const std::vector<std::string> names{"Nobody", "Quote's \"name\""};
+  const std::vector<int64_t> empty;
+  expectIds(where(select(), clauses().field("t.id").in(list)).orderBy("t.id").build(), {1, 3});
+  expectIds(where(select(), first().AND().field("t.id").notIn(list)).orderBy("t.id").build(), {2, 4});
+  expectIds(where(select(), first().AND().field("t.last_name").in(names)).build(), {});
+  expectIds(where(select(), first().AND().field("t.last_name").notIn(names)).orderBy("t.id").build(), {1, 2, 3, 4});
+  expectIds(where(select(), clauses().field("t.id").in(empty)).build(), {});
+  expectIds(where(select(), first().AND().field("t.id").notIn(empty)).orderBy("t.id").build(), {1, 2, 3, 4});
+  expectIds(select().field("t.id").from("T_Test t")
+	    .leftJoin(second, "s", clauses().field("s.id").equals().field("t.id"))
+	    .where(first().AND().field("s.id").isNull())
+	    .orderBy("t.id").build(), {1, 3, 4});
+  // Rows 2 and 3 in descending order, the last one is excluded
+  expectIds(where(select(), first()).windowByRowNumber("w", "rn", "t.id DESC", 2, 4).orderBy("rn").build(), {3, 2});
+  expectIds(where(select(), first()).windowByRank("w", "r", "t.id", 4, 0).build(), {4});
+  // Groups of one row
+  anch::sql::ClausesBuilder having = clauses().AND("COUNT(*)", anch::sql::equals, 1);
+  expectIds(where(select(), first()).groupBy("t.id").having(having).orderBy("t.id").build(), {1, 2, 3, 4});
 }
 
 namespace sqltest {
