@@ -157,7 +157,7 @@ namespace anch::cli {
     void printVersion(std::ostream& out);
 
     /*!
-     * Print banner
+     * Print banner: the text of the application, or else the content of its banner file
      *
      * \param out the output stream to print in
      */

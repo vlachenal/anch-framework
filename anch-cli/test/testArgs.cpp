@@ -353,6 +353,11 @@ namespace {
     anch::ut::assertTrue(banner({.banner = "Text"}) == "Text\n", "Text banner");
     anch::ut::assertTrue(banner({.bannerPath = "args-banner.txt"}) == "From file\n", "File banner");
     anch::ut::assertTrue(banner({.bannerPath = "args-empty.txt"}) == "\n", "Empty banner");
+    // The text replaces the file, which is not read
+    for(const std::string file : {"args-banner.txt", "does-not-exist.txt"}) {
+      const std::string both = banner({.banner = "Text", .bannerPath = file});
+      anch::ut::assertThat(both == "Text\n", "Text and file banner: '{}'", both);
+    }
     const std::string missing = banner({.bannerPath = "does-not-exist.txt"});
     anch::ut::assertThat(missing == "Can not read \"does-not-exist.txt\"\n", "Missing banner: '{}'", missing);
   }

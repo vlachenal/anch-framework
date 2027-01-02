@@ -532,7 +532,9 @@ ArgHandler::handle(int argc, char** argv) {
 
 void
 ArgHandler::printBanner(std::ostream& out) {
-  if(_app.bannerPath.has_value()) {
+  if(_app.banner.has_value()) {
+    out << _app.banner.value() << '\n';
+  } else if(_app.bannerPath.has_value()) {
     std::ifstream fis(_app.bannerPath.value());
     if(fis.is_open()) {
       fis >> out.rdbuf(); // an empty file only sets failbit on input stream
@@ -540,9 +542,6 @@ ArgHandler::printBanner(std::ostream& out) {
       out << "Can not read " << _app.bannerPath.value();
     }
     out << '\n';
-  }
-  if(_app.banner.has_value()) {
-    out << _app.banner.value() << '\n';
   }
 }
 
