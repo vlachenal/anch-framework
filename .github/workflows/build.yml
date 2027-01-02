@@ -117,8 +117,9 @@ jobs:
           if-no-files-found: ignore
 
   ubuntu:
-    # Minimal supported toolchain: GCC 13 (Ubuntu 24.04 LTS). Without MySQL and PostgreSQL drivers (no server) and
-    # without anch-rest RPC libraries (Protobuf, gRPC and Thrift packages are not installed: libraries are skipped).
+    # Minimal supported toolchain: GCC 13 (Ubuntu 24.04 LTS). MySQL driver with the client library and the server of
+    # MySQL (the other jobs have the ones of MariaDB). Without PostgreSQL driver (no server) and without anch-rest RPC
+    # libraries (Protobuf, gRPC and Thrift packages are not installed: libraries are skipped).
     # librabbitmq-dev is too old (0.11): it is installed to check that the anch-msg RabbitMQ driver is skipped
     name: GCC 13 release (Ubuntu 24.04 LTS)
     runs-on: ubuntu-24.04
@@ -127,7 +128,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev librabbitmq-dev tzdata memcached
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libsqlite3-dev libcurl4-openssl-dev libssl-dev librdkafka-dev libhiredis-dev librabbitmq-dev libmysqlclient-dev tzdata memcached
 
       - uses: actions/checkout@v7
 
@@ -143,6 +144,17 @@ jobs:
           path: .ccache
           key: ccache-v2-ubuntu-${{ github.sha }}
           restore-keys: ccache-v2-ubuntu-
+
+      - name: Start MySQL
+        # Server of the runner image (disabled by default, root password: root)
+        run: |
+          sudo systemctl start mysql.service
+          mysql -u root -proot <<'SQL'
+          CREATE DATABASE anch_test;
+          CREATE USER 'anch'@'localhost' IDENTIFIED BY 'anch';
+          GRANT ALL PRIVILEGES ON anch_test.* TO 'anch'@'localhost';
+          SQL
+          mysql -u anch -panch anch_test < anch-sql/test/mysql_init.sql
 
       - name: Start memcached
         # Ubuntu package is built with TLS: TLS server of the anch-cache memcached driver tests ; the service started
@@ -161,6 +173,7 @@ jobs:
         run: |
           g++-13 --version | head -1
           cmake --preset no-db -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13 -DANCH_CRYPTO_EXPERIMENTAL=ON \
+            -DANCH_SQL_MYSQL=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
@@ -168,6 +181,7 @@ jobs:
           ccache --zero-stats
           cmake --build --preset no-db --parallel "$(nproc)"
           ccache --show-stats
+          ldd build/no-db/lib/libanch-mysql.so | grep libmysqlclient # libmariadb is used first when it is installed
 
       - name: Test
         # Without RabbitMQ broker: anch-msg STOMP driver tests with RabbitMQ are excluded

@@ -133,7 +133,7 @@ Correction : `_ended` (tous les résultats de la requête lus : le résultat ne 
 `my_bool` est `bool` dans libmysqlclient (`char` dans libmariadb) : l'adresse d'un élément de `std::vector<bool>` (`_nulls`, `_errors`) n'est pas un `bool*`. Vu en sortant `my_bool` du namespace global : la CI et Arch Linux n'ont que libmariadb.
 Une fois compilé, `MySQL-stmt-batches` et `MySQL-stmt-rows` s'arrêtaient (« malloc(): unaligned tcache chunk detected ») : quand une requête préparée est exécutée à nouveau, libmysqlclient réécrit les longueurs des colonnes liées à l'exécution précédente (`update_stmt_fields`), qui étaient dans le `ResultSet` déjà détruit. ASan ne le voit pas (bibliothèque non instrumentée), Valgrind oui ; rien de tel avec libmariadb.
 Correction : l'indicateur `NULL` est dans `Column`, avec le type de `MYSQL_BIND::is_null` ; les longueurs appartiennent à la requête préparée. Garder tous les tampons dans la requête coûtait 4,7 Kio par requête en cache, sans gain de temps.
-Vérifié dans un conteneur Ubuntu 24.04 (libmysqlclient 8.0.46, serveur MariaDB) : 75 tests `sql`, aucune erreur de Valgrind. Reste : la CI ne compile ce pilote qu'avec libmariadb.
+Vérifié dans un conteneur Ubuntu 24.04 (libmysqlclient 8.0.46, serveur MariaDB) : 75 tests `sql`, aucune erreur de Valgrind. Depuis le 2027-01-02, le job Ubuntu de la CI teste ce pilote avec libmysqlclient et un serveur MySQL 8.0 (les autres jobs : MariaDB).
 
 ## À approfondir
 - [x] Gestion des erreurs fatales et pool (S10, S11) ; reste : messages et codes d'erreur structurés (`SqlException` n'a qu'un message et un booléen).
