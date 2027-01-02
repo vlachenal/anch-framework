@@ -9,7 +9,7 @@ anch_copy_test_files(
   anch-logger-writers.conf)
 
 anch_add_executable(anch-logger-test SOURCES testLogger.cpp LIBS anch::log anch::ut)
-anch_add_executable(anch-log-writers-test SOURCES testWriters.cpp LIBS anch::log anch::ut)
+anch_add_executable(anch-log-writers-test SOURCES testWriters.cpp LIBS anch::log anch::json anch::ut)
 anch_add_executable(anch-log-stream-test SOURCES testStream.cpp LIBS anch::log anch::ut)
 # Same tests with TRACE and DEBUG levels removed at compile time.
 # Only with default ANCH_LOG_MIN_LEVEL: otherwise anch::log already defines it and anch-log-stream-test covers it
@@ -36,6 +36,10 @@ add_test(NAME anch-log-writers-no-archive COMMAND anch-log-writers-test -t no-ar
 add_test(NAME anch-log-writers-default-archives COMMAND anch-log-writers-test -t default-archives)
 add_test(NAME anch-log-writers-low-priority-writer COMMAND anch-log-writers-test -t low-priority-writer)
 add_test(NAME anch-log-writers-mdc COMMAND anch-log-writers-test -t mdc)
+add_test(NAME anch-log-writers-options COMMAND anch-log-writers-test -t options)
+foreach(test IN ITEMS logstash logstash-levels logstash-text logstash-mdc logstash-console unknown-format)
+  add_test(NAME anch-log-writers-${test} COMMAND anch-log-writers-test -t ${test})
+endforeach()
 add_test(NAME anch-log-stream-runtime-level COMMAND anch-log-stream-test -t runtime-level)
 add_test(NAME anch-log-stream-manipulators COMMAND anch-log-stream-test -t manipulators)
 add_test(NAME anch-log-stream-format-error COMMAND anch-log-stream-test -t format-error)

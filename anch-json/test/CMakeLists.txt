@@ -22,6 +22,10 @@ foreach(test IN ITEMS types invalid options number-text number-comparison number
 	object-fields equality modification pointer write mapping lone-surrogates)
   add_test(NAME json-value-${test} COMMAND anch-json-value-test -t value-${test})
 endforeach()
+anch_add_executable(anch-json-string-test SOURCES testWriteString.cpp LIBS ${test_libs})
+foreach(test IN ITEMS escape utf8 read)
+  add_test(NAME json-string-${test} COMMAND anch-json-string-test -t string-${test})
+endforeach()
 anch_add_executable(anch-json-bench SOURCES benchJson.cpp LIBS anch::json anch::cli)
 
 add_test(NAME lexer-bool-false COMMAND anch-json-lexer-test -t lexer-bool-false)

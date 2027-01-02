@@ -34,8 +34,11 @@ namespace anch::log {
   /*!
    * \brief Logger writter definition
    *
-   * Writers receive messages with their logger name and level ( \ref Record ) and format them with their
-   * \c pattern (\c $m by default).
+   * Writers receive messages with their logger name and level ( \ref Record ) and format them according to their
+   * \c format option:
+   * - \c pattern (default): text line described by the \c pattern option (\c $m by default) ;
+   * - \c logstash : JSON object on one line, with the field names of Logstash and the entries of the map diagnostic
+   *   context.
    *
    * \author Vincent Lachenal
    */
@@ -45,6 +48,9 @@ namespace anch::log {
   private:
     /*! Message formatter */
     anch::log::fmt::MessageFormatter _formatter;
+
+    /*! Messages are written as JSON objects for Logstash instead of using the pattern */
+    bool _logstash;
     // Attributes -
 
     // Constructors +
@@ -53,6 +59,8 @@ namespace anch::log {
      * \ref Writer constructor
      *
      * \param conf the writer's configuration
+     *
+     * \throw std::invalid_argument unknown format
      */
     Writer(const anch::conf::Section& conf);
     // Constructors -
@@ -78,7 +86,7 @@ namespace anch::log {
 
   protected:
     /*!
-     * Format message according to writer pattern
+     * Format message according to writer format
      *
      * \param record the message
      * \param line the string to append the log line to (it can be reused between messages to keep its memory)
@@ -88,6 +96,15 @@ namespace anch::log {
      * \since 0.5
      */
     void format(const anch::log::Record& record, std::string& line) const;
+
+    /*!
+     * Check if lines are read by a program ( \c logstash format): nothing has to be added to them, such as colors
+     *
+     * \return \c true when they are, \c false when they are written with a pattern
+     *
+     * \since 0.6
+     */
+    bool structured() const noexcept;
     // Methods -
 
   };

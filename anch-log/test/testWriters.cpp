@@ -19,15 +19,24 @@
 */
 #include "log/fileWriter.hpp"
 #include "log/lowPriorityWriter.hpp"
+#include "log/threadSafeWriter.hpp"
+#include "log/writerRegistry.hpp"
 #include "log/mdc.hpp"
 #include "log/levels.hpp"
 #include "log/record.hpp"
+#include "log/termWriter.hpp"
 #include "log/fmt/messageFormatter.hpp"
 
+#include "date/rfc3339.hpp"
+#include "json/value.hpp"
+
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -255,6 +264,170 @@ testMDC() {
   errors.rethrow();
 }
 
+/*!
+ * Class of the file writer created according to the global options and to the ones of the writer
+ *
+ * \param threadSafe the global \c thread-safe option
+ * \param lowPriority the global \c low-priority option
+ * \param options the options of the writer
+ *
+ * \return \c low-priority , \c thread-safe or \c file
+ */
+std::string
+createdWriter(bool threadSafe, bool lowPriority, std::map<std::string, std::string> options) {
+  static int number = 0; // the registry returns the same writer for the same name
+  options["module"] = "file";
+  options["path"] = "./created-writer.log";
+  anch::log::Writer* writer = anch::log::WriterRegistry::getInstance().create("created-" + std::to_string(number++),
+									      threadSafe, lowPriority,
+									      makeSection(options));
+  if(dynamic_cast<LowPriorityWriter*>(writer) != nullptr) {
+    return "low-priority";
+  }
+  return dynamic_cast<anch::log::ThreadSafeWriter*>(writer) != nullptr ? "thread-safe" : "file";
+}
+
+// The options of a writer were combined with the global ones: they could not disable them
+void
+testOptions() {
+  const auto check = [](const std::string& created, const std::string& expected, std::string_view test) {
+    anch::ut::assertThat(created == expected, "{}: {} instead of {}", test, created, expected);
+  };
+  check(createdWriter(true, false, {}), "thread-safe", "default values");
+  check(createdWriter(false, false, {}), "file", "global thread-safe=false");
+  check(createdWriter(false, true, {}), "low-priority", "global low-priority=true");
+  check(createdWriter(true, false, {{"thread-safe", "false"}}), "file", "thread-safe=false in the writer");
+  check(createdWriter(false, false, {{"thread-safe", "true"}}), "thread-safe", "thread-safe=true in the writer");
+  check(createdWriter(true, true, {{"low-priority", "false"}}), "thread-safe", "low-priority=false in the writer");
+  check(createdWriter(true, false, {{"low-priority", "true"}}), "low-priority", "low-priority=true in the writer");
+  clean("created-writer.log");
+}
+
+// Logstash +
+/*!
+ * Text of a field
+ *
+ * \param line the line
+ * \param name the field name
+ *
+ * \return the text
+ */
+std::string
+textOf(const std::string& line, std::string_view name) {
+  const anch::json::Value object = anch::json::parse(line);
+  const anch::json::Value* field = object.find(name);
+  anch::ut::assertThat(field != nullptr && field->text() != nullptr, "No text {} in {}", name, line);
+  return *field->text();
+}
+
+/*!
+ * Write a message in a file with the \c logstash format
+ *
+ * \tparam W the writer class
+ *
+ * \param record the message
+ *
+ * \return the written lines
+ */
+template<typename W>
+std::vector<std::string>
+writeLogstash(const anch::log::Record& record) {
+  clean("logstash.log");
+  {
+    W writer(makeSection({{"path", "./logstash.log"}, {"format", "logstash"}, {"pattern", "ignored $m"}}));
+    writer.write(record);
+  }
+  return readLines("logstash.log");
+}
+
+void
+testLogstash() {
+  MDC.reset();
+  const auto lines = writeLogstash<FileWriter>({"org::myapp::Main", Level::INFO, "Application started"});
+  anch::ut::assertThat(lines.size() == 1, "{} lines instead of 1", lines.size());
+  const std::string date = textOf(lines[0], "@timestamp");
+  const auto age = std::chrono::system_clock::now()
+    - static_cast<std::chrono::system_clock::time_point>(anch::date::rfc3339::parseDateTime(date));
+  anch::ut::assertThat(date.size() == 24 && date[19] == '.' && date.back() == 'Z', "Date {}", date);
+  anch::ut::assertThat(age >= std::chrono::seconds(0) && age < std::chrono::minutes(1), "Date {} is not now", date);
+  const std::string expected = R"({"@timestamp":")" + date
+    + R"(","@version":"1","level":"INFO","level_value":20000,"logger_name":"org::myapp::Main","thread_name":")"
+    + MDC.get().at(anch::log::MDC_THREAD_ID) + R"(","message":"Application started"})";
+  anch::ut::assertThat(lines[0] == expected, "{} instead of {}", lines[0], expected);
+  // Same line with the low priority writer
+  const auto low = writeLogstash<LowPriorityWriter>({"org::myapp::Main", Level::INFO, "Application started"});
+  anch::ut::assertThat(low.size() == 1 && low[0].substr(date.size() + 15) == expected.substr(date.size() + 15),
+		       "Low priority: {}", low.empty() ? "nothing" : low[0]);
+}
+
+void
+testLogstashLevels() {
+  const std::map<Level, std::string> levels = {
+    {Level::TRACE, R"("level":"TRACE","level_value":5000,)"},
+    {Level::DEBUG, R"("level":"DEBUG","level_value":10000,)"},
+    {Level::INFO, R"("level":"INFO","level_value":20000,)"},
+    {Level::WARN, R"("level":"WARN","level_value":30000,)"},
+    {Level::ERROR, R"("level":"ERROR","level_value":40000,)"},
+    {Level::FATAL, R"("level":"FATAL","level_value":50000,)"}
+  };
+  for(const auto& [level, expected] : levels) {
+    const auto lines = writeLogstash<FileWriter>({"test", level, "message"});
+    anch::ut::assertThat(lines.size() == 1 && lines[0].contains(expected), "No {} in the line", expected);
+  }
+}
+
+void
+testLogstashText() {
+  const std::string message = "a \"quoted\" word, C:\\temp\nsecond line\t\u00e9\u20ac";
+  auto lines = writeLogstash<FileWriter>({"test", Level::INFO, message});
+  anch::ut::assertThat(lines.size() == 1, "{} lines instead of 1", lines.size());
+  anch::ut::assertThat(textOf(lines[0], "message") == message, "{}", lines[0]);
+  lines = writeLogstash<FileWriter>({"test", Level::INFO, "caf\xE9"}); // not UTF-8
+  anch::ut::assertThat(textOf(lines.at(0), "message") == "caf\uFFFD", "{}", lines.at(0));
+}
+
+void
+testLogstashMDC() {
+  MDC.reset();
+  MDC.put("requestId", "42");
+  MDC.put("user \"name\"", "al\nice");
+  MDC.put("message", "from the context"); // standard fields are not replaced
+  MDC.put("level", "from the context");
+  const auto lines = writeLogstash<FileWriter>({"test", Level::WARN, "text"});
+  MDC.reset();
+  anch::ut::assertThat(lines.size() == 1, "{} lines instead of 1", lines.size());
+  anch::ut::assertThat(textOf(lines[0], "requestId") == "42", "{}", lines[0]);
+  anch::ut::assertThat(textOf(lines[0], "user \"name\"") == "al\nice", "{}", lines[0]);
+  anch::ut::assertThat(textOf(lines[0], "message") == "text" && textOf(lines[0], "level") == "WARN", "{}", lines[0]);
+  anch::ut::assertThat(!lines[0].contains("from the context") && !lines[0].contains("threadId"), "{}", lines[0]);
+}
+
+void
+testLogstashConsole() {
+  std::ostringstream output;
+  std::streambuf* const console = std::cout.rdbuf(output.rdbuf());
+  {
+    anch::log::ConsoleWriter writer(makeSection({{"format", "logstash"}, {"color", "true"}})); // color is ignored
+    writer.write(anch::log::Record{"test", Level::ERROR, "message"});
+  }
+  std::cout.rdbuf(console);
+  const std::string line = output.str();
+  anch::ut::assertThat(line.starts_with("{") && line.ends_with("}\n"), "{}", line);
+  anch::ut::assertThat(textOf(line.substr(0, line.size() - 1), "message") == "message", "{}", line);
+}
+
+void
+testUnknownFormat() {
+  try {
+    FileWriter writer(makeSection({{"path", "./unknown-format.log"}, {"format", "xml"}}));
+  } catch(const std::invalid_argument& e) {
+    anch::ut::assertThat(std::string_view(e.what()).contains("xml"), "{}", e.what());
+    return;
+  }
+  anch::ut::fail("Unknown format should be refused");
+}
+// Logstash -
+
 void
 anch::ut::setup(anch::ut::UnitTests& tests) {
   tests
@@ -270,5 +443,12 @@ anch::ut::setup(anch::ut::UnitTests& tests) {
     .add("default-archives", testDefaultArchives)
     .add("low-priority-writer", testLowPriority)
     .add("mdc", testMDC)
+    .add("options", testOptions)
+    .add("logstash", testLogstash)
+    .add("logstash-levels", testLogstashLevels)
+    .add("logstash-text", testLogstashText)
+    .add("logstash-mdc", testLogstashMDC)
+    .add("logstash-console", testLogstashConsole)
+    .add("unknown-format", testUnknownFormat)
     ;
 }

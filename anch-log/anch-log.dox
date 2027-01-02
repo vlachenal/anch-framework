@@ -11,6 +11,7 @@
  *
  * - anch-conf: logging configuration is read in the \c anch::log section of the application configuration
  * - anch-date: high precision dates in messages
+ * - anch-json: lines for Logstash
  * - anch-utils: singletons
  *
  * \section log_install_sec Installation
@@ -49,15 +50,36 @@ target_link_libraries(my-app PRIVATE anch::log)
  * - \c anch::log.low-priority : writers write messages in a dedicated thread (default \c false ).
  * - \c [anch::log.writer.\<name\>] : writer declaration:
  *   - \c module : \c console or \c file ;
+ *   - \c format : \c pattern (default) or \c logstash (see \ref log_logstash_sec ) ;
  *   - \c pattern : message pattern: \c $c logger name, \c $p level, \c $m message, \c $t thread identifier,
  *     \c $d{strftime format} date, \c $D{anch-date format} high precision date, \c $C{key} MDC value ;
  *   - \c path , \c max-size (with \c K , \c M , \c G or \c T unit) and \c max-rotate-files for file writers ;
- *   - \c thread-safe and \c low-priority override the global values.
+ *   - \c thread-safe and \c low-priority override the global values (file writers).
  * - \c [anch::log.logger] : default logger ; \c [anch::log.logger.\<name\>] : logger for a name prefix:
  *   - \c writers : comma separated writer names ;
  *   - \c level : \c trace , \c debug , \c info , \c warn , \c error or \c fatal .
  *
  * Without \c anch::log section, messages are written on the console.
+ *
+ * \subsection log_logstash_sec Lines for Logstash
+ *
+ * With \c format=logstash , each message is a JSON object on one line, which a collecting agent can read on the
+ * console or in a file without parsing rules:
+ * \include anch-log/examples/logstash.ini
+ * The fields are:
+ * - \c \@timestamp : UTC time with milliseconds, and \c \@version ( \c "1" ) ;
+ * - \c level and \c level_value : 5000 ( \c TRACE ), 10000 ( \c DEBUG ), 20000 ( \c INFO ), 30000 ( \c WARN ),
+ *   40000 ( \c ERROR ) or 50000 ( \c FATAL ) ;
+ * - \c logger_name , \c thread_name (thread identifier) and \c message ;
+ * - one text field for each entry of the map diagnostic context ( \ref anch::log::MDC ), and for each constant value
+ *   ( \ref anch::log::MDC_CONST ). The entries which have the name of a field above are not written.
+ *
+ * Bytes which are not UTF-8 are replaced by U+FFFD. The \c pattern and \c color options are ignored.
+ *
+ * \snippet{trimleft} anch-log/examples/logstash.cpp example
+ * \code{.txt}
+{"@timestamp":"2027-01-02T10:35:07.123Z","@version":"1","level":"INFO","level_value":20000,"logger_name":"org::myapp::Main","thread_name":"140213","message":"Order of 3 \"items\" received","requestId":"42","service":"orders"}
+\endcode
  *
  * \section log_example_sec Example
  *

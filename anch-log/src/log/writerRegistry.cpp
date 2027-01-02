@@ -35,18 +35,15 @@ WriterRegistry::WriterRegistry(): _registry(), _writers() {
   // Console writer -
   // File writer +
   _registry["file"] = [](bool threadSafe, bool lowPriority, const anch::conf::Section& section) {
-    anch::log::Writer* writer = NULL;
-    bool low = section.getValue<bool>(anch::log::LOW_PRIORITY, false);
-    if(lowPriority || low) {
+    // The options of the writer override the global ones
+    anch::log::Writer* writer = nullptr;
+    if(section.getValue<bool>(anch::log::LOW_PRIORITY, lowPriority)) {
       writer = new anch::log::LowPriorityWriter(section);
-      return writer;
-    }
-    bool safe = section.getValue<bool>(anch::log::THREAD_SAFE, true);
-    if(threadSafe || safe) {
+    } else if(section.getValue<bool>(anch::log::THREAD_SAFE, threadSafe)) {
       writer = new anch::log::ThreadSafeWriter(section);
-      return writer;
+    } else {
+      writer = new anch::log::FileWriter(section);
     }
-    writer = new anch::log::FileWriter(section);
     return writer;
   };
   // File writer -

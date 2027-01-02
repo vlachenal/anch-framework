@@ -61,6 +61,10 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   refusing the document (default).
 - anch-crypto: `anch::crypto::KeyWrap` (`crypto/keyWrap.hpp`) encrypts a key with another key: AES key wrap (RFC 3394,
   `Aes128Kw`, `Aes192Kw`, `Aes256Kw`) and AES key wrap with padding (RFC 5649, `Aes128Kwp`, `Aes192Kwp`, `Aes256Kwp`).
+- anch-log: the `format=logstash` option of the writers writes each message as a JSON object on one line, with the
+  field names of Logstash (`@timestamp`, `level`, `logger_name`, `message`, ...) and the entries of the map diagnostic
+  context: a collecting agent reads the console or the files without parsing rules.
+- anch-json: `anch::json::writeString` (`json/writeString.hpp`) appends any text to a `std::string` as a JSON string.
 - anch-json: `MappingError::prependPath`, for the readers which know the whole path of the value in error.
 
 ### Changed
@@ -86,6 +90,9 @@ and `\deprecated` in its documentation, which give its replacement, and it is re
   MariaDB.
 - anch-msg-rabbitmq: the build failed with the versions of librabbitmq-c before 0.14, as the one of Ubuntu 24.04 (0.11).
   The driver is now skipped with a status message, as it is when the library is not found.
+- anch-log: the `thread-safe` and `low-priority` options of a file writer did not override the global ones:
+  `low-priority=false` was ignored when it was `true` globally, and `thread-safe=false` was always ignored. File
+  writers with `thread-safe=false` are now really not protected against concurrent access.
 - anch-json: the messages of `MappingError` could contain bytes which are not UTF-8 (character of the input cut in the
   middle, or invalid input), so they could not be written in a JSON response or stored in a database. They now quote
   whole characters, and U+FFFD in place of the invalid bytes.

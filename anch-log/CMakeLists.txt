@@ -15,7 +15,7 @@ endif()
 anch_add_library(anch-log
   OUTPUT_NAME anch-logger
   PUBLIC_DEPS anch::conf anch::date anch::utils
-  PRIVATE_DEPS anch::cli
+  PRIVATE_DEPS anch::cli anch::json
   PUBLIC_DEFINITIONS ${log_public_definitions})
 
 if(ANCH_BUILD_TESTS)
